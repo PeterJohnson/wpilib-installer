@@ -25,6 +25,10 @@ from installer_tooling.qt_engine import inventory as installed_packages
 from installer_tooling.registry_updates import publish_registry, refresh
 from installer_tooling.repository import publish
 from installer_tooling.sdk_packages import import_legacy, package_inputs, release_definition, release_tar
+from installer_tooling import native_tool_packages
+from installer_tooling.release_composition import compose
+from installer_tooling.dashboard_packages import verify_app
+from installer_tooling.windows_dependencies import verify_private_runtime
 from installer_tooling.tuf_repository import demo_trust
 
 REPO = Path(__file__).resolve().parents[1]
@@ -40,6 +44,8 @@ def prepare(args):
     if len(releases) != 2:
         raise ValueError('Acceptance requires a locked older/newer pair')
     _, definition = release_definition(args.lock, releases[0], target)
+    tool_definition = native_tool_packages.release_definition(args.tools_lock, releases[0], target)[1] if args.tools_lock else None
+    catalog = definition['packages'] + (tool_definition['packages'] if tool_definition else [])
     keys, store = work / 'keys', work / 'store'
     registry = {'schema': 1, 'target': target, 'season': '2027', 'channel': 'sdk-development',
                 'online_trust': 'tuf', 'archive_policy': dict(INDEFINITE_POLICY),
@@ -48,9 +54,13 @@ def prepare(args):
     for publisher in registry['repository_order']:
         url = (store / target / publisher).as_uri()
         registry['repositories'][publisher] = {
-            'url': url, 'components': [p['id'] for p in definition['packages'] if p['publisher'] == publisher],
+            'url': url, 'components': [p['id'] for p in catalog if p.get('publisher', 'core') == publisher],
             'public_key': keygen(keys / f'{publisher}.pem'),
             'tuf': demo_trust(keys / (publisher + '-tuf'), f'sdk-{publisher}', url + '/tuf')}
+    if tool_definition:
+        registry['profiles']['tools'] = [p['id'] for p in tool_definition['packages']]
+        registry['profiles']['java-and-tools'] = ['org.wpilib.java', *registry['profiles']['tools']]
+        atomic_json(work / 'tools-lock.json', json.loads(args.tools_lock.read_text()))
     source = {'kind': 'registry-source', 'schema': 1, 'registry_id': f'sdk-{target}-acceptance',
               'target': target, 'season': '2027', 'channel': 'sdk-development', 'minimum_revision': 1,
               'archive_policy': dict(INDEFINITE_POLICY), 'public_key': keygen(keys / 'registry.pem'),
@@ -64,6 +74,11 @@ def prepare(args):
         print(f'Preparing {release}', flush=True)
         inputs = supplied or import_legacy(args.lock, release, target, work / f'inputs-{revision}',
                                            args.cache, offline=args.offline)
+        tools_spec = None
+        if tool_definition:
+            tool_inputs = native_tool_packages.import_legacy(args.tools_lock, release, target, work / f'tool-inputs-{revision}', args.cache, offline=args.offline)
+            tools_spec = native_tool_packages.package_inputs(args.tools_lock, release, target, tool_inputs, work / f'tool-release-{revision}', revision=revision)
+            shutil.rmtree(tool_inputs)
         if supplied is None and args.discard_downloads:
             _, imported = release_definition(args.lock, release, target)
             (args.cache / imported['archive']['sha256']).unlink(missing_ok=True)
@@ -71,6 +86,12 @@ def prepare(args):
             out = work / f'release-{revision}' / publisher
             spec = package_inputs(args.lock, release, target, inputs, out,
                                   publisher=publisher, revision=revision)
+            if publisher == 'core' and tools_spec:
+                composed = work / f'composed-{revision}'
+                spec = compose([spec, tools_spec], composed, registry['repositories']['core']['components'])
+                shutil.rmtree(out)
+                out = composed
+                shutil.rmtree(tools_spec.parent)
             # Exercise the exact producer workflow handoff, including symlinks.
             handoff = release_tar(spec, work / f'handoff-{revision}' / publisher / 'release.tar')
             from installer_tooling.release_archive import extract
@@ -221,12 +242,20 @@ def worker(args):
     lock = json.loads(args.lock.read_text())
     releases = list(lock['releases'])
     definitions = [release_definition(args.lock, tag, target)[1] for tag in releases]
+    tool_lock = work / 'tools-lock.json'
+    tool_definitions = [native_tool_packages.release_definition(tool_lock, tag, target)[1] for tag in releases] if tool_lock.exists() else []
+    for index, tools in enumerate(tool_definitions):
+        definitions[index]['packages'].extend(tools['packages'])
 
     def installed(index):
         packages = definitions[index]['packages']
         assert installed_packages(root) == {p['id']: p['version'] for p in packages}
         for package in packages:
             verify_installed(root, {'owned_files': list(package['files']), 'file_records': package['files']})
+            if 'executable' in package:
+                verify_app(root, {'upstream': {'executable': package['executable']}}, target)
+                if os.name == 'nt':
+                    verify_private_runtime(root / package['executable'])
 
     def compile_project(name, tag):
         print('Running ' + name, flush=True)
@@ -260,6 +289,10 @@ def worker(args):
         checks.append({'name': name, 'passed': True})
         print('Passed ' + name, flush=True)
 
+    if tool_definitions:
+        cli('independent-tools-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'tools', '--accept-licenses')
+        assert installed_packages(root) == {p['id']: p['version'] for p in tool_definitions[0]['packages']}
+        assert not (root / 'jdk').exists() and not (root / 'maven').exists()
     cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'java', '--accept-licenses')
     installed(0)
     compile_project('baseline-build', releases[0])
@@ -293,6 +326,13 @@ def worker(args):
     cli('reinstall-java-from-cache', 'install', '--package', 'org.wpilib.java', '--accept-licenses')
     installed(1)
     compile_project('retained-maintenance-build', releases[1])
+    if tool_definitions:
+        selected = [value for p in tool_definitions[1]['packages'] for value in ('--package', p['id'])]
+        cli('remove-native-tools', 'remove', *selected, '--accept-licenses')
+        assert not any(p['id'] in installed_packages(root) for p in tool_definitions[1]['packages'])
+        assert all(not (root / f).exists() for p in tool_definitions[1]['packages'] for f in p['files'])
+        cli('reinstall-native-tools-from-cache', 'install', '--profile', 'tools', '--accept-licenses')
+        installed(1)
     (root / 'user-project.txt').write_text('not package owned')
     cli('uninstall', 'uninstall', '--accept-licenses')
     assert (root / 'user-project.txt').read_text() == 'not package owned'
@@ -331,6 +371,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['prepare', 'check', 'worker'])
     parser.add_argument('--lock', type=Path, default=REPO / 'packaging/wpilib-sdk-lock.json')
+    parser.add_argument('--tools-lock', type=Path, help='Compose all five native tools into the same core publisher and test their lifecycle')
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--ifw', type=Path, default=REPO / '.tools/ifw')
     parser.add_argument('--cache', type=Path, default=REPO / 'build/upstream-cache')

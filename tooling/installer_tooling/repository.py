@@ -80,6 +80,8 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
     """Build a complete immutable publisher revision; other publishers are untouched."""
     spec_path = Path(spec_path).resolve()
     spec = json.loads(spec_path.read_text())
+    if spec.get("requires_composition"):
+        raise ValueError("Recipe fragment requires complete publisher composition before publication")
     validate_registry(registry)
     publisher, target = spec["publisher"], spec["target"]
     if publisher not in registry["repositories"] or target not in TARGETS:

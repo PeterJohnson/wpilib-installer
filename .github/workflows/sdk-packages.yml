@@ -1,4 +1,4 @@
-name: Real WPILib Java SDK packages
+name: Real WPILib SDK and native tools packages
 on:
   workflow_dispatch:
   pull_request:
@@ -7,6 +7,12 @@ on:
       - 'tools/build_client.py'
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
+      - 'packaging/wpilib-tools-lock.json'
+      - 'tooling/installer_tooling/native_tool_packages.py'
+      - 'tooling/installer_tooling/release_composition.py'
+      - 'tooling/installer_tooling/windows_dependencies.py'
+      - 'tests/test_native_tool_packages.py'
+      - '.github/actions/package-native-tools/**'
       - 'tooling/installer_tooling/sdk_packages.py'
       - 'tooling/installer_tooling/package_licenses.py'
       - 'tooling/installer_tooling/dependencies.py'
@@ -24,6 +30,12 @@ on:
       - 'tools/build_client.py'
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
+      - 'packaging/wpilib-tools-lock.json'
+      - 'tooling/installer_tooling/native_tool_packages.py'
+      - 'tooling/installer_tooling/release_composition.py'
+      - 'tooling/installer_tooling/windows_dependencies.py'
+      - 'tests/test_native_tool_packages.py'
+      - '.github/actions/package-native-tools/**'
       - 'tooling/installer_tooling/sdk_packages.py'
       - 'tooling/installer_tooling/package_licenses.py'
       - 'tooling/installer_tooling/dependencies.py'
@@ -66,12 +78,12 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_sdk_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+        run: python -m unittest tests.test_sdk_packages tests.test_native_tool_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
       - name: Import the pinned pair and assemble independent publisher bundles
         shell: bash
         run: |
           mkdir -p build
-          python -u tools/check_sdk_packages.py prepare --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
+          python -u tools/check_sdk_packages.py prepare --tools-lock packaging/wpilib-tools-lock.json --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
       - name: Build self-contained manager with disposable SDK trust
         shell: bash
         run: |

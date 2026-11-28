@@ -196,3 +196,5 @@ Large legacy downloads are a development bootstrap cost. The final alpha 8 bundl
 contains only this selected platform/Java closure, not the whole old installer.
 The native JNI archives dominate its size. Keep this import path for reproducible
 baseline coverage while future producers hand off normalized outputs directly.
+
+The four-target workflow also composes the [five native WPILib tool packages](../native-tools/README.md) into the core publisher and tests their independent installation and retained-cache lifecycle. The SDK-only command remains available by omitting `--tools-lock`.

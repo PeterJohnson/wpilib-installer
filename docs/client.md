@@ -37,4 +37,4 @@ CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Wi
 
 ## Release requirements
 
-This is a development client. Remaining SDK platforms/catalog components and RobotPy recipes, complete UX/accessibility, interrupted-operation recovery, complete uninstall/cache cleanup, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
+This is a development client. Remaining catalog components, native application acceptance and RobotPy recipes, complete UX/accessibility, interrupted-operation recovery, complete uninstall/cache cleanup, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
