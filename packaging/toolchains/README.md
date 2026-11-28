@@ -31,11 +31,12 @@ compiler files fail before a usable output tree is produced. Packaging rechecks
 the complete normalized inventory and native executable architecture.
 
 The [producer action](../../.github/actions/package-toolchain/action.yml) accepts
-the same normalized tree and emits a recipe fragment. Compose it with JDK,
-Gradle and any other toolchains-owned components using
-`installer_tooling.release_composition`, explicitly listing the complete expected
-publisher catalog, before creating the publisher handoff. Publishing this
-fragment alone would omit the publisher's other components. Producer integrations
+the same normalized tree and emits the compiler specification. The `toolchains`
+feed initially owns this one component; JDK and Gradle belong to the separate
+`distribution` feed. If more compiler components join `toolchains`, compose their
+recipe outputs using `installer_tooling.release_composition`, explicitly listing
+the complete expected publisher catalog, before creating the publisher handoff.
+Producer integrations
 must pin the action to a reviewed immutable revision and allocate a new package
 version whenever the locked installed content changes.
 
