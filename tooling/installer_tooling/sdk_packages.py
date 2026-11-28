@@ -18,6 +18,7 @@ from .common import atomic_json, cached_file, canonical, digest, safe_path, vers
 from .dashboard_packages import binary_architectures
 from .payload import entry, inventory, validate_ownership, validate_records
 from .package_licenses import collect as collect_licenses
+from .dependencies import satisfies
 from .release_archive import extract
 
 OWNERS = {
@@ -57,8 +58,8 @@ def release_definition(lock_path, release, target):
         records.update(package['files'])
     versions = {p['id']: p['version'] for p in definition['packages']}
     for package in definition['packages']:
-        for name, minimum in package['dependencies'].items():
-            if name not in versions or version(versions[name]) < version(minimum):
+        for name, constraint in package['dependencies'].items():
+            if name not in versions or not satisfies(versions[name], constraint):
                 raise ValueError('Incomplete SDK dependency closure')
     dependencies = {p['id']: p['dependencies'] for p in definition['packages']}
     def visit(name, ancestors):

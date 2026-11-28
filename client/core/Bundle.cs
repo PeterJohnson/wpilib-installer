@@ -191,11 +191,9 @@ public sealed class Bundle : IDisposable
                     Value("Version") == Files.Text(p["version"]),
                     "Qt version mismatch"
                 );
-                var dependencies = p["dependencies"]
-                    ?.AsObject()
-                    .Select(d => d.Key + "->=" + Files.Text(d.Value))
-                    .ToHashSet()
-                    ?? [];
+                var dependencies = Dependencies
+                    .QtExpressions(p["dependencies"]?.AsObject())
+                    .ToHashSet();
                 Archive.Require(
                     dependencies.SetEquals(
                         Value("Dependencies").Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -260,14 +258,17 @@ public sealed class Bundle : IDisposable
         foreach (var (_, p) in packages)
         {
             LicenseMetadata.Validate(p!["licenses"]);
-            foreach (var (id, minimum) in p!["dependencies"]?.AsObject() ?? new JsonObject())
+            foreach (var (id, constraint) in p!["dependencies"]?.AsObject() ?? new JsonObject())
             {
                 var dependency = packages[id]
                     ?? throw new IOException("Plan would remove a required dependency");
                 Archive.Require(
-                    Files.Version(Files.Text(dependency["version"]))
-                        >= Files.Version(Files.Text(minimum)),
-                    "Plan does not satisfy dependencies"
+                    Dependencies.Satisfies(Files.Text(dependency["version"]), constraint),
+                    "Package "
+                        + Files.Text(p["id"])
+                        + " requires a compatible version of "
+                        + id
+                        + "; select its matching update as well"
                 );
             }
             foreach (var n in p["owned_files"]!.AsArray())

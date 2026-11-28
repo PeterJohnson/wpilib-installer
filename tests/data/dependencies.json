@@ -1,0 +1,146 @@
+{
+  "valid": [
+    {
+      "constraint": "1.2",
+      "actual": "1.2.0.0",
+      "satisfies": true,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": "1.2",
+      "actual": "1.1.9",
+      "satisfies": false,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": "1.2",
+      "actual": "2",
+      "satisfies": true,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "exact": "1.2"
+      },
+      "actual": "1.2.0.0",
+      "satisfies": true,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "exact": "1.2"
+      },
+      "actual": "1.2.0.1",
+      "satisfies": false,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "exact": "1.2"
+      },
+      "actual": "2",
+      "satisfies": false,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "minimum": "1.2",
+        "maximum_exclusive": "2"
+      },
+      "actual": "1.2",
+      "satisfies": true,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "minimum": "1.2",
+        "maximum_exclusive": "2"
+      },
+      "actual": "1.9.9.9",
+      "satisfies": true,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "minimum": "1.2",
+        "maximum_exclusive": "2"
+      },
+      "actual": "2.0",
+      "satisfies": false,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    },
+    {
+      "constraint": {
+        "minimum": "1.2",
+        "maximum_exclusive": "2"
+      },
+      "actual": "1.1",
+      "satisfies": false,
+      "qt": [
+        "org.example.runtime->=1.2"
+      ]
+    }
+  ],
+  "invalid": [
+    null,
+    true,
+    1,
+    [],
+    {},
+    "",
+    "1.2-beta",
+    "\uff11.2",
+    "2147483648",
+    {
+      "exact": "1",
+      "unknown": true
+    },
+    {
+      "minimum": "1"
+    },
+    {
+      "maximum_exclusive": "2"
+    },
+    {
+      "minimum": "2",
+      "maximum_exclusive": "1"
+    },
+    {
+      "minimum": "1",
+      "maximum_exclusive": "1.0"
+    },
+    {
+      "exact": null
+    },
+    {
+      "exact": []
+    },
+    {
+      "exact": "1",
+      "minimum": "1"
+    },
+    {
+      "minimum": "1",
+      "maximum_exclusive": "2",
+      "optional": true
+    }
+  ]
+}

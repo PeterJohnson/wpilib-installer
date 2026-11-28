@@ -24,6 +24,7 @@ def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"
         deps = dict(definition["dependencies"])
         if "org.wpilib.runtime" in deps:
             deps["org.wpilib.runtime"] = minimum_runtime
+        deps = {name: {"minimum": value, "maximum_exclusive": "2147483647"} for name, value in deps.items()}
         packages.append({"id": component, "name": f"{short.title()} (test payload)",
                          "description": "Synthetic prototype data; not the application or SDK",
                          "licenses": [{"name": "Synthetic fixture notice", "text": "Synthetic test payload only. Not a license for the real application or SDK. Use this fixture only for installer development and testing."}],

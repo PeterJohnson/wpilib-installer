@@ -138,6 +138,12 @@ def check(args):
     cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'java', '--accept-licenses')
     installed(0)
     compile_project('baseline-build', releases[0])
+    # The unselected Java package still requires the previous SDK/GradleRIO pair.
+    # Reject a partial shared-SDK upgrade before Qt can mutate any installed file.
+    blocked = cli('incompatible-partial-upgrade', 'update', '--bundle', media / 'candidate.zip',
+                  '--package', 'org.wpilib.sdk.common', '--accept-licenses', ok=False)
+    assert 'requires a compatible version' in blocked.get('message', '')
+    installed(0)
     cli('offline-upgrade', 'update', '--bundle', media / 'candidate.zip', '--accept-licenses')
     installed(1)
     old_files = {f for p in definitions[0]['packages'] for f in p['files']}

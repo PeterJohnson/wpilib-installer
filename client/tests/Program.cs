@@ -134,3 +134,54 @@ for (int i = 0; i < 9; i++)
     );
 Reject(() => LicenseMetadata.Validate(tooLarge), "Combined notice limit was ignored");
 Console.WriteLine("Passed core plan approval and license contract checks");
+
+// Both implementations consume these vectors so boundary semantics cannot drift.
+var vectors = JsonNode.Parse(
+    File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "dependencies.json"))
+)!;
+foreach (var item in vectors["valid"]!.AsArray())
+{
+    Require(
+        Dependencies.Satisfies(Files.Text(item!["actual"]), item["constraint"])
+            == item["satisfies"]!.GetValue<bool>(),
+        "Dependency boundary mismatch"
+    );
+    var map = new JsonObject { ["org.example.runtime"] = item["constraint"]!.DeepClone() };
+    Require(
+        Dependencies.QtExpressions(map).SequenceEqual(item["qt"]!.AsArray().Select(Files.Text)),
+        "Qt dependency expression mismatch"
+    );
+}
+foreach (var invalid in vectors["invalid"]!.AsArray())
+    Reject(() => Dependencies.Bounds(invalid), "Invalid dependency constraint was accepted");
+
+static JsonObject Runtime(string version) =>
+    new()
+    {
+        ["id"] = "org.example.runtime",
+        ["version"] = version,
+        ["owned_files"] = new JsonArray("runtime.txt"),
+    };
+var oldApp = Package("Terms");
+oldApp["dependencies"] = new JsonObject
+{
+    ["org.example.runtime"] = new JsonObject { ["exact"] = "1" },
+};
+var installed = new JsonObject
+{
+    ["org.example.sdk"] = oldApp,
+    ["org.example.runtime"] = Runtime("1"),
+};
+Bundle.ValidatePlan(installed);
+installed["org.example.runtime"] = Runtime("2");
+Reject(
+    () => Bundle.ValidatePlan(installed),
+    "Partial runtime upgrade broke an installed dependent"
+);
+oldApp["dependencies"]!["org.example.runtime"] = new JsonObject
+{
+    ["minimum"] = "2",
+    ["maximum_exclusive"] = "3",
+};
+Bundle.ValidatePlan(installed);
+Console.WriteLine("Passed shared dependency bounds and partial upgrade checks");

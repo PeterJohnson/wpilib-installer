@@ -51,15 +51,23 @@ parent/BOM metadata, and Java sources. Versioned Maven paths need no generated
 The complete dependency closure is checked with an empty Gradle cache and no
 network, using the installed JDK and Gradle.
 
-SDK component versions are explicitly allocated in the lock:
-`2027.0.7.2` and `2027.0.8.2` for these alpha releases. The last field is the
-packaging revision. JDK and Gradle stay at `25.0.4.1002` and `9.4.1.2` respectively
-because their payload inventories and complete component definitions are identical in both releases. The recipe rejects same-version definition changes, including provenance or release-date changes. Run-specific provenance is recorded separately in `provenance.json` in the publisher handoff. Upstream
-versions remain in provenance; repository revisions are separate. Allocate new
-numeric component versions for any payload or signed metadata change. A general beta/RC/stable
-mapping and exact/range/cohort compatibility policy must be finalized before
-production publication; today's client enforces minimum versions only. These
-fixtures validate the matched release pair, not arbitrary future combinations.
+SDK component versions are explicitly allocated in the lock. Shared SDK data is
+`2027.0.7.2` / `2027.0.8.2`; Java and GradleRIO are `2027.0.7.3` /
+`2027.0.8.3`. JDK and Gradle stay at `25.0.4.1002` and `9.4.1.3` because their
+complete definitions are identical across both releases. The last field is a
+packaging revision. These revisions include signed license review metadata and
+exact dependency constraints for the tested closure. Upstream versions remain
+in provenance; publisher repository revisions are separate.
+
+The recipe rejects same-version definition changes, including provenance or
+release-date changes. Run-specific provenance is recorded in `provenance.json`
+in the handoff. Allocate new numeric component versions for payload or signed
+metadata changes. A general beta/RC/stable mapping remains to be finalized.
+The [dependency contract](../../docs/package-dependencies.md) supports exact and
+bounded constraints; this SDK uses exact versions until broader compatibility is
+tested. Updating shared SDK data alone is rejected while the installed Java
+package still requires the older release. Updating the Java package with its
+dependency closure produces the matched release set.
 
 ## Import once; use the same recipe everywhere
 
@@ -144,7 +152,7 @@ python tools/check_sdk_packages.py check --work build/sdk-check \
 ```
 
 The checks cover fresh profile installation, offline robot-project compilation
-and unit tests, real alpha 7→8 upgrades, obsolete-file cleanup, dependency removal
+and unit tests, rejection of incompatible partial upgrades, real alpha 7→8 upgrades, obsolete-file cleanup, dependency removal
 protection, retained maintenance after deleting the original app/media/repositories,
 Java removal/reinstallation from cache, and uninstall preserving user files.
 Each functional build starts with a fresh Gradle cache. No Systemcore hardware is

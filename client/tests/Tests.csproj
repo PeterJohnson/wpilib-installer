@@ -10,4 +10,11 @@
     <ItemGroup>
         <ProjectReference Include="../core/Core.csproj" />
     </ItemGroup>
+    <ItemGroup>
+        <None
+            Include="../../tests/data/dependencies.json"
+            Link="dependencies.json"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+    </ItemGroup>
 </Project>

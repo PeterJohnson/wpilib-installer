@@ -10,6 +10,7 @@ on:
   push:
     paths:
       - 'client/**'
+      - 'tests/data/dependencies.json'
       - 'tooling/**'
       - 'pyproject.toml'
       - '.github/scripts/**'
@@ -20,6 +21,7 @@ on:
   pull_request:
     paths:
       - 'client/**'
+      - 'tests/data/dependencies.json'
       - 'tooling/**'
       - 'pyproject.toml'
       - '.github/scripts/**'

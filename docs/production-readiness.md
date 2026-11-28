@@ -6,6 +6,7 @@ The selected implementation is the NativeAOT C#/Avalonia client in `client/` wit
 
 - One GUI/CLI application, with retained private worker and verified caches for maintenance after original downloads are removed.
 - Fresh online/offline installation, package-level updates, dynamic authenticated publisher registries, and independent publisher repositories.
+- Exact and bounded dependency constraints shared by publisher selection and native planning, including rejection of incompatible partial upgrades.
 - Native TUF verification with authenticated cache fallback, rollback checks, and root catch-up beyond 1,024 rotations. Offline archival authority is independent and permits matching bundles indefinitely.
 - Latest-compatible per-platform offline bundles and browser pages, with last-success preservation on assembly/publication failure.
 - R2/S3 conditional publication and Artifactory staging/promotion with serialized publisher index updates.

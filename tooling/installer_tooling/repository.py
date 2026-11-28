@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 from .common import (TARGETS, atomic_json, cached_file, digest, read_json_url,
                      resource_url, run, safe_path, sign, verify, version)
 from .registry import validate_registry
+from .dependencies import bounds, satisfies, qt_expressions
 from .payload import inventory as payload_inventory, validate_records, validate_ownership
 
 
@@ -58,10 +59,10 @@ def validate_packages(packages, allowed):
         if "licenses" in p:
             from .package_licenses import validate as validate_licenses
             validate_licenses(p["licenses"])
-        for dep, minimum in p.get("dependencies", {}).items():
+        for dep, constraint in p.get("dependencies", {}).items():
             if not re.fullmatch(r"[a-z][a-z0-9.]+", dep):
                 raise ValueError(f"Invalid dependency ID: {dep}")
-            version(minimum)
+            bounds(constraint)
         if "file_records" in p:
             validate_records(p["file_records"])
             if set(p["file_records"]) != set(p["owned_files"]):
@@ -139,7 +140,7 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
                 ET.SubElement(xml, "Script").text = "install.js"
             deps = p.get("dependencies", {})
             if deps:
-                ET.SubElement(xml, "Dependencies").text = ",".join(f"{name}->={minimum}" for name, minimum in deps.items())
+                ET.SubElement(xml, "Dependencies").text = ",".join(qt_expressions(deps))
             xml_file(xml, package_dir / "meta" / "package.xml")
         repo = Path(tmp) / "repository"
         archive_format = spec.get("archive_format", "7z")
@@ -287,8 +288,8 @@ def package_map(snapshots):
 def compatible(snapshots):
     packages = package_map(snapshots)
     for p in packages.values():
-        for dep, minimum in p.get("dependencies", {}).items():
-            if dep not in packages or version(packages[dep]["version"]) < version(minimum):
+        for dep, constraint in p.get("dependencies", {}).items():
+            if dep not in packages or not satisfies(packages[dep]["version"], constraint):
                 return False
     return True
 
@@ -320,7 +321,7 @@ def validate_index(snapshot, cache):
         if name not in expected or name in seen or rev != expected[name]["version"]:
             raise ValueError("IFW index differs from signed package manifest")
         seen.add(name)
-        deps = ",".join(f"{key}->={value}" for key, value in expected[name].get("dependencies", {}).items())
+        deps = ",".join(qt_expressions(expected[name].get("dependencies", {})))
         if set(filter(None, (entry.findtext("Dependencies") or "").split(","))) != set(filter(None, deps.split(","))):
             raise ValueError("IFW dependencies differ from signed package manifest")
         for archive in (entry.findtext("DownloadableArchives") or "").split(","):

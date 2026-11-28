@@ -18,7 +18,7 @@
     "systemcore"
   ],
   "availability_policy": "Systemcore is the only supported robot-controller context; roboRIO is out of scope. Intended host targets are not a support claim: materialize only a release-validated host/Systemcore subset.",
-  "constraint_policy": "Symbolic review requirements; current client supports only numeric minimum versions. Exact/range/cohort and provider requirements need design/implementation before deployment.",
+  "constraint_policy": "Symbolic review requirements must be resolved to the implemented exact or bounded dependency contract. Named cohorts and ABI constraints are not inferred; real recipes require reviewed concrete versions and acceptance.",
   "publishers": {
     "distribution": "Installer distribution maintenance CI: JDK, Gradle, editor and curated language-extension releases; one writer composes its complete snapshot.",
     "gradlerio": "GradleRIO release CI owns build-support closure.",

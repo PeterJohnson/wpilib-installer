@@ -75,11 +75,17 @@ public static class Files
                 && parts.All(p => p.Length > 0 && p.All(char.IsAsciiDigit)),
             "Invalid package version"
         );
-        var n = parts
-            .Select(p => int.Parse(p, System.Globalization.CultureInfo.InvariantCulture))
-            .Concat([0, 0, 0, 0])
-            .Take(4)
-            .ToArray();
+        var n = new int[4];
+        for (int i = 0; i < parts.Length; i++)
+            Archive.Require(
+                int.TryParse(
+                    parts[i],
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out n[i]
+                ),
+                "Package version part exceeds supported integer range"
+            );
         return new Version(n[0], n[1], n[2], n[3]);
     }
 

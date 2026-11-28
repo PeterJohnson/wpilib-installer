@@ -48,6 +48,10 @@ public static class OnlinePackages
             foreach (var package in record["packages"]!.AsArray())
             {
                 LicenseMetadata.Validate(package!["licenses"]);
+                foreach (
+                    var (_, constraint) in package["dependencies"]?.AsObject() ?? new JsonObject()
+                )
+                    Dependencies.Bounds(constraint);
             }
             foreach (var (name, file) in record["files"]!.AsObject())
             {

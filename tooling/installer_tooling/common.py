@@ -50,9 +50,11 @@ def safe_path(value):
 
 
 def version(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+){0,3}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", value):
         raise ValueError(f"Expected numeric IFW version, got {value!r}")
     parts = tuple(map(int, value.split(".")))
+    if any(part > 2147483647 for part in parts):
+        raise ValueError("Package version part exceeds supported integer range")
     return parts + (0,) * (4 - len(parts))
 
 
