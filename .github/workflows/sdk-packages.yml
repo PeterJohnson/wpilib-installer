@@ -95,6 +95,26 @@ jobs:
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
         run: python -m unittest tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+      - name: Verify macOS offline browser IPC before downloading packages
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import subprocess, sys
+          from tools.check_sdk_packages import MACOS_OFFLINE_POLICY
+          child = """
+          from pathlib import Path
+          from tools.check_sdk_packages import verify_network_isolation
+          from tools.check_documentation import render
+          verify_network_isolation()
+          root = Path('build/sdk-browser-preflight')
+          root.mkdir(parents=True)
+          page = root / 'index.html'
+          page.write_text('<html><head><title>Offline browser preflight</title></head><body>Local file</body></html>')
+          render('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', page, root / 'result')
+          """
+          subprocess.run(['sandbox-exec', '-p', MACOS_OFFLINE_POLICY, sys.executable, '-c', child], check=True, timeout=120)
+          PYTHON
       - name: Import the pinned pair and assemble independent publisher bundles
         shell: bash
         run: |
@@ -122,6 +142,7 @@ jobs:
           name: java-sdk-${{ matrix.os }}-results
           retention-days: 14
           path: |
+            build/sdk-browser-preflight/**
             build/sdk-prepare.log
             build/sdk-client-build.log
             build/sdk-check.log

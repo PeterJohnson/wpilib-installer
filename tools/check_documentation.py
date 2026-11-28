@@ -67,7 +67,7 @@ def render(browser, page, output, *, math=False):
     (output / 'browser.log').write_text(result.stderr, encoding='utf-8')
     (output / 'page.html').write_text(result.stdout, encoding='utf-8')
     if result.returncode or '<title>' not in result.stdout or 'ERR_FILE_NOT_FOUND' in result.stdout:
-        raise ValueError('Browser could not display the installed documentation')
+        raise ValueError(f'Browser could not display the installed documentation (exit {result.returncode}): {result.stderr[-2000:]}')
     if math and not re.search(r'class="MathJax"[^>]*id="MathJax-Element-\d+-Frame"', result.stdout):
         raise ValueError('C++ equations were not typeset using the local MathJax runtime')
     return {'page': page.name, 'rendered': True, 'math_typeset': math}

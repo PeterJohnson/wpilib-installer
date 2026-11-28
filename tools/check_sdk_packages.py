@@ -4,6 +4,7 @@ Linux checks use Ubuntu 26.04 containers; macOS/Windows checks use native OS
 network isolation. The installer itself has broader support than this alpha SDK.
 """
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -32,6 +33,14 @@ from installer_tooling.windows_dependencies import verify_private_runtime
 from installer_tooling.tuf_repository import demo_trust
 
 REPO = Path(__file__).resolve().parents[1]
+
+MACOS_OFFLINE_POLICY = ('(version 1) (allow default) (deny network*) '
+                        '(allow network-bind (local ip "localhost:*")) '
+                        '(allow network-inbound (local ip "localhost:*")) '
+                        '(allow network-outbound (remote ip "localhost:*")) '
+                        '(allow network-bind (local unix-socket)) '
+                        '(allow network-inbound (local unix-socket)) '
+                        '(allow network-outbound (remote unix-socket))')
 
 
 def prepare(args):
@@ -130,8 +139,9 @@ def verify_network_isolation():
     try:
         with socket.create_connection(('1.1.1.1', 443), timeout=3):
             pass
-    except OSError:
-        pass
+    except OSError as error:
+        if sys.platform == 'darwin' and error.errno not in (errno.EPERM, errno.EACCES):
+            raise ValueError('macOS outbound probe did not demonstrate sandbox denial') from error
     else:
         raise ValueError('Offline network restriction did not block outbound TCP')
     # The sandbox must permit local daemon IPC while denying external peers.
@@ -142,6 +152,20 @@ def verify_network_isolation():
         with socket.create_connection(server.getsockname(), timeout=3):
             connection, _ = server.accept()
             connection.close()
+    if sys.platform == 'darwin':
+        # Chromium's singleton profile lock uses filesystem-local socket IPC.
+        # Test that allowance separately from Gradle's IPv4 loopback sockets.
+        with tempfile.TemporaryDirectory(prefix='wpi-') as directory:
+            address = str(Path(directory) / 's')
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.settimeout(3)
+                server.bind(address)
+                server.listen(1)
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                    client.settimeout(3)
+                    client.connect(address)
+                    connection, _ = server.accept()
+                    connection.close()
 
 
 def run_bounded(command, *, env=None, cwd=None, timeout=300):
@@ -435,12 +459,9 @@ def check(args):
                '--app', str(args.app.resolve()), '--lock', str(args.lock.resolve()), '--target', args.target]
     context = nullcontext()
     if sys.platform == 'darwin':
-        # Gradle's single-use daemon needs loopback IPC, never Internet access.
-        policy = ('(version 1) (allow default) (deny network*) '
-                  '(allow network-bind (local ip "localhost:*")) '
-                  '(allow network-inbound (local ip "localhost:*")) '
-                  '(allow network-outbound (remote ip "localhost:*"))')
-        command = ['sandbox-exec', '-p', policy, *command, '--isolation', 'sandbox-exec-loopback-only']
+        # Gradle uses loopback TCP and Chromium uses Unix-domain profile sockets.
+        # Both are local IPC; all external network access remains denied.
+        command = ['sandbox-exec', '-p', MACOS_OFFLINE_POLICY, *command, '--isolation', 'sandbox-exec-local-ipc-only']
     else:
         raise ValueError('Unsupported native SDK acceptance host')
     with context:

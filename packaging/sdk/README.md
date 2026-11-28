@@ -156,9 +156,10 @@ with disposable trust, and exercises its CLI/private Qt worker on four runners:
 Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with outbound
 traffic blocked by the firewall during each client/build operation, and native macOS 15 Intel/Apple Silicon under
 `sandbox-exec`. The macOS sandbox permits loopback binding and communication for Gradle's local
-daemon IPC while blocking external networking. Test JVMs use IPv4 sockets to
+daemon IPC and Unix-domain sockets for Chromium's profile lock while blocking external networking. Test JVMs use IPv4 sockets to
 avoid Seatbelt's IPv4-mapped IPv6 matching limitation. The worker checks that
-loopback works and outbound TCP fails. Windows restores CI-agent connectivity
+local IPC works and outbound TCP fails. On macOS, the outbound probe must
+return a sandbox permission error rather than merely time out. Windows restores CI-agent connectivity
 between operations; no manager or Java build command runs outside the firewall
 restriction. Manager/build commands have a five-minute bound; the documentation
 link and browser audit has a fifteen-minute bound. A timeout terminates
