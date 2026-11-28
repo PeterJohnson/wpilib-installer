@@ -1,6 +1,16 @@
 name: Real WPILib SDK, tools and documentation
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Native runner (all runs the full acceptance matrix)
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2025, macos-15-intel, macos-15]
+      preflight_only:
+        description: Check test prerequisites without assembling SDK bundles
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'client/**'
@@ -74,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15-intel, macos-15]
+        os: ${{ fromJSON(inputs.runner && inputs.runner != 'all' && format('["{0}"]', inputs.runner) || '["ubuntu-24.04", "windows-2025", "macos-15-intel", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -119,21 +129,36 @@ jobs:
           """
           subprocess.run(['sandbox-exec', '-p', MACOS_OFFLINE_POLICY, sys.executable, '-c', child], check=True, timeout=120)
           PYTHON
+      - name: Diagnose a failed macOS browser outside the offline sandbox
+        if: failure() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+          from tools.check_documentation import render
+          # Diagnostic only: this cannot satisfy the offline acceptance gate.
+          root = Path('build/sdk-browser-preflight')
+          if (root / 'index.html').exists():
+              render('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', root / 'index.html', root / 'unconfined-diagnostic')
+          PYTHON
       - name: Import the pinned pair and assemble independent publisher bundles
+        if: inputs.preflight_only != true
         shell: bash
         run: |
           mkdir -p build
           python -u tools/check_sdk_packages.py prepare --tools-lock packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
       - name: Build self-contained manager with disposable SDK trust
+        if: inputs.preflight_only != true
         shell: bash
         run: |
           python -u tools/build_client.py --source build/sdk-check/registry-source.json --ifw .tools/ifw --output build/sdk-client/download --assets build/sdk-client/assets 2>&1 | tee build/sdk-client-build.log
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && inputs.preflight_only != true
         run: |
           docker pull ubuntu:26.04
           docker build -f tools/containers/native-tools.Dockerfile -t wpilib-native-tools-runtime:26.04 .
           docker build -f tools/containers/documentation.Dockerfile -t wpilib-documentation-acceptance:12 .
       - name: Require offline installation, real SDK builds, upgrades and retained maintenance
+        if: inputs.preflight_only != true
         shell: bash
         run: |
           app=build/sdk-client/download/wpilib-manager
