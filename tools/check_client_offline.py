@@ -99,6 +99,7 @@ def worker(a):
         if command and ok:
             assert final['result']['status'] == 'ok', final
         checks.append({'name': name, 'passed': True, 'startup_frame_ms': first['elapsed_ms'], 'startup_process_wall_ms': startup_wall_ms, 'final': final})
+        return final
 
     gui('startup')
     gui('invalid-media', 'verify', '--bundle', media / 'missing.zip', ok=False)
@@ -123,7 +124,9 @@ def worker(a):
     assert cancelled['result']['cancelled'] and not root.exists()
     assert (work / 'cancelled-install-review.review.png').stat().st_size > 5000
     # GUI event-loop automation invokes the same background handler as the buttons.
-    gui('offline-install', 'install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses')
+    installed_view = gui('offline-install', 'verify,install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses')
+    assert '; installed ' + initial[primary]['version'] in installed_view['package_labels'][primary]
+    assert '; not installed' in installed_view['package_labels'][secondary]
     shown_plan = json.loads((work / 'offline-install.review.json').read_text())
     assert shown_plan['plan_id'] == install_plan['plan_id']
     if not real:
@@ -155,7 +158,9 @@ def worker(a):
     result = cli('discover-updates', 'check-updates', '--bundle', candidate)
     expected_updates = {name for name in inventory(root) if current[name]['version'] != initial[name]['version']}
     assert {u['id'] for u in result['updates']} == expected_updates, result
-    gui('offline-upgrade', 'update', '--bundle', candidate, '--accept-licenses')
+    updated_view = gui('offline-upgrade', 'verify,update', '--bundle', candidate, '--accept-licenses')
+    assert updated_view['result']['updates'] == [], updated_view
+    assert '; installed ' + current[primary]['version'] in updated_view['package_labels'][primary]
     for p in inventory(root):
         verify_installed(root, current[p])
     upgraded = inventory(root)
@@ -163,7 +168,9 @@ def worker(a):
     candidate.unlink()
     verify_installed(root, current[secondary])
     # Remove a leaf and put it back using retained media, no original application or ZIPs.
-    gui('cached-remove', 'remove', '--package', secondary, '--accept-licenses')
+    removed_view = gui('cached-remove', 'verify,remove', '--package', secondary, '--accept-licenses')
+    assert '; not installed' in removed_view['package_labels'][secondary]
+    assert '; installed ' + current[primary]['version'] in removed_view['package_labels'][primary]
     assert secondary not in inventory(root)
     for name in current[secondary]['owned_files']:
         assert not (root / name).exists(), name
@@ -220,7 +227,8 @@ def worker(a):
     assert {p['id'] for p in uninstall_plan['changes']} == set(before)
     assert all(p['action'] == 'remove' for p in uninstall_plan['changes'])
     assert inventory(root) == before
-    gui('uninstall-all-offline', 'uninstall', '--expected-plan', uninstall_plan['plan_id'], '--accept-licenses')
+    empty_view = gui('uninstall-all-offline', 'verify,uninstall', '--expected-plan', uninstall_plan['plan_id'], '--accept-licenses')
+    assert empty_view['package_labels'] and all('; not installed' in label for label in empty_view['package_labels'].values())
     assert not inventory(root) and sentinel.read_text() == 'User files survive package removal'
     assert nested_sentinel.read_text() == 'Nested user file survives too'
     for component in before:

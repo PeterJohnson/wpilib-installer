@@ -99,6 +99,7 @@ internal sealed class ManagerWindow : Window
     readonly Dictionary<string, CheckBox> packageChoices = new(StringComparer.Ordinal);
     PackageSelection? selection;
     JsonObject? profiles;
+    JsonObject? catalog;
     bool renderingSelection;
     bool initialProfileApplied;
     readonly TextBlock status = new()
@@ -243,6 +244,11 @@ internal sealed class ManagerWindow : Window
                 },
             },
         };
+        // A catalog belongs to an installation/source selection. Never keep its
+        // package choices visible after the user changes that context.
+        folder.TextChanged += (_, _) => InvalidateCatalog();
+        media.TextChanged += (_, _) => InvalidateCatalog();
+        source.SelectionChanged += (_, _) => InvalidateCatalog();
         Activated += (_, _) => nativeActivated = true;
         Closing += (_, e) =>
         {
@@ -267,7 +273,22 @@ internal sealed class ManagerWindow : Window
                     Capture("startup");
                     if (initial.UiCommand is not null)
                     {
-                        await Launch(initial.UiCommand);
+                        // Test sequences exercise changes within one window, where
+                        // stale selection and inventory state would otherwise hide.
+                        foreach (
+                            var command in initial.UiCommand.Split(
+                                ',',
+                                StringSplitOptions.TrimEntries
+                                    | StringSplitOptions.RemoveEmptyEntries
+                            )
+                        )
+                        {
+                            await Launch(command);
+                            if (error is not null)
+                            {
+                                break;
+                            }
+                        }
                     }
                     // Let layout and the compositor present controls populated by the
                     // asynchronous catalog result before recording native evidence.
@@ -318,7 +339,9 @@ internal sealed class ManagerWindow : Window
             // Consent is specific to each review; an earlier GUI operation must not
             // pre-accept terms for another selection. Explicit CLI consent is preserved.
             AcceptLicenses = initial.AcceptLicenses,
-            ExpectedPlan = initial.ExpectedPlan,
+            ExpectedPlan = command is "install" or "update" or "remove" or "uninstall"
+                ? initial.ExpectedPlan
+                : null,
             Profile =
                 command == "install"
                     ? (initial.UiReport is not null ? initial.Profile : null)
@@ -360,30 +383,39 @@ internal sealed class ManagerWindow : Window
                 PlanPreview.RequireApproval(plan, req.ExpectedPlan);
                 if (plan["changes"]!.AsArray().Count == 0)
                 {
-                    result = new JsonObject { ["status"] = "ok", ["changed"] = false };
-                    status.Text = "No package changes are needed.";
-                    return;
+                    // Re-run the bound no-op so its verified catalog/inventory
+                    // refreshes the UI even if another manager changed it earlier.
+                    req.ExpectedPlan = Files.Text(plan["plan_id"]);
                 }
-                var review = new OperationReviewWindow(plan, req.AcceptLicenses, initial.UiReport);
-                if (!await review.ShowDialog<bool>(this))
+                else
                 {
-                    result = new JsonObject
+                    var review = new OperationReviewWindow(
+                        plan,
+                        req.AcceptLicenses,
+                        initial.UiReport
+                    );
+                    if (!await review.ShowDialog<bool>(this))
                     {
-                        ["status"] = "ok",
-                        ["changed"] = false,
-                        ["cancelled"] = true,
-                    };
-                    status.Text = "Changes canceled. No packages were changed.";
-                    return;
+                        result = new JsonObject
+                        {
+                            ["status"] = "ok",
+                            ["changed"] = false,
+                            ["cancelled"] = true,
+                        };
+                        status.Text = "Changes canceled. No packages were changed.";
+                        return;
+                    }
+                    req.AcceptLicenses =
+                        command is "remove" or "uninstall" || review.AcceptLicenses;
+                    req.ExpectedPlan = Files.Text(plan["plan_id"]);
+                    status.Text = "Applying approved package changes…";
                 }
-                req.AcceptLicenses = command is "remove" or "uninstall" || review.AcceptLicenses;
-                req.ExpectedPlan = Files.Text(plan["plan_id"]);
-                status.Text = "Applying approved package changes…";
             }
             result = await Execute(req);
             status.Text = "Operation completed successfully.";
             if (result["packages"] is JsonObject packages)
             {
+                catalog = packages;
                 var previousProfile =
                     profile.SelectedIndex > 0 ? profile.SelectedItem as string : null;
                 var chosen = selection?.Roots ?? selected;
@@ -393,12 +425,7 @@ internal sealed class ManagerWindow : Window
                 packageChoices.Clear();
                 foreach (var (id, p) in packages)
                 {
-                    var installed = result["inventory"]![id]?.GetValue<string>();
-                    var label =
-                        (p!["name"]?.GetValue<string>() ?? id)
-                        + " — available "
-                        + Files.Text(p["version"])
-                        + (installed is null ? "; not installed" : "; installed " + installed);
+                    var label = PackageLabel(id, p!, result["inventory"]!.AsObject());
                     var box = new CheckBox
                     {
                         Tag = label,
@@ -440,11 +467,27 @@ internal sealed class ManagerWindow : Window
                 renderingSelection = false;
                 RefreshSelection();
                 status.Text =
-                    $"Verified package catalog. {result["updates"]!.AsArray().Count} update(s) available.";
+                    (
+                        command is "verify" or "check-updates" ? "Verified package catalog. "
+                        : result["changed"]?.GetValue<bool>() == false
+                            ? "No package changes were needed. "
+                        : "Operation completed successfully. "
+                    ) + $"{result["updates"]!.AsArray().Count} update(s) available.";
+            }
+            else if (result["inventory"] is JsonObject inventory && catalog is not null)
+            {
+                // Uninstall deliberately uses only local records. Update the view
+                // without introducing a repository/cache requirement for removal.
+                foreach (var (id, box) in packageChoices)
+                {
+                    box.Tag = PackageLabel(id, catalog[id]!, inventory);
+                }
+                RefreshSelection();
             }
         }
         catch (Exception e)
         {
+            InvalidateCatalog();
             error = e.Message;
             status.Text = "Unable to complete: " + error;
         }
@@ -453,6 +496,33 @@ internal sealed class ManagerWindow : Window
             busy = false;
             inputs.IsEnabled = true;
         }
+    }
+
+    static string PackageLabel(string id, JsonNode package, JsonObject inventory)
+    {
+        var installed = inventory[id]?.GetValue<string>();
+        return (package["name"]?.GetValue<string>() ?? id)
+            + " — available "
+            + Files.Text(package["version"])
+            + (installed is null ? "; not installed" : "; installed " + installed);
+    }
+
+    void InvalidateCatalog()
+    {
+        if (catalog is null)
+        {
+            return;
+        }
+        catalog = null;
+        selection = null;
+        profiles = null;
+        selected.Clear();
+        packageChoices.Clear();
+        packageList.Children.Clear();
+        profile.ItemsSource = new[] { "Individual packages" };
+        profile.SelectedIndex = 0;
+        selectionSummary.Text = "";
+        status.Text = "Source or installation folder changed. Check the available packages again.";
     }
 
     void RefreshSelection()
@@ -529,6 +599,12 @@ internal sealed class ManagerWindow : Window
             ["screenshot"] = png,
             ["result"] = result?.DeepClone(),
             ["error"] = error,
+            ["package_labels"] = new JsonObject(
+                packageChoices.Select(pair => new KeyValuePair<string, JsonNode?>(
+                    pair.Key,
+                    JsonValue.Create(((TextBlock)pair.Value.Content!).Text)
+                ))
+            ),
             ["selection"] = selection is null
                 ? null
                 : new JsonObject

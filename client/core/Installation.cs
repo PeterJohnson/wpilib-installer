@@ -290,39 +290,11 @@ public static class Installation
         }
         using (bundle)
         {
-            var updates = new JsonArray();
-            foreach (var (id, version) in installed)
-            {
-                if (
-                    bundle.Packages[id] is JsonNode p
-                    && Files.Version(Files.Text(p["version"])) > Files.Version(version)
-                )
-                {
-                    updates.Add(
-                        (JsonNode)
-                            new JsonObject
-                            {
-                                ["id"] = id,
-                                ["installed"] = version,
-                                ["available"] = p["version"]!.DeepClone(),
-                            }
-                    );
-                }
-            }
+            var catalog = CatalogResult(root, bundle, installed, hash);
+            var updates = catalog["updates"]!.AsArray();
             if (command is "verify" or "check-updates")
             {
-                return new JsonObject
-                {
-                    ["protocol_version"] = 1,
-                    ["status"] = "ok",
-                    ["installation"] = root,
-                    ["inventory"] = Files.Json(installed),
-                    ["updates"] = updates,
-                    ["packages"] = bundle.Packages.DeepClone(),
-                    ["profiles"] = bundle.Registry["profiles"]!.DeepClone(),
-                    ["registry"] = bundle.Identity.DeepClone(),
-                    ["bundle_sha256"] = hash,
-                };
+                return catalog;
             }
 
             Archive.Require(
@@ -370,13 +342,9 @@ public static class Installation
                         return noChangePlan;
                     }
                     PlanPreview.RequireApproval(noChangePlan, request.ExpectedPlan);
-                    return new JsonObject
-                    {
-                        ["status"] = "ok",
-                        ["message"] = "No newer packages; installed versions preserved",
-                        ["inventory"] = Files.Json(installed),
-                        ["changed"] = false,
-                    };
+                    catalog["message"] = "No newer packages; installed versions preserved";
+                    catalog["changed"] = false;
+                    return catalog;
                 }
             }
             Archive.Require(selected.Count > 0, "Select at least one package or profile");
@@ -533,16 +501,54 @@ public static class Installation
             log(
                 "Completed. The installed manager and verified caches are retained for maintenance."
             );
-            return new JsonObject
-            {
-                ["status"] = "ok",
-                ["changed"] = true,
-                ["inventory"] = Files.Json(after),
-                ["registry"] = bundle.Identity.DeepClone(),
-                ["manager"] = AppPath(root),
-                ["bundle_sha256"] = hash,
-            };
+            // Return the exact authenticated catalog used by this operation with
+            // the resulting inventory. The GUI can refresh without another fetch
+            // that might fail after a successful install or introduce a newer view.
+            var completed = CatalogResult(root, bundle, after, hash);
+            completed["changed"] = true;
+            completed["manager"] = AppPath(root);
+            return completed;
         }
+    }
+
+    static JsonObject CatalogResult(
+        string root,
+        Bundle bundle,
+        SortedDictionary<string, string> inventory,
+        string? hash
+    )
+    {
+        var updates = new JsonArray();
+        foreach (var (id, version) in inventory)
+        {
+            if (
+                bundle.Packages[id] is JsonNode package
+                && Files.Version(Files.Text(package["version"])) > Files.Version(version)
+            )
+            {
+                updates.Add(
+                    (JsonNode)
+                        new JsonObject
+                        {
+                            ["id"] = id,
+                            ["installed"] = version,
+                            ["available"] = package["version"]!.DeepClone(),
+                        }
+                );
+            }
+        }
+        return new JsonObject
+        {
+            ["protocol_version"] = 1,
+            ["status"] = "ok",
+            ["installation"] = root,
+            ["inventory"] = Files.Json(inventory),
+            ["updates"] = updates,
+            ["packages"] = bundle.Packages.DeepClone(),
+            ["profiles"] = bundle.Registry["profiles"]!.DeepClone(),
+            ["registry"] = bundle.Identity.DeepClone(),
+            ["bundle_sha256"] = hash,
+        };
     }
 
     static JsonObject InstalledRecords(
