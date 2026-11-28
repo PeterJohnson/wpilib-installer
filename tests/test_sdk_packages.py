@@ -1,5 +1,6 @@
 """Security and contract checks for the shared SDK recipe (no network needed)."""
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import zipfile
 from installer_tooling.common import digest
 from installer_tooling.payload import inventory
 from installer_tooling.release_archive import extract
-from installer_tooling.sdk_packages import import_legacy, package_inputs, release_definition, release_tar, verified_archive
+from installer_tooling.sdk_packages import import_legacy, package_inputs, release_definition, release_tar, verified_archive, extract_artifacts
 
 
 class SdkPackageTests(unittest.TestCase):
@@ -176,11 +177,74 @@ class SdkPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Same-version'):
             self.package()
 
-    def test_unaccepted_target_is_not_silently_packaged(self):
+    @unittest.skipUnless(shutil.which('7zz') or shutil.which('7z'), 'Disk image packaging requires 7-Zip')
+    def test_disk_container_member_is_length_and_hash_bounded(self):
+        # Small ZIP container exercises the same exact-member 7-Zip stdout path
+        # as the multi-gigabyte ISO/APFS releases covered by native CI.
+        source = self.root / 'image.iso'
+        data = b'locked inner artifacts'
+        with zipfile.ZipFile(source, 'w') as archive:
+            archive.writestr('sdk/artifacts.zip', data)
+            archive.writestr('unselected-installer.exe', b'must not execute')
+        definition = {'container': 'disk-image', 'artifacts_member': 'sdk/artifacts.zip',
+                      'artifacts_record': {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}}
+        output = self.root / 'inner'
+        extract_artifacts(source, definition, output)
+        self.assertEqual(output.read_bytes(), data)
+        for record, message in [({'size': len(data) - 1}, 'exceed'),
+                                ({'size': len(data) + 1}, 'shorter'),
+                                ({'sha256': '0' * 64}, 'digest')]:
+            output.unlink()
+            changed = dict(definition, artifacts_record=definition['artifacts_record'] | record)
+            with self.assertRaisesRegex(ValueError, message):
+                extract_artifacts(source, changed, output)
+        output.unlink()
+        with self.assertRaisesRegex(ValueError, 'locked artifacts record'):
+            extract_artifacts(source, dict(definition, artifacts_record=None), output)
+
+    def test_windows_zip_inventory_and_producer_handoff(self):
+        self.legacy()
+        # Recreate the real Windows nesting shape without requiring an ISO writer.
+        inner = self.root / 'artifacts.zip'
+        with tarfile.open(self.root / 'inner.tar.gz') as source, zipfile.ZipFile(inner, 'w') as archive:
+            for member in source:
+                if member.isfile():
+                    archive.writestr(member.name, source.extractfile(member).read())
+        outer = self.root / 'windows.tar.gz'
+        with tarfile.open(outer, 'w:gz') as archive:
+            archive.add(inner, arcname='release/artifacts.zip')
+        self.definition['artifacts_member'] = 'release/artifacts.zip'
+        self.definition['archive'] = {'url': 'https://example.invalid/windows.tar.gz',
+                                      'size': outer.stat().st_size, 'sha256': digest(outer)}
         self.lock['releases']['v1']['targets']['windows-x64'] = self.definition
         self.save()
+        imported = import_legacy(self.lock_path, 'v1', 'windows-x64', self.root / 'imported',
+                                 self.root / 'cache', archive=outer)
+        self.assertEqual(inventory(imported), self.definition['packages'][0]['files'])
+        spec = package_inputs(self.lock_path, 'v1', 'windows-x64', imported, self.root / 'from-windows',
+                              publisher='core', revision=1)
+        self.assertEqual(json.loads(spec.read_text())['target'], 'windows-x64')
+
+    def test_checked_in_targets_have_complete_architecture_specific_closures(self):
+        path = Path(__file__).resolve().parents[1] / 'packaging/wpilib-sdk-lock.json'
+        for target in ('linux-x64', 'windows-x64', 'macos-x64', 'macos-arm64'):
+            for alpha in (7, 8):
+                _, definition = release_definition(path, f'v2027.0.0-alpha-{alpha}', target)
+                self.assertEqual(len(definition['packages']), 5)
+                classifier = 'windowsx86-64' if target.startswith('windows') else 'osxuniversal' if target.startswith('macos') else 'linuxx86-64'
+                artifacts = definition['resolution']['artifacts']
+                self.assertTrue(any(':' + classifier + ':' in name for name in artifacts))
+                self.assertTrue(any(':linuxsystemcore:' in name for name in artifacts))
+                self.assertFalse(any('roborio' in name for name in definition['legacy_files']))
+                if target == 'windows-x64':
+                    self.assertFalse(any(r.get('executable') for p in definition['packages'] for r in p['files'].values()))
+
+
+    def test_unaccepted_target_is_not_silently_packaged(self):
+        self.lock['releases']['v1']['targets']['windows-arm64'] = self.definition
+        self.save()
         with self.assertRaisesRegex(ValueError, 'not completed'):
-            release_definition(self.lock_path, 'v1', 'windows-x64')
+            release_definition(self.lock_path, 'v1', 'windows-arm64')
 
 
 if __name__ == '__main__':

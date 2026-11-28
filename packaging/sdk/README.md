@@ -1,21 +1,27 @@
 # First real WPILib SDK slice
 
-The implemented slice is **Java development for Systemcore on Linux x64**, using
+The implemented slice is **Java development for Systemcore on Linux x64, Windows x64,
+macOS Intel and macOS Apple Silicon**, using
 WPILib **2027.0.0-alpha-7 → 2027.0.0-alpha-8**. These are development feeds,
 not a complete production catalog. The checked-in lock deliberately rejects
-unvalidated targets. Windows and macOS asset normalization, native acceptance,
-C++ development, editor integration, additional vendor dependencies, and physical
-Systemcore deployment remain work to do.
+targets outside that matrix. C++ development, editor integration, additional
+vendor dependencies, and physical Systemcore deployment remain work to do.
+The pinned alpha SDK requires Ubuntu 26.04, Windows 11 or macOS 15; its baseline
+is separate from the manager's broader runtime support.
 
 ## Sources and package boundaries
 
 [`../wpilib-sdk-lock.json`](../wpilib-sdk-lock.json) pins the official
 [alpha 7](https://github.com/wpilibsuite/allwpilib/releases/tag/v2027.0.0-alpha-7) and
 [alpha 8](https://github.com/wpilibsuite/allwpilib/releases/tag/v2027.0.0-alpha-8)
-Linux installer downloads by URL, length, and published SHA-256. The lock records
+platform installer downloads by URL, length, and published SHA-256. The lock records
 allwpilib and GradleRIO source commits and license URLs. The importer verifies the
 entire archive before reading its exact nested artifacts member. It never runs
-either legacy installer executable.
+either legacy installer executable. Linux uses a nested TAR, macOS uses a TAR
+inside a DMG, and Windows uses a ZIP inside an ISO. Disk-image imports require
+7-Zip on the **packaging host** (Homebrew `sevenzip` on macOS); they do not mount
+images or add 7-Zip to the end-user prerequisites. The exact inner member is also
+length/hash pinned, and extractor output is bounded by that length.
 
 The installed-layout inventory records every selected file's length, SHA-256 and
 executable bit, plus contained symlinks. Unselected legacy payload is ignored;
@@ -25,10 +31,10 @@ escaping links and modified inputs fail closed and leave no publishable output.
 
 | Component | Publisher | Owned content | Dependencies |
 | --- | --- | --- | --- |
-| `org.wpilib.jdk` | distribution | Full Temurin 25.0.4.1+1 runtime/compiler, legal notices and links in `jdk/` | None |
+| `org.wpilib.jdk` | distribution | Platform-specific Temurin 25.0.4.1+1 runtime/compiler, legal notices and links in `jdk/`; private runtime DLLs on Windows | None |
 | `org.wpilib.gradle` | distribution | Gradle 9.4.1 ZIP and expanded distribution in `gradle/distributions/` | JDK |
 | `org.wpilib.build` | gradlerio | GradleRIO, plugin marker, plugin dependency closure, required parent POMs and license | Gradle, JDK |
-| `org.wpilib.sdk.common` | core | Shared Maven native archives, JNI libraries and simulation dependencies for Linux and Systemcore; upstream notices | None |
+| `org.wpilib.sdk.common` | core | Shared Maven native archives, JNI libraries and simulation dependencies for the selected host and Systemcore; upstream notices | None |
 | `org.wpilib.java` | core | WPILib Java libraries, annotation processors, commands, sources, Java/test dependency closure and Maven metadata | Shared SDK, build support, Gradle, JDK |
 
 Maven modules shared with GradleRIO belong to build support; there is no duplicate
@@ -43,13 +49,16 @@ UTF-8, with explicit Latin-1 decoding for the Ant notices. Identical texts are
 displayed once per component. These packaging revisions add that metadata.
 
 The [acceptance project](java/build.gradle) uses the pinned GradleRIO plugin and
-its dependency APIs. The lock records its resolved buildscript, compile, runtime,
+its dependency APIs. Each target lock records the expected buildscript, compile, runtime,
 annotation processor, JUnit, Systemcore JNI, desktop JNI and simulation inputs.
 It includes the selected artifact POMs, available Gradle module metadata, required
 parent/BOM metadata, and Java sources. Versioned Maven paths need no generated
 `maven-metadata.xml`, installation-time resolver, or modification of user caches.
-The complete dependency closure is checked with an empty Gradle cache and no
-network, using the installed JDK and Gradle.
+Acceptance compares the actual resolved coordinates against that target lock
+with an empty Gradle cache and blocked external networking, using the installed
+JDK and Gradle. macOS uses universal host-native artifacts plus an architecture-
+specific JDK; Windows uses its own native classifier. Windows records have no
+POSIX execute bits, including when normalized on a Linux packaging host.
 
 SDK component versions are explicitly allocated in the lock. Shared SDK data is
 `2027.0.7.2` / `2027.0.8.2`; Java and GradleRIO are `2027.0.7.3` /
@@ -85,7 +94,9 @@ python -m installer_tooling.sdk_packages package \
   --release-tar build/sdk-handoff/release.tar
 ```
 
-`--archive /path/to/download.tar.gz` verifies a browser-downloaded archive instead
+`--target windows-x64`, `macos-x64`, or `macos-arm64` selects another locked
+platform (the packaging command defaults to `linux-x64`).
+`--archive /path/to/download.iso` verifies a browser-downloaded archive instead
 of downloading. `--offline` prohibits downloads and requires that local archive
 or an already cached, matching content-addressed object. Bad cache contents fail
 rather than silently falling back to the network. Re-run `package` for `gradlerio`
@@ -117,6 +128,7 @@ acceptance steps, a workflow can use:
     lock: ci/wpilib-sdk-lock.json
     inputs: build/normalized-sdk
     release: v2027.0.0-alpha-8
+    target: linux-x64
     publisher: core
     revision: '2'
     source-revision: ${{ github.sha }}
@@ -140,8 +152,13 @@ acceptance harness uses fresh keys and three disposable repositories.
 
 The [SDK workflow](../../.github/workflows/sdk-packages.yml) prepares both real
 releases, tests the producer tar handoff, builds the C#/Avalonia native application
-with disposable trust, and exercises its CLI/private Qt worker in a network-disabled
-Ubuntu 26.04 container. Locally, with Docker and Qt IFW available:
+with disposable trust, and exercises its CLI/private Qt worker on four runners:
+Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with outbound
+traffic blocked by the firewall, and native macOS 15 Intel/Apple Silicon under
+`sandbox-exec`. The macOS sandbox permits loopback for Gradle's local daemon IPC
+while blocking external networking; the worker checks that outbound TCP fails.
+The workflow deletes each verified input archive after import to limit runner
+disk usage. `--discard-downloads` is only for a disposable CI download cache. Locally, with Docker and Qt IFW available:
 
 ```sh
 python tools/check_sdk_packages.py prepare --work build/sdk-check
@@ -155,10 +172,17 @@ The checks cover fresh profile installation, offline robot-project compilation
 and unit tests, rejection of incompatible partial upgrades, real alpha 7→8 upgrades, obsolete-file cleanup, dependency removal
 protection, retained maintenance after deleting the original app/media/repositories,
 Java removal/reinstallation from cache, and uninstall preserving user files.
-Each functional build starts with a fresh Gradle cache. No Systemcore hardware is
+The acceptance runner chooses its native target by default; `prepare --target`
+is also useful for cross-packaging. On macOS pass the executable inside the built
+`.app` as `--app`; on Windows pass `WPILibManager.exe`. It copies the full macOS
+application before removing the original test download.
+
+Each functional build starts with a fresh Gradle cache and uses an installation
+path containing spaces. The runner launches Gradle's CLI JAR with the installed
+Java executable; it does not exercise the platform's shell wrapper. No Systemcore hardware is
 contacted, and resolving native simulation artifacts is not a simulation GUI or
-physical deployment test. This slice does not claim new Windows/macOS SDK or
-native GUI acceptance. Reports/logs are generated under `build/` and uploaded as
+physical deployment test. These SDK checks exercise the native CLI/private worker, not a new GUI or
+pristine-desktop acceptance matrix. Reports/logs are generated under `build/` and uploaded as
 CI artifacts, not checked into the source tree.
 
 Large legacy downloads are a development bootstrap cost. The final alpha 8 bundle

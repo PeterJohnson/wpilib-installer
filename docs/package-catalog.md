@@ -6,7 +6,7 @@ Build the catalog in parallel with the eventual producer integrations. During de
 
 Systemcore is the only robot-controller target for this catalog; roboRIO support is out of scope. Legacy releases are sources for compatible inputs, not a requirement to preserve every retired controller payload. Exclude roboRIO-specific toolchains, libraries and deployment runtimes, and obtain missing Systemcore artifacts from locked Maven/upstream or producer outputs. Optional Romi/XRP training packages remain separately selectable.
 
-The first implemented SDK slice is the [real Linux Java/Systemcore package set](../packaging/sdk/README.md), with a pinned legacy importer, shared producer-output recipe, packaging action, and offline functional/lifecycle checks. Dashboard importers and the reusable publisher workflow also exist. The broader catalog, direct Maven download adapter, other SDK platforms, and RobotPy remain implementation work; synthetic demo fixtures are not production packages.
+The first implemented SDK slice is the [real Java/Systemcore package set](../packaging/sdk/README.md), with a pinned legacy importer, shared producer-output recipe, packaging action, and offline functional/lifecycle checks. Dashboard importers and the reusable publisher workflow also exist. The broader catalog, direct Maven download adapter, additional SDK recipes, and RobotPy remain implementation work; synthetic demo fixtures are not production packages.
 
 ## One package definition, multiple input sources
 
@@ -67,7 +67,7 @@ The packaging interface should:
 
 A publisher release currently supplies its complete current component set. A repository producing only part of a publisher's catalog must not replace the catalog with that subset. During integration, either compose that publisher's complete input in its owning workflow or give independently released components their own authorized publisher repository. Do not introduce multiple uncoordinated writers to one feed. Independent Elastic, AdvantageScope, and RobotPy publication remains the intended arrangement.
 
-The first [SDK producer-facing action](../.github/actions/package-sdk/action.yml) is implemented for the reviewed Linux Java closure; additional recipes and producer integrations remain work. The reusable publication workflow is implemented today. See [CI signing and handoff](../deployment/ci-signing.md). Pin both the action/tooling and reusable workflow to reviewed immutable revisions when integrating them into producer repositories.
+The first [SDK producer-facing action](../.github/actions/package-sdk/action.yml) is implemented for the locked Linux/Windows/macOS Java closures; additional recipes and producer integrations remain work. The reusable publication workflow is implemented today. See [CI signing and handoff](../deployment/ci-signing.md). Pin both the action/tooling and reusable workflow to reviewed immutable revisions when integrating them into producer repositories.
 
 ## Equivalence and acceptance
 

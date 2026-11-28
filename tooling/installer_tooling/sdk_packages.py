@@ -1,6 +1,6 @@
 """One locked SDK recipe for legacy imports and normalized producer outputs.
 
-This first recipe supports the reviewed Linux Java/Systemcore closure. Packaging
+This recipe supports locked Java/Systemcore closures for accepted host targets. Packaging
 never resolves a floating dependency or runs the legacy installer. New releases
 and platforms require reviewed input inventories and functional acceptance.
 """
@@ -11,8 +11,10 @@ import os
 import re
 from pathlib import Path
 import shutil
+import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 from .common import atomic_json, cached_file, canonical, digest, safe_path, version
 from .dashboard_packages import binary_architectures
@@ -29,6 +31,7 @@ OWNERS = {
     'org.wpilib.jdk': 'distribution',
 }
 PUBLISHERS = ('core', 'gradlerio', 'distribution')
+TARGETS = ('linux-x64', 'windows-x64', 'macos-x64', 'macos-arm64')
 
 
 def release_definition(lock_path, release, target):
@@ -36,7 +39,7 @@ def release_definition(lock_path, release, target):
     if lock.get('schema') != 1 or lock.get('kind') != 'wpilib-java-sdk-lock':
         raise ValueError('Unsupported SDK lock')
     definition = lock['releases'][release]['targets'][target]
-    if target != 'linux-x64':
+    if target not in TARGETS:
         raise ValueError('SDK target has not completed recipe acceptance')
     # A lock refresh must not silently redefine an already allocated version.
     identities = {}
@@ -89,6 +92,73 @@ def verified_archive(record, cache, *, archive=None, offline=False):
     return archive
 
 
+def normalize_modes(tree, target):
+    """Windows payload records never claim POSIX executable bits, even on Linux CI."""
+    if target == 'windows-x64':
+        for path in Path(tree).rglob('*'):
+            if path.is_file() and not path.is_symlink():
+                path.chmod(0o644)
+
+
+def extract_artifacts(source, definition, destination):
+    """Read one exact member without mounting or running a legacy disk image.
+
+Disk-image inputs require a pinned inner length/hash as well as the already
+verified outer image. Bound stdout so duplicate matches or a changed extractor
+cannot silently expand a different member into the staging directory.
+"""
+    member_name = str(safe_path(definition['artifacts_member']))
+    record = definition.get('artifacts_record')
+    if definition.get('container', 'tar.gz') == 'disk-image':
+        if (not isinstance(record, dict) or type(record.get('size')) is not int
+                or record['size'] <= 0 or not re.fullmatch(r'[0-9a-f]{64}', record.get('sha256', ''))):
+            raise ValueError('Disk image requires a locked artifacts record')
+        sevenzip = shutil.which('7zz') or shutil.which('7z')
+        if sevenzip is None:
+            raise ValueError('Legacy disk image import requires 7-Zip on the packaging host')
+        with tempfile.TemporaryFile() as errors, destination.open('xb') as output:
+            process = subprocess.Popen([sevenzip, 'x', '-so', '-spd', '-bso0', '-bsp0',
+                                        str(Path(source).resolve()), member_name],
+                                       stdout=subprocess.PIPE, stderr=errors)
+            try:
+                remaining = record['size']
+                while data := process.stdout.read(min(1024 * 1024, remaining + 1)):
+                    remaining -= len(data)
+                    if remaining < 0:
+                        raise ValueError('Legacy artifacts exceed the locked size')
+                    output.write(data)
+                if process.wait() != 0:
+                    errors.seek(0)
+                    detail = errors.read(4096).decode('utf-8', errors='replace')
+                    raise ValueError('7-Zip could not extract the locked legacy artifacts member: ' + detail)
+                if remaining:
+                    raise ValueError('Legacy artifacts are shorter than the locked size')
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait()
+                process.stdout.close()
+    elif definition.get('container', 'tar.gz') == 'tar.gz':
+        found = False
+        with tarfile.open(source, 'r|gz') as outer:
+            for member in outer:
+                if member.name != member_name:
+                    continue
+                if found or not member.isfile():
+                    raise ValueError('Invalid legacy artifacts member')
+                found = True
+                if record and member.size != record['size']:
+                    raise ValueError('Legacy artifacts size differs from lock')
+                with outer.extractfile(member) as src, destination.open('xb') as dst:
+                    shutil.copyfileobj(src, dst)
+        if not found:
+            raise ValueError('Legacy artifacts member is missing')
+    else:
+        raise ValueError('Unsupported legacy SDK container')
+    if record and (destination.stat().st_size != record['size'] or digest(destination) != record['sha256']):
+        raise ValueError('Legacy artifacts differ from the locked digest')
+
+
 def import_legacy(lock_path, release, target, output, cache, *, archive=None, offline=False):
     """Normalize only selected, locked members; unrelated sysroots stay excluded."""
     _, definition = release_definition(lock_path, release, target)
@@ -100,38 +170,46 @@ def import_legacy(lock_path, release, target, output, cache, *, archive=None, of
     # Keep staging beside the result so failures never leave a usable partial tree.
     with tempfile.TemporaryDirectory(prefix='.sdk-import-', dir=output.parent) as tmp:
         tmp = Path(tmp)
-        inner = tmp / 'artifacts.tar.gz'
-        found = False
-        with tarfile.open(source, 'r|gz') as outer:
-            for member in outer:
-                if member.name != definition['artifacts_member']:
-                    continue
-                if found or not member.isfile():
-                    raise ValueError('Invalid legacy artifacts member')
-                found = True
-                with outer.extractfile(member) as src, inner.open('xb') as dst:
-                    shutil.copyfileobj(src, dst)
-        if not found:
-            raise ValueError('Legacy artifacts member is missing')
+        inner = tmp / 'artifacts'
+        extract_artifacts(source, definition, inner)
         selected = definition['legacy_files']
         validate_records(selected)
         validate_ownership(selected)
         seen = set()
         subset = tmp / 'selected.tar'
-        with tarfile.open(inner, 'r|gz') as src, tarfile.open(subset, 'w') as dst:
-            for member in src:
-                if member.name not in selected:
-                    continue
-                if member.name in seen:
-                    raise ValueError('Duplicate selected legacy member')
-                seen.add(member.name)
-                if not (member.isfile() or member.issym()):
-                    raise ValueError('Selected member must be a file or contained link')
-                dst.addfile(member, src.extractfile(member) if member.isfile() else None)
+        with tarfile.open(subset, 'w') as dst:
+            if definition['artifacts_member'].endswith('.zip'):
+                with zipfile.ZipFile(inner) as src:
+                    for member in src.infolist():
+                        if member.filename not in selected:
+                            continue
+                        if member.filename in seen:
+                            raise ValueError('Duplicate selected legacy member')
+                        seen.add(member.filename)
+                        # Windows legacy ZIPs contain ordinary files only. Never
+                        # reinterpret a special entry as a regular payload file.
+                        if member.is_dir() or ((member.external_attr >> 16) & 0o170000) not in (0, 0o100000):
+                            raise ValueError('Selected ZIP member must be a regular file')
+                        info = tarfile.TarInfo(member.filename)
+                        info.size, info.mode = member.file_size, 0o644
+                        with src.open(member) as stream:
+                            dst.addfile(info, stream)
+            else:
+                with tarfile.open(inner, 'r|gz') as src:
+                    for member in src:
+                        if member.name not in selected:
+                            continue
+                        if member.name in seen:
+                            raise ValueError('Duplicate selected legacy member')
+                        seen.add(member.name)
+                        if not (member.isfile() or member.issym()):
+                            raise ValueError('Selected member must be a file or contained link')
+                        dst.addfile(member, src.extractfile(member) if member.isfile() else None)
         if seen != set(selected):
             raise ValueError(f'Missing selected legacy files: {sorted(set(selected) - seen)}')
         tree = tmp / 'tree'
         extract(subset, tree)
+        normalize_modes(tree, target)
         if inventory(tree) != selected:
             raise ValueError('Selected legacy contents differ from the reviewed inventory')
         gradle = definition['gradle']
@@ -149,6 +227,7 @@ def import_legacy(lock_path, release, target, output, cache, *, archive=None, of
             path = tree / str(safe_path(name))
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding='utf-8', newline='\n')
+        normalize_modes(tree, target)
         expected = {name: rec for p in definition['packages'] for name, rec in p['files'].items()}
         if inventory(tree) != expected:
             raise ValueError('Normalized legacy SDK differs from the installed-layout lock')
@@ -196,7 +275,9 @@ installer. The reviewed lock describes the complete tested compatibility set.
             if inventory(payload) != package['files']:
                 raise ValueError('Packaged inventory differs from the reviewed inputs')
             if package['id'] == 'org.wpilib.jdk':
-                if binary_architectures(payload / 'jdk/bin/java') != ('linux', {'x64'}):
+                system, arch = target.split('-')
+                java = 'jdk/bin/java.exe' if system == 'windows' else 'jdk/bin/java'
+                if binary_architectures(payload / java) != (system, {arch}):
                     raise ValueError('JDK architecture differs from target')
             specs.append({key: package[key] for key in ('id', 'name', 'version', 'dependencies')}
                          | {'description': package['name'], 'payload': package['id'],

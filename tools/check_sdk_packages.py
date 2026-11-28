@@ -1,7 +1,7 @@
 """Prepare real SDK bundles and check the installed client without network access.
 
-Linux x64 is the first accepted SDK target. Container checks use Ubuntu 26.04,
-matching the upstream SDK baseline; the installer itself has broader support.
+Linux checks use Ubuntu 26.04 containers; macOS/Windows checks use native OS
+network isolation. The installer itself has broader support than this alpha SDK.
 """
 import argparse
 import json
@@ -9,10 +9,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import socket
+import sys
+from contextlib import nullcontext
 
 from installer_tooling.archival import INDEFINITE_POLICY
 from installer_tooling.bundle import assemble
 from installer_tooling.common import atomic_json, keygen
+from installer_tooling.offline_acceptance import host_target, windows_firewall
 from installer_tooling.payload import inventory, verify_installed
 from installer_tooling.qt_engine import inventory as installed_packages
 from installer_tooling.registry_updates import publish_registry, refresh
@@ -25,40 +29,44 @@ REPO = Path(__file__).resolve().parents[1]
 
 def prepare(args):
     work = args.work.resolve()
+    target = args.target
     if work.exists():
         raise ValueError('SDK acceptance workspace must be new')
     lock = json.loads(args.lock.read_text())
     releases = list(lock['releases'])
     if len(releases) != 2:
         raise ValueError('Acceptance requires a locked older/newer pair')
-    _, definition = release_definition(args.lock, releases[0], 'linux-x64')
+    _, definition = release_definition(args.lock, releases[0], target)
     keys, store = work / 'keys', work / 'store'
-    registry = {'schema': 1, 'target': 'linux-x64', 'season': '2027', 'channel': 'sdk-development',
+    registry = {'schema': 1, 'target': target, 'season': '2027', 'channel': 'sdk-development',
                 'online_trust': 'tuf', 'archive_policy': dict(INDEFINITE_POLICY),
                 'repositories': {}, 'repository_order': ['distribution', 'gradlerio', 'core'],
                 'profiles': {'java': ['org.wpilib.java']}, 'bundle_public_key': keygen(keys / 'bundle.pem')}
     for publisher in registry['repository_order']:
-        url = (store / 'linux-x64' / publisher).as_uri()
+        url = (store / target / publisher).as_uri()
         registry['repositories'][publisher] = {
             'url': url, 'components': [p['id'] for p in definition['packages'] if p['publisher'] == publisher],
             'public_key': keygen(keys / f'{publisher}.pem'),
             'tuf': demo_trust(keys / (publisher + '-tuf'), f'sdk-{publisher}', url + '/tuf')}
-    source = {'kind': 'registry-source', 'schema': 1, 'registry_id': 'sdk-linux-x64-acceptance',
-              'target': 'linux-x64', 'season': '2027', 'channel': 'sdk-development', 'minimum_revision': 1,
+    source = {'kind': 'registry-source', 'schema': 1, 'registry_id': f'sdk-{target}-acceptance',
+              'target': target, 'season': '2027', 'channel': 'sdk-development', 'minimum_revision': 1,
               'archive_policy': dict(INDEFINITE_POLICY), 'public_key': keygen(keys / 'registry.pem'),
-              'url': (store / 'linux-x64/registry/registry.json').as_uri()}
-    source['tuf'] = demo_trust(keys / 'registry-tuf', 'sdk-registry', (store / 'linux-x64/registry/tuf').as_uri())
+              'url': (store / target / 'registry/registry.json').as_uri()}
+    source['tuf'] = demo_trust(keys / 'registry-tuf', 'sdk-registry', (store / target / 'registry/tuf').as_uri())
     atomic_json(work / 'registry-source.json', source)
-    publish_registry(registry, source, keys / 'registry.pem', 1, store / 'linux-x64/registry')
+    publish_registry(registry, source, keys / 'registry.pem', 1, store / target / 'registry')
     view = refresh(source, work / 'cache')
     bundles = {}
     for revision, (release, supplied) in enumerate(zip(releases, [args.baseline_inputs, args.candidate_inputs]), 1):
         print(f'Preparing {release}', flush=True)
-        inputs = supplied or import_legacy(args.lock, release, 'linux-x64', work / f'inputs-{revision}',
+        inputs = supplied or import_legacy(args.lock, release, target, work / f'inputs-{revision}',
                                            args.cache, offline=args.offline)
+        if supplied is None and args.discard_downloads:
+            _, imported = release_definition(args.lock, release, target)
+            (args.cache / imported['archive']['sha256']).unlink(missing_ok=True)
         for publisher in registry['repository_order']:
             out = work / f'release-{revision}' / publisher
-            spec = package_inputs(args.lock, release, 'linux-x64', inputs, out,
+            spec = package_inputs(args.lock, release, target, inputs, out,
                                   publisher=publisher, revision=revision)
             # Exercise the exact producer workflow handoff, including symlinks.
             handoff = release_tar(spec, work / f'handoff-{revision}' / publisher / 'release.tar')
@@ -80,32 +88,65 @@ def prepare(args):
     print(work / 'registry-source.json', flush=True)
 
 
-def check(args):
+def worker(args):
+    target = args.target
+    if target != host_target():
+        raise ValueError('SDK native acceptance target differs from host')
+    if sys.platform != 'linux':
+        try:
+            with socket.create_connection(('1.1.1.1', 443), timeout=3):
+                pass
+        except OSError:
+            pass
+        else:
+            raise ValueError('Offline network restriction did not block outbound TCP')
     work = args.work.resolve()
     state = work / 'native'
     state.mkdir()
-    root = state / 'installation'
+    root = state / 'SDK installation'
     media = state / 'media'
     media.mkdir()
     bundles = json.loads((work / 'bundles.json').read_text())
     for name, path in bundles.items():
         shutil.copyfile(path, media / (name + '.zip'))
-    application = state / 'wpilib-manager'
-    shutil.copy2(args.app, application)
+    download = state / 'download'
+    if sys.platform == 'darwin':
+        shutil.copytree(args.app.resolve().parents[2], download / 'WPILib Manager.app')
+    else:
+        download.mkdir()
+        shutil.copy2(args.app, app_path(download))
+    application = app_path(download)
     home = state / 'home'
     home.mkdir()
-    # Explicitly no host network, user Gradle caches, JDK, dotnet or Python runtime.
-    container = ['docker', 'run', '--rm', '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
-                 '-v', f'{REPO}:{REPO}', '-w', str(state), '-e', f'HOME={home}',
-                 '-e', 'QT_QPA_PLATFORM=offscreen']
+    # Python drives the test outside the delivered application. Client calls have
+    # no external runtimes on PATH; Gradle runs with the installed JDK only.
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(('JAVA_', 'JDK_', 'GRADLE_', 'PYTHON', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
+    env.update(HOME=str(home), QT_QPA_PLATFORM='offscreen')
+
+    def run(command, values=None, *, manager=False, timeout=900):
+        values = dict(values or {})
+        if manager:
+            values['PATH'] = str(state / 'no-external-runtimes')
+        if sys.platform == 'linux':
+            container = [shutil.which('docker') or 'docker', 'run', '--rm', '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
+                         '-v', f'{REPO}:{REPO}', '-w', str(state), '-e', f'HOME={home}',
+                         '-e', 'QT_QPA_PLATFORM=offscreen']
+            for key, value in values.items():
+                container += ['-e', f'{key}={value}']
+            command = [*container, 'ubuntu:26.04', *map(str, command)]
+        return subprocess.run(list(map(str, command)), env=env | values, cwd=state,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+
     checks = []
 
     def cli(name, command, *extra, ok=True):
-        result = subprocess.run([*container, '-e', 'PATH=/no-external-runtimes', 'ubuntu:26.04', str(application),
-                                 '--command', command, '--root', str(root), *map(str, extra)],
-                                capture_output=True, text=True, timeout=900)
-        (state / (name + '.log')).write_text(result.stdout + result.stderr)
-        value = json.loads(result.stdout)
+        result = run([application, '--command', command, '--root', root, *extra], manager=True)
+        (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
+        try:
+            value = json.loads(result.stdout)
+        except ValueError as exc:
+            raise AssertionError(f'{name}: no JSON response; inspect {state / (name + ".log")}') from exc
         if (result.returncode == 0) != ok or (value['status'] == 'ok') != ok:
             raise AssertionError(f'{name}: {value}')
         checks.append({'name': name, 'passed': True})
@@ -113,7 +154,7 @@ def check(args):
 
     lock = json.loads(args.lock.read_text())
     releases = list(lock['releases'])
-    definitions = [release_definition(args.lock, tag, 'linux-x64')[1] for tag in releases]
+    definitions = [release_definition(args.lock, tag, target)[1] for tag in releases]
 
     def installed(index):
         packages = definitions[index]['packages']
@@ -125,14 +166,25 @@ def check(args):
         project = state / name
         shutil.copytree(REPO / 'packaging/sdk/java', project,
                         ignore=shutil.ignore_patterns('build', '.gradle', 'closure.json'))
-        result = subprocess.run([*container, '-e', f'SDK_ROOT={root}', '-e', f'SDK_VERSION={tag[1:]}',
-                                 '-e', f'JAVA_HOME={root / "jdk"}', '-e', f'GRADLE_USER_HOME={project / "gradle-home"}',
-                                 'ubuntu:26.04', str(root / 'gradle/distributions/gradle-9.4.1/bin/gradle'),
-                                 '-p', str(project), '--offline', '--no-daemon', 'test', 'sdkClosure'],
-                                capture_output=True, text=True, timeout=600)
-        (state / (name + '.log')).write_text(result.stdout + result.stderr)
+        gradle = root / 'gradle/distributions' / definitions[releases.index(tag)]['gradle']['directory']
+        java = root / ('jdk/bin/java.exe' if os.name == 'nt' else 'jdk/bin/java')
+        # Invoke Gradle's actual CLI JAR with the installed Java executable. This
+        # avoids relying on a host shell/JDK and exercises paths containing spaces.
+        result = run([java, '-Xmx64m', '-Xms64m',
+                      f'-javaagent:{gradle / "lib/agents/gradle-instrumentation-agent-9.4.1.jar"}',
+                      '-Dorg.gradle.appname=gradle', '-jar', gradle / 'lib/gradle-gradle-cli-main-9.4.1.jar',
+                      '-p', project, '--offline', '--no-daemon', 'test', 'sdkClosure'],
+                     {'SDK_ROOT': str(root), 'SDK_VERSION': tag[1:], 'JAVA_HOME': str(root / 'jdk'),
+                      'GRADLE_USER_HOME': str(project / 'gradle-home')}, timeout=600)
+        (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         if result.returncode:
             raise AssertionError(f'{name}: inspect {state / (name + ".log")}')
+        resolved = json.loads((project / 'closure.json').read_text())
+        coordinates = sorted({':'.join(str(row[key] or '') for key in
+                                      ('group', 'name', 'version', 'classifier', 'extension')) for row in resolved})
+        expected = definitions[releases.index(tag)]['resolution']['artifacts']
+        if coordinates != sorted(expected):
+            raise AssertionError(f'{name}: resolved SDK closure differs from target lock')
         checks.append({'name': name, 'passed': True})
 
     cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'java', '--accept-licenses')
@@ -152,14 +204,14 @@ def check(args):
     assert removed and all(not (root / f).exists() for f in removed)
     checks.append({'name': 'obsolete-release-files-removed', 'passed': True, 'files': len(removed)})
     compile_project('upgraded-build', releases[1])
-    application.unlink()
+    shutil.rmtree(download)
     shutil.rmtree(media)
     # Neither the passed USB files nor the underlying fixture repositories remain
     # available: maintenance must use only the installed verified cache.
     shutil.rmtree(work / 'store')
     for path in bundles.values():
         Path(path).unlink()
-    application = root / 'wpilib-manager'
+    application = app_path(root)
     cli('retained-cache-verify', 'verify')
     blocked = cli('dependency-removal-blocked', 'remove', '--package', 'org.wpilib.jdk', '--accept-licenses', ok=False)
     assert blocked.get('message', '').startswith('Cannot remove dependency of installed package ')
@@ -172,25 +224,56 @@ def check(args):
     cli('uninstall', 'uninstall', '--accept-licenses')
     assert (root / 'user-project.txt').read_text() == 'not package owned'
     assert all(not (root / f).exists() for f in new_files)
-    atomic_json(work / 'sdk-report.json', {'target': 'linux-x64', 'network': 'none', 'checks': checks})
+    atomic_json(work / 'sdk-report.json', {'target': target, 'network': args.isolation, 'checks': checks})
     print(f'{len(checks)} real SDK checks passed', flush=True)
+
+
+def app_path(root):
+    return root / ('WPILibManager.exe' if os.name == 'nt' else
+                   'WPILib Manager.app/Contents/MacOS/wpilib-manager' if sys.platform == 'darwin' else 'wpilib-manager')
+
+
+def check(args):
+    if sys.platform == 'linux':
+        args.isolation = 'docker-network-none'
+        worker(args)
+        return
+    command = [sys.executable, str(Path(__file__).resolve()), 'worker', '--work', str(args.work.resolve()),
+               '--app', str(args.app.resolve()), '--lock', str(args.lock.resolve()), '--target', args.target]
+    context = nullcontext()
+    if sys.platform == 'darwin':
+        # Gradle's single-use daemon needs loopback IPC, never Internet access.
+        policy = ('(version 1) (allow default) (deny network*) '
+                  '(allow network-inbound (local ip "localhost:*")) '
+                  '(allow network-outbound (remote ip "localhost:*"))')
+        command = ['sandbox-exec', '-p', policy, *command, '--isolation', 'sandbox-exec-loopback-only']
+    elif os.name == 'nt':
+        context = windows_firewall([], all_outbound=True)
+        command += ['--isolation', 'all-outbound-firewall']
+    else:
+        raise ValueError('Unsupported native SDK acceptance host')
+    with context:
+        subprocess.run(command, check=True, timeout=3600)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare', 'check'])
+    parser.add_argument('action', choices=['prepare', 'check', 'worker'])
     parser.add_argument('--lock', type=Path, default=REPO / 'packaging/wpilib-sdk-lock.json')
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--ifw', type=Path, default=REPO / '.tools/ifw')
     parser.add_argument('--cache', type=Path, default=REPO / 'build/upstream-cache')
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--discard-downloads', action='store_true', help='Delete each locked cache archive after import (disposable CI caches only)')
+    parser.add_argument('--target', default=host_target())
+    parser.add_argument('--isolation', default='none')
     parser.add_argument('--baseline-inputs', type=Path)
     parser.add_argument('--candidate-inputs', type=Path)
     parser.add_argument('--app', type=Path)
     args = parser.parse_args()
-    if args.action == 'check' and args.app is None:
+    if args.action in ('check', 'worker') and args.app is None:
         parser.error('check requires --app built with this workspace registry-source.json')
-    (prepare if args.action == 'prepare' else check)(args)
+    {'prepare': prepare, 'check': check, 'worker': worker}[args.action](args)
 
 
 if __name__ == '__main__':
