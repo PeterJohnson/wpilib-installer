@@ -165,6 +165,12 @@ restriction. Manager/build commands have a five-minute bound; the documentation
 link and browser audit has a fifteen-minute bound. A timeout terminates
 its process tree, retains file-backed diagnostic output and fails acceptance;
 Docker containers are also removed explicitly after a timed-out Docker client.
+Manual dispatch accepts `runner=all` (the default) or one native runner. A
+`preflight_only=true` dispatch checks prerequisites without assembling SDKs and
+cannot satisfy the SDK acceptance gate. A failed macOS browser preflight also
+runs an explicitly unconfined diagnostic; that diagnostic never counts as an
+offline pass.
+
 The workflow deletes each verified input archive after import to limit runner
 disk usage. `--discard-downloads` is only for a disposable CI download cache. Locally, with Docker and Qt IFW available:
 

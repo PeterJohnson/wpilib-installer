@@ -1,10 +1,56 @@
 # Systemcore toolchain packaging
 
-The Systemcore cross-compiler component remains in development. There is no
-publishable toolchain specification or enabled production component yet. The
-normalizer in `installer_tooling.toolchain_notices` prepares one required input:
-the locked Systemcore OS notice aggregate. The compiler recipe must also account
-for host-toolchain notices and the exact compiler/sysroot payload.
+The shared `installer_tooling.toolchain_packages` recipe packages
+`org.wpilib.toolchain.systemcore` from OpenSDK `v2027-1` or the equivalent pinned
+legacy installer inputs. The lock covers Linux x64, Windows x64, macOS Intel and
+Apple Silicon. It pins archives, every upstream file, executable modes,
+normalization outputs and notice sources. The compiler is independent of Java,
+Gradle and the WPILib libraries; it owns `systemcore/`.
+
+The recipe is implemented; native compiler installation/upgrade checks and
+integration into complete toolchains publisher releases remain work. It is not
+an enabled production component or a complete C++ SDK. Version `14.3.0.1` names
+the GCC 14.3.0 payload and first installer recipe revision. Both legacy alpha
+releases carry the same compiler, so they do not constitute a compiler upgrade.
+
+## Producer and legacy paths
+
+```sh
+python -m installer_tooling.toolchain_packages normalize \
+  --release v2027-1 --target linux-x64 --output build/compiler-inputs
+python -m installer_tooling.toolchain_packages package \
+  --release v2027-1 --target linux-x64 --inputs build/compiler-inputs \
+  --revision 1 --output build/compiler-recipe
+```
+
+For a legacy installer, replace `normalize` with `import-legacy` and add
+`--legacy-release v2027.0.0-alpha-8`. Use `--archive PATH --offline` with a local
+archive and a verified cache containing the pinned notices. Normalization does
+not execute or mount the legacy installer. Missing, extra, duplicate or changed
+compiler files fail before a usable output tree is produced. Packaging rechecks
+the complete normalized inventory and native executable architecture.
+
+The [producer action](../../.github/actions/package-toolchain/action.yml) accepts
+the same normalized tree and emits a recipe fragment. Compose it with JDK,
+Gradle and any other toolchains-owned components using
+`installer_tooling.release_composition`, explicitly listing the complete expected
+publisher catalog, before creating the publisher handoff. Publishing this
+fragment alone would omit the publisher's other components. Producer integrations
+must pin the action to a reviewed immutable revision and allocate a new package
+version whenever the locked installed content changes.
+
+## Portable sysroot policy
+
+The upstream firewall headers and extensions include filenames that differ only
+by case. The normalizer preserves these subsystems in the deterministic
+`systemcore/share/wpilib/firewall-sysroot-files.tar.gz`, retaining each original
+path and byte. They are absent from the default extracted sysroot. This avoids
+silently overwriting files on Windows and ordinary macOS filesystems. The
+remaining sysroot keeps its original layout and contents. The archive can be
+extracted into a toolchain on a case-sensitive filesystem for specialized
+firewall development; ordinary robot C++ builds do not need those files.
+Global case-collision and path validation remain enforced. Changes to the
+reviewed archived file set fail normalization.
 
 ## Pinned OS notices
 
@@ -33,7 +79,11 @@ combined text size and document count are enforced.
 
 The source explicitly marks notices for `linux-headers`, `llcodeserver` and
 `quiccomm` unavailable. This list is locked and any change fails normalization.
-The compiler recipe must determine which apply to its actual payload and supply
-missing applicable texts from pinned sources. Producing this notice fragment
-does not resolve those omissions, establish complete redistribution compliance,
-or authorize publishing a compiler component. It emits no publisher `spec.json`.
+The compiler recipe supplements the Linux header notices from the exact kernel
+commit referenced by the OS aggregate, and adds pinned OpenSDK, GCC runtime and
+Expat texts. The full original OS aggregate remains intact; its unavailable-text
+entries are not rewritten as if upstream supplied them. The compiler payload
+inventory contains no `llcodeserver` or `quiccomm` paths. Notice preservation does
+not replace the source/relinking and redistribution review in the production
+client delivery gate. The standalone notice helper emits no publisher spec;
+the compiler recipe includes bounded review text in its recipe fragment.
