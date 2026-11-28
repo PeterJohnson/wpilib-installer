@@ -1,5 +1,7 @@
 import copy
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +13,41 @@ from installer_tooling.registry import validate_registry
 
 
 class CoreTests(unittest.TestCase):
+    def test_download_identifies_publisher_tooling_across_redirects(self):
+        agents = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                agents.append(self.headers.get("User-Agent"))
+                if self.path == "/redirect":
+                    self.send_response(302)
+                    self.send_header("Location", "/archive")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"verified release")
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "source"
+                source.write_bytes(b"verified release")
+                record = {"sha256": digest(source), "size": source.stat().st_size}
+                cached = cached_file(f"http://127.0.0.1:{server.server_port}", "redirect", record, Path(tmp) / "cache")
+                self.assertEqual(cached.read_bytes(), source.read_bytes())
+            self.assertEqual(len(agents), 2)
+            self.assertTrue(all(agent.startswith("WPILibInstaller-Publisher/") for agent in agents))
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+
     def registry(self):
         return {"schema": 1, "season": "2027", "channel": "prototype", "target": "linux-x64",
                 "repositories": {name: {"url": "https://example.com/" + name,

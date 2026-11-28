@@ -113,7 +113,11 @@ class CheckedRedirect(HTTPRedirectHandler):
 
 
 def urlopen(url, timeout):
-    return build_opener(CheckedRedirect()).open(url, timeout=timeout)
+    opener = build_opener(CheckedRedirect())
+    # Public release CDNs may reject urllib's generic Python user agent. Identify
+    # this tooling explicitly; redirects and content verification stay unchanged.
+    opener.addheaders = [("User-Agent", "WPILibInstaller-Publisher/0.1 (+https://github.com/PeterJohnson/wpilib-installer)")]
+    return opener.open(url, timeout=timeout)
 
 
 def read_json_url(url):
