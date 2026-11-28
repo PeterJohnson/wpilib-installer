@@ -332,53 +332,7 @@ public static class OnlinePackages
             var url = new Uri(CatalogStore.Url(baseUrl.TrimEnd('/') + "/", development), name);
             using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
             using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            using var response = await client.GetAsync(
-                url,
-                HttpCompletionOption.ResponseHeadersRead,
-                deadline.Token
-            );
-            response.EnsureSuccessStatusCode();
-            Archive.Require(
-                response.Content.Headers.ContentLength is null
-                    || response.Content.Headers.ContentLength == size,
-                "Payload size mismatch"
-            );
-            Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
-            var temporary = cached + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                await using (var stream = await response.Content.ReadAsStreamAsync(deadline.Token))
-                using (
-                    var output = new FileStream(
-                        temporary,
-                        FileMode.CreateNew,
-                        FileAccess.Write,
-                        FileShare.None
-                    )
-                )
-                {
-                    var buffer = new byte[65536];
-                    long length = 0;
-                    int n;
-                    while ((n = await stream.ReadAsync(buffer, deadline.Token)) > 0)
-                    {
-                        length = checked(length + n);
-                        Archive.Require(length <= size, "Oversized package download");
-                        output.Write(buffer, 0, n);
-                    }
-                    Archive.Require(length == size, "Truncated package download");
-                    output.Flush(true);
-                }
-                Files.Verify(temporary, record);
-                File.Move(temporary, cached, true);
-            }
-            finally
-            {
-                if (File.Exists(temporary))
-                {
-                    File.Delete(temporary);
-                }
-            }
+            await VerifiedDownloads.Fetch(client, url, record, cached, deadline.Token);
         }
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.Copy(cached, destination, true);

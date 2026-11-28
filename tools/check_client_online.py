@@ -54,6 +54,7 @@ def check(a):
     env.update(PATH=str(work / 'no-runtimes'), QT_QPA_PLATFORM='offscreen')
     checks, requests = [], []
     mode = {'status': None, 'path': None}
+    transfer = {'path': None, 'cut': 0, 'interrupted': False, 'ranges': []}
 
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -63,6 +64,29 @@ def check(a):
             requests.append(self.path)
             if mode['status'] and (mode['path'] is None or mode['path'] in self.path):
                 self.send_error(mode['status'])
+            elif self.path == transfer['path']:
+                payload_file = Path(self.translate_path(self.path))
+                size, cut = payload_file.stat().st_size, transfer['cut']
+                transfer['ranges'].append(self.headers.get('Range'))
+                if not transfer['interrupted']:
+                    transfer['interrupted'] = True
+                    self.send_response(200)
+                    self.send_header('Content-Length', str(size))
+                    self.end_headers()
+                    with payload_file.open('rb') as stream:
+                        self.wfile.write(stream.read(cut))
+                    self.wfile.flush()
+                    self.close_connection = True  # Deliberately truncate the response.
+                elif self.headers.get('Range') == f'bytes={cut}-':
+                    self.send_response(206)
+                    self.send_header('Content-Length', str(size - cut))
+                    self.send_header('Content-Range', f'bytes {cut}-{size - 1}/{size}')
+                    self.end_headers()
+                    with payload_file.open('rb') as stream:
+                        stream.seek(cut)
+                        shutil.copyfileobj(stream, self.wfile)
+                else:
+                    self.send_error(416)
             else:
                 super().do_GET()
 
@@ -206,7 +230,22 @@ def check(a):
         assert all(p.endswith('Updates.xml') for p in requests if '/releases/' in p), requests
         cached_plan = cli('preview-cached-upgrade', 'plan', '--operation', 'update', '--cached')
         assert online_plan['plan_id'] == cached_plan['plan_id'], 'Cache diagnostics must not invalidate approval'
+        transfer.update(path='/' + file.relative_to(home / 'store').as_posix(),
+                        cut=max(1, min(32768, len(original) // 2)))
+        cli('interrupted-payload-before-mutation', 'update', '--online', '--package', primary, '--accept-licenses', ok=False)
+        assert inventory(root) == before
+        payload_hash = release['signed']['files'][payload]['sha256']
+        payload_cache = work / '.installation.online/objects' / payload_hash
+        partial_payload = payload_cache.with_name(payload_cache.name + '.partial')
+        assert not payload_cache.exists() and partial_payload.stat().st_size == transfer['cut']
+        count = len(requests)
+        cli('partial-payload-not-verified-cache', 'install', '--cached', '--package', primary, '--accept-licenses', ok=False)
+        assert len(requests) == count and inventory(root) == before
         gui('offline-to-online-upgrade', 'update', '--online', '--expected-plan', online_plan['plan_id'], '--accept-licenses')
+        assert transfer['ranges'] == [None, f"bytes={transfer['cut']}-"], transfer
+        assert not partial_payload.exists() and digest(payload_cache) == payload_hash
+        transfer['path'] = None
+        record('interrupted-payload-resumed-and-verified', {'prefix_bytes': transfer['cut'], 'sha256': payload_hash})
         for component in inventory(root):
             verify_installed(root, current[component])
         assert not any('/robotpy/' in p and p.endswith('.7z') and not p.endswith('meta.7z') for p in requests)

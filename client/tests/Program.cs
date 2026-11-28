@@ -318,3 +318,5 @@ finally
     Directory.Delete(pathTest, true);
 }
 Console.WriteLine("Passed user-file and installation path preflight checks");
+
+await DownloadTests.Run();
