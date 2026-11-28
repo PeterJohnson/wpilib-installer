@@ -19,18 +19,121 @@ public static class OnlinePackages
         );
     }
 
-    static List<JsonObject> Releases(JsonNode catalog, JsonObject registry, string publisher)
+    static JsonObject ManifestReference(JsonNode row)
     {
+        var reference = row.AsObject();
+        var record = reference["manifest"]?.AsObject()
+            ?? throw new IOException("Missing publisher manifest reference");
+        var size = record["size"]!.GetValue<long>();
+        var hash = Files.Text(record["sha256"]);
+        Archive.Require(
+            reference.Count == 2
+                && record.Count == 2
+                && reference["revision"]!.GetValue<long>() > 0
+                && size > 0
+                && size <= Storage.Limit
+                && hash.Length == 64
+                && hash.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f'),
+            "Invalid publisher manifest reference"
+        );
+        return record;
+    }
+
+    // A format change must not reset the publisher rollback floor or permit a
+    // different manifest at the same revision. Inline catalogs bind the same
+    // canonical bytes (including the publication newline) as reference catalogs.
+    public static JsonObject LatestIdentity(JsonNode catalog)
+    {
+        var rows = catalog["releases"]!.AsArray();
+        Archive.Require(rows.Count is > 0 and <= 8, "Invalid retained history");
+        var latest = rows.Last()!;
+        var schema = catalog["schema"]!.GetValue<int>();
+        JsonNode revision;
+        JsonObject manifest;
+        if (schema == 1)
+        {
+            var canonical = Archive.Canonical(latest);
+            var bytes = new byte[canonical.Length + 1];
+            canonical.CopyTo(bytes, 0);
+            bytes[^1] = (byte)'\n';
+            manifest = new JsonObject { ["size"] = bytes.Length, ["sha256"] = Storage.Hash(bytes) };
+            revision = latest["signed"]!["revision"]!;
+        }
+        else
+        {
+            Archive.Require(schema == 2, "Unsupported publisher catalog format");
+            manifest = ManifestReference(latest);
+            revision = latest["revision"]!;
+        }
+        return new JsonObject
+        {
+            ["signed"] = new JsonObject
+            {
+                ["revision"] = revision.DeepClone(),
+                ["manifest"] = manifest.DeepClone(),
+            },
+        };
+    }
+
+    static async Task<List<JsonObject>> Releases(
+        JsonNode catalog,
+        JsonObject registry,
+        string publisher,
+        string cache,
+        bool development,
+        bool cacheOnly,
+        Action<string> log
+    )
+    {
+        var schema = catalog["schema"]!.GetValue<int>();
         Archive.Require(
             Files.Text(catalog["kind"]) == "publisher-catalog"
-                && catalog["schema"]!.GetValue<int>() == 1
+                && schema is 1 or 2
                 && Files.Text(catalog["publisher"]) == publisher,
             "Publisher catalog identity mismatch"
         );
         Bundle.Scope(catalog, registry);
         var policy = registry["repositories"]![publisher]!;
-        var all = catalog["releases"]!.AsArray();
-        Archive.Require(all.Count is > 0 and <= 8, "Invalid retained history");
+        var rows = catalog["releases"]!.AsArray();
+        Archive.Require(rows.Count is > 0 and <= 8, "Invalid retained history");
+        var all = new List<JsonObject>();
+        if (schema == 2)
+        {
+            using var staging = new Workspace();
+            long previousReference = 0;
+            foreach (var row in rows)
+            {
+                var file = ManifestReference(row!);
+                long revision = row!["revision"]!.GetValue<long>();
+                Archive.Require(
+                    revision > previousReference,
+                    "Invalid referenced publisher history"
+                );
+                previousReference = revision;
+                var name = "releases/" + revision + "/release.json";
+                var path = Path.Combine(staging.Path, revision + ".json");
+                log("Verifying publisher manifest " + publisher + "/" + revision);
+                await VerifiedFile(
+                    Files.Text(policy["url"]),
+                    name,
+                    file,
+                    cache,
+                    path,
+                    development,
+                    cacheOnly
+                );
+                var envelope = Storage.Object(path);
+                Archive.Require(
+                    envelope["signed"]!["revision"]!.GetValue<long>() == revision,
+                    "Publisher manifest revision differs from catalog reference"
+                );
+                all.Add(envelope);
+            }
+        }
+        else
+        {
+            all.AddRange(rows.Select(row => row!.AsObject()));
+        }
         long previous = 0;
         var result = new List<JsonObject>();
         foreach (var envelope in all)
@@ -200,13 +303,18 @@ public static class OnlinePackages
             );
             log("Refreshing " + publisher + "…");
             var c = await CatalogStore.Load(policy["tuf"]!, cache, dev, cacheOnly, log);
-            var candidates = Releases(c.Value, registry, publisher);
+            var candidates = await Releases(
+                c.Value,
+                registry,
+                publisher,
+                cache,
+                dev,
+                cacheOnly,
+                log
+            );
             if (c.Previous is not null)
             {
-                Monotonic(
-                    c.Value["releases"]!.AsArray().Last()!,
-                    c.Previous["releases"]!.AsArray().Last()
-                );
+                Monotonic(LatestIdentity(c.Value), LatestIdentity(c.Previous));
             }
             statuses.Add(
                 (JsonNode)

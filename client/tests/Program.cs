@@ -319,5 +319,42 @@ finally
 }
 Console.WriteLine("Passed user-file and installation path preflight checks");
 
+// Inline and referenced publisher catalogs must preserve the same rollback
+// identity, while a different manifest at the same revision remains forbidden.
+var inlineRelease = new JsonObject
+{
+    ["signed"] = new JsonObject { ["revision"] = 7L, ["publisher"] = "example" },
+    ["signature"] = "fixture",
+};
+var inlineCatalog = new JsonObject { ["schema"] = 1, ["releases"] = new JsonArray(inlineRelease) };
+var inlineIdentity = OnlinePackages.LatestIdentity(inlineCatalog);
+var refCatalog = new JsonObject
+{
+    ["schema"] = 2,
+    ["releases"] = new JsonArray(
+        new JsonObject
+        {
+            ["revision"] = 7L,
+            ["manifest"] = inlineIdentity["signed"]!["manifest"]!.DeepClone(),
+        }
+    ),
+};
+
+// Reparse numeric JSON exactly as the native metadata reader does.
+refCatalog = Storage.Object(Archive.Canonical(refCatalog));
+OnlinePackages.Monotonic(OnlinePackages.LatestIdentity(refCatalog), inlineIdentity);
+OnlinePackages.Monotonic(inlineIdentity, OnlinePackages.LatestIdentity(refCatalog));
+refCatalog["releases"]![0]!["manifest"]!["sha256"] = new string('a', 64);
+Reject(
+    () => OnlinePackages.Monotonic(OnlinePackages.LatestIdentity(refCatalog), inlineIdentity),
+    "Manifest mutation reset the publisher rollback floor"
+);
+refCatalog["releases"]![0]!["manifest"]!["size"] = (long)Storage.Limit + 1;
+Reject(
+    () => OnlinePackages.LatestIdentity(refCatalog),
+    "Oversized referenced manifest was accepted"
+);
+Console.WriteLine("Passed publisher catalog format continuity and reference bounds");
+
 DiskSpaceTests.Run();
 await DownloadTests.Run();

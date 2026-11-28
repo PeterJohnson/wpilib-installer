@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 import itertools
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ import shutil
 import tempfile
 import xml.etree.ElementTree as ET
 
-from .common import (TARGETS, atomic_json, cached_file, digest, read_json_url,
+from .common import (TARGETS, atomic_json, cached_file, canonical, digest, read_json_url,
                      resource_url, run, safe_path, sign, verify, version)
 from .registry import validate_registry
 from .dependencies import bounds, satisfies, qt_expressions
@@ -156,6 +157,7 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
                     "packages": metadata, "files": files}
         envelope = sign(manifest, key)
         verify(envelope, registry["repositories"][publisher]["public_key"])
+        release_reference(envelope)  # Bound individual manifests before staging publication.
         atomic_json(repo / "release.json", envelope)
         destination = root / "releases" / str(revision)
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -209,21 +211,64 @@ def load_snapshot(envelope, base, publisher, registry):
     return Snapshot(m, envelope, base)
 
 
+MAX_RELEASE_METADATA = 8 * 1024 * 1024
+
+
+def release_reference(envelope):
+    # release.json is the canonical envelope followed by the publication newline.
+    # Hash the bytes on disk, not a reconstructed subset of its package metadata.
+    data = canonical(envelope) + b"\n"
+    if len(data) > MAX_RELEASE_METADATA:
+        raise ValueError("Publisher release manifest exceeds 8 MiB")
+    return {"revision": envelope["signed"]["revision"],
+            "manifest": {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}}
+
+
 def publisher_catalog(registry, publisher, releases):
-    return {"kind": "publisher-catalog", "schema": 1, "publisher": publisher,
-            **{k: registry[k] for k in ("target", "season", "channel")}, "releases": releases}
+    # Keep TUF's small catalog bounded as file inventories grow. Immutable signed
+    # release manifests already live beside their archives; authenticate their
+    # exact bytes here instead of repeating every inventory in retained history.
+    return {"kind": "publisher-catalog", "schema": 2, "publisher": publisher,
+            **{k: registry[k] for k in ("target", "season", "channel")},
+            "releases": [release_reference(r) for r in releases]}
 
 
-def catalog_releases(catalog, registry, publisher):
-    if (catalog.get("kind") != "publisher-catalog" or catalog.get("schema") != 1
+def catalog_releases(catalog, registry, publisher, *, read_release=None, cache=None):
+    if (catalog.get("kind") != "publisher-catalog" or catalog.get("schema") not in (1, 2)
             or catalog.get("publisher") != publisher
             or any(catalog.get(k) != registry[k] for k in ("target", "season", "channel"))):
         raise ValueError("TUF publisher catalog scope mismatch")
-    releases = catalog["releases"]
-    if not isinstance(releases, list) or not 1 <= len(releases) <= 8:
+    rows = catalog["releases"]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 8:
         raise ValueError("Invalid TUF publisher release history")
-    # Authenticate retained history without requiring already-withdrawn revisions
-    # to satisfy the current floor. Only candidates at/above the floor are usable.
+    releases = rows
+    if catalog["schema"] == 2:
+        releases, previous = [], 0
+        for row in rows:
+            if (not isinstance(row, dict) or set(row) != {"revision", "manifest"}
+                    or type(row["revision"]) is not int or row["revision"] <= previous):
+                raise ValueError("Invalid referenced publisher history")
+            previous = row["revision"]
+            record = row["manifest"]
+            if (not isinstance(record, dict) or set(record) != {"size", "sha256"}
+                    or type(record["size"]) is not int or not 0 < record["size"] <= MAX_RELEASE_METADATA
+                    or not isinstance(record["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"])):
+                raise ValueError("Invalid publisher manifest reference")
+            name = f"releases/{previous}/release.json"
+            if read_release is None:
+                path = cached_file(registry["repositories"][publisher]["url"], name, record,
+                                   cache or Path("build/cache"))
+                data = path.read_bytes()
+            else:
+                data = read_release(name)
+            if data is None or len(data) != record["size"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+                raise ValueError("Publisher manifest differs from authenticated catalog")
+            envelope = json.loads(data)
+            if envelope.get("signed", {}).get("revision") != previous:
+                raise ValueError("Publisher manifest revision differs from catalog reference")
+            releases.append(envelope)
+    # Older inline catalogs remain readable, including already accepted caches.
+    # Retained history below the current floor is authenticated but not selectable.
     import copy
     history_registry = copy.deepcopy(registry)
     history_registry["repositories"][publisher]["minimum_revision"] = 1
@@ -231,6 +276,14 @@ def catalog_releases(catalog, registry, publisher):
     if revisions != sorted(set(revisions)):
         raise ValueError("TUF release revisions must be unique and increasing")
     return releases
+
+
+def stored_catalog_releases(store, catalog, registry, publisher):
+    """Publication/renewal reads exact immutable manifests from its own backend."""
+    def read(name):
+        item = store.get(name)
+        return item.data if item is not None else None
+    return catalog_releases(catalog, registry, publisher, read_release=read)
 
 
 def candidates(registry, cache=None):
@@ -241,7 +294,7 @@ def candidates(registry, cache=None):
             from .tuf_repository import fetch_catalog
             catalog, _, evidence = fetch_catalog(repo["tuf"], cache or Path("build/cache"))
             result[publisher] = []
-            for envelope in reversed(catalog_releases(catalog, registry, publisher)):
+            for envelope in reversed(catalog_releases(catalog, registry, publisher, cache=cache)):
                 rev = envelope["signed"]["revision"]
                 if rev < repo.get("minimum_revision", 1):
                     continue

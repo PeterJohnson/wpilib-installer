@@ -1,6 +1,6 @@
 # TUF repositories and offline archival trust
 
-The prototype uses `python-tuf==7.0.1` and `securesystemslib[crypto]==1.6.0` for online trust. The registry authority and every publisher have independent TUF roots, keys, metadata, and publication destinations. Core, Elastic, AdvantageScope, RobotPy, and future publishers do not share a snapshot or timestamp job. The existing registry controls publisher admission, component ownership, profiles, and compatibility policy.
+Publishing and Python acceptance tooling use `python-tuf==7.0.1` and `securesystemslib[crypto]==1.6.0`; the native C# client verifies TUF without a Python runtime. The registry authority and every publisher have independent TUF roots, keys, metadata, and publication destinations. Core, Elastic, AdvantageScope, RobotPy, and future publishers do not share a snapshot or timestamp job. The existing registry controls publisher admission, component ownership, profiles, and compatibility policy.
 
 ## Repository layout
 
@@ -149,3 +149,34 @@ Existing deployed metadata is not automatically adopted as a TUF repository. Cre
 The CLI demo and native publication fixtures now use TUF. Legacy local/loopback fixtures remain for regression tests, but HTTPS registry refresh and every CI publication command require TUF configuration. No silent downgrade from a TUF error to the custom online protocol is implemented.
 
 Tests exercise the real Python TUF updater over files and HTTP, metadata expiry/rollback/corruption, root rotation and thresholds, verified cache fallback, independent publisher keys, Artifactory timestamp-last promotion, publisher and registry CI helpers, and native offline installation with archival verification evaluated in the year 2100 followed by an online upgrade after archival-authority rotation. Continuity tests cover 520 root versions with expired intermediates and two-of-three key rotation, resuming a 1,030-version history, broken chains, expired final roots, tampered caches, historical TUF evidence, and retained offline pins. Windows/macOS runners and live cloud publication still require execution in the deployment environment.
+
+## Bounded publisher catalogs
+
+New publisher catalogs use schema 2: up to eight ordered references to immutable
+`releases/<revision>/release.json` manifests, with their exact byte lengths and
+SHA-256 hashes. TUF authenticates those references; each fetched manifest must
+also match its independent archival signature, publisher/scope, revision and
+component allowlist. Neither an origin file nor a cached object is trusted by
+filename alone. Both the catalog and each individual manifest remain limited to
+8 MiB. Large retained file inventories no longer multiply the TUF target size.
+
+Publisher release and renewal jobs read these small immutable metadata files
+through the configured R2/Artifactory backend and verify their references before
+advancing metadata. They still do not download old payload archives. A missing
+or changed manifest fails publication/renewal, preserving the prior TUF head.
+The local and CI publication paths emit the same format.
+
+The client accepts both schema 1 inline history and schema 2 references. Its
+publisher rollback identity binds the same canonical manifest bytes and revision
+in either format, so migration cannot reset a floor or alter an existing release.
+Verified manifest objects support cache-only operations and are rechecked before
+use; metadata integrity failures do not become transport fallback. Offline
+bundles continue to carry complete signed release manifests, their original
+registry revision and independent archival authorization. Their trust policy and
+indefinite installation lifetime are unchanged.
+
+This is a development protocol transition. A client build predating reference
+catalog support must be replaced before using a schema 2 online publisher feed;
+there is no claim that an older executable can understand a new protocol schema.
+Ordinary package additions after that transition use the existing format and do
+not require a new executable.

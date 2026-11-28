@@ -20,6 +20,8 @@ The authority's authenticated registry describes publishers, repository URLs, co
 
 Repositories are ordinary HTTPS-accessible files. Qt metadata and larger combined payload archives represent installable packages, rather than individual Maven dependencies. Each publisher has its own TUF root/targets/snapshot/timestamp roles and release catalogs. Tight ABI/version coupling belongs in package compatibility constraints or a shared core release, rather than an assumed atomic release across independent publishers.
 
+Publisher catalog schema 2 contains an ordered, bounded history of release-manifest references, each with a revision, byte length and SHA-256. Clients verify the small catalog through TUF, fetch the referenced immutable `releases/<revision>/release.json` files on demand, check their exact bytes and independent publisher signatures, and then choose a compatible package set. This avoids repeating every installed-file inventory in one TUF target. The catalog and each manifest retain independent 8 MiB bounds, with at most eight retained manifests per publisher. Payload archives are still fetched only for selected packages. Older inline catalogs remain readable, and format changes preserve the same publisher rollback identity.
+
 CI publishes immutable content first and advances mutable indexes last. R2/S3 uses conditional replacement; Artifactory uses staging, verification, promotion, and a serialized writer per publisher/destination. Metadata renewal does not rebuild payload archives. See [CI signing](../deployment/ci-signing.md), [TUF operations](../deployment/tuf.md), and [Artifactory](../deployment/artifactory.md).
 
 ## Package catalog migration

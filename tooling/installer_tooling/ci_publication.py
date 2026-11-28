@@ -11,7 +11,7 @@ import time
 
 from .common import atomic_json, canonical, public_key_from_private, safe_path, verify
 from .registry_updates import publish_registry, resolve, validate_source, validated_tuf_record, verified_record
-from .repository import catalog_releases, load_snapshot, publish, publisher_catalog
+from .repository import stored_catalog_releases, load_snapshot, publish, publisher_catalog
 from .publication_storage import (Object, PublicationConflict, S3Store,
                                   publication_key, storage_from_config)
 
@@ -117,7 +117,7 @@ def tuf_publisher_release(spec_path, registry, publisher, store, key, ifw, tuf_k
     from .tuf_repository import origin_state, publish_catalog
     trust = registry["repositories"][publisher]["tuf"]
     _, head, _, current = origin_state(store, trust)
-    releases = catalog_releases(current, registry, publisher) if current else []
+    releases = stored_catalog_releases(store, current, registry, publisher) if current else []
     if head is None and not initialize:
         raise ValueError("Initialize TUF publisher explicitly")
     spec = json.loads(Path(spec_path).read_text())
@@ -279,7 +279,7 @@ def main():
                 from .tuf_repository import origin_state, publish_catalog
                 trust = registry["repositories"][publisher]["tuf"]
                 _, _, _, current = origin_state(store, trust)
-                catalog_releases(current, registry, publisher)
+                stored_catalog_releases(store, current, registry, publisher)
                 result = publish_catalog(store, trust, keys)
             else:
                 spec = contained(args.artifact, args.spec)

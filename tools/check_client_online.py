@@ -17,7 +17,8 @@ from check_client_offline import app_path, unpack_manifest
 from installer_tooling.common import atomic_json, digest
 from installer_tooling.qt_engine import inventory
 from installer_tooling.payload import verify_installed
-from installer_tooling.tuf_repository import DirectoryStore, publish_catalog
+from installer_tooling.tuf_repository import DirectoryStore, ROLES, publish_catalog
+from installer_tooling.repository import publisher_catalog
 
 
 def check(a):
@@ -173,10 +174,39 @@ def check(a):
         assert found['registry']['registry_revision'] == 2
         assert found['registry']['repositories'][0]['root_version'] == config['roots']
         assert {v['id'] for v in found['updates']} == {p for p in inventory(root) if initial[p]['version'] != current[p]['version']}
-        assert all(p.endswith('Updates.xml') for p in requests if '/releases/' in p), requests
+        assert all(p.endswith(('Updates.xml', 'release.json')) for p in requests if '/releases/' in p), requests
         if not config['real']:
             assert found['profiles']['community'] == ['org.community.example']
             assert 'org.community.example' in found['packages']
+        # Release inventories are fetched through TUF-authenticated hash/length
+        # references, then independently signature-checked and cached. No archive
+        # bytes are needed for discovery or catalog format migration.
+        publisher_dir = origin / 'elastic'
+        manifest_path = publisher_dir / 'releases/2/release.json'
+        original_manifest = manifest_path.read_bytes()
+        manifest_cache = work / '.installation.online/objects' / digest(manifest_path)
+        before_manifest_checks = inventory(root)
+        changed(manifest_cache, lambda b: b'X' + b[1:], 'corrupt-publisher-manifest-cache', cached=True)
+        manifest_cache.unlink()
+        changed(manifest_path, lambda b: b'X' + b[1:], 'publisher-manifest-hash-rejected')
+        cli('publisher-manifest-cache-recovered', 'verify', '--online')
+        assert manifest_cache.read_bytes() == original_manifest and inventory(root) == before_manifest_checks
+        publisher_keys = {role: [home / 'keys/elastic-tuf' / (role + '.pem')] for role in ROLES}
+        publisher_store = DirectoryStore(publisher_dir)
+        publisher_trust = registry['repositories']['elastic']['tuf']
+        envelopes = [json.loads((publisher_dir / f'releases/{revision}/release.json').read_text()) for revision in (1, 2)]
+        references = publisher_catalog(registry, 'elastic', envelopes)
+        publish_catalog(publisher_store, publisher_trust, publisher_keys,
+                        references | {'schema': 1, 'releases': envelopes})
+        cli('inline-publisher-catalog-compatible', 'verify', '--online')
+        publish_catalog(publisher_store, publisher_trust, publisher_keys, references)
+        cli('referenced-publisher-catalog-compatible', 'verify', '--online')
+        publish_catalog(publisher_store, publisher_trust, publisher_keys,
+                        references | {'releases': references['releases'][:1]})
+        cli('referenced-publisher-rollback-rejected', 'verify', '--online', ok=False)
+        publish_catalog(publisher_store, publisher_trust, publisher_keys, references)
+        cli('referenced-publisher-rollback-recovered', 'verify', '--online')
+        assert inventory(root) == before_manifest_checks
         gui('online-gui-discovery', 'verify', '--online')
         # Same process-independent high water survives key rotation and restarts.
         timestamp = registry_dir / 'tuf/metadata/timestamp.json'
@@ -227,7 +257,7 @@ def check(a):
         requests.clear()
         online_plan = cli('preview-online-upgrade', 'plan', '--operation', 'update', '--online')
         assert inventory(root) == before
-        assert all(p.endswith('Updates.xml') for p in requests if '/releases/' in p), requests
+        assert all(p.endswith(('Updates.xml', 'release.json')) for p in requests if '/releases/' in p), requests
         cached_plan = cli('preview-cached-upgrade', 'plan', '--operation', 'update', '--cached')
         assert online_plan['plan_id'] == cached_plan['plan_id'], 'Cache diagnostics must not invalidate approval'
         transfer.update(path='/' + file.relative_to(home / 'store').as_posix(),
