@@ -9,9 +9,13 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
-import subprocess
 import tempfile
 from urllib.parse import unquote, urlsplit
+
+if __package__:
+    from .native_process import run_bounded
+else:
+    from native_process import run_bounded
 
 
 class References(HTMLParser):
@@ -58,14 +62,16 @@ def audit(root):
 
 
 def render(browser, page, output, *, math=False):
+    # Disposable test profiles must not prompt for a desktop keychain or defaults.
     with tempfile.TemporaryDirectory(prefix='wpilib-doc-browser-') as profile:
-        result = subprocess.run([browser, '--headless', '--no-sandbox', '--disable-gpu',
+        result = run_bounded([browser, '--headless', '--no-sandbox', '--disable-gpu',
             '--disable-dev-shm-usage', '--disable-background-networking', '--no-first-run',
+            '--no-default-browser-check', '--password-store=basic', '--use-mock-keychain',
             '--user-data-dir=' + profile, '--virtual-time-budget=15000', '--dump-dom',
-            page.resolve().as_uri()], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90)
-    output.mkdir(parents=True, exist_ok=True)
-    (output / 'browser.log').write_text(result.stderr, encoding='utf-8')
-    (output / 'page.html').write_text(result.stdout, encoding='utf-8')
+            page.resolve().as_uri()], timeout=90)
+        output.mkdir(parents=True, exist_ok=True)
+        (output / 'browser.log').write_text(result.stderr, encoding='utf-8')
+        (output / 'page.html').write_text(result.stdout, encoding='utf-8')
     if result.returncode or '<title>' not in result.stdout or 'ERR_FILE_NOT_FOUND' in result.stdout:
         raise ValueError(f'Browser could not display the installed documentation (exit {result.returncode}): {result.stderr[-2000:]}')
     if math and not re.search(r'class="MathJax"[^>]*id="MathJax-Element-\d+-Frame"', result.stdout):

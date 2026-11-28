@@ -13,6 +13,8 @@ on:
       - 'tests/test_documentation_packages.py'
       - '.github/actions/package-documentation/**'
       - 'tools/check_documentation.py'
+      - 'tools/native_process.py'
+      - 'tests/test_native_process.py'
       - 'tools/containers/documentation.Dockerfile'
       - 'tooling/installer_tooling/native_tool_packages.py'
       - 'tooling/installer_tooling/release_composition.py'
@@ -44,6 +46,8 @@ on:
       - 'tests/test_documentation_packages.py'
       - '.github/actions/package-documentation/**'
       - 'tools/check_documentation.py'
+      - 'tools/native_process.py'
+      - 'tests/test_native_process.py'
       - 'tools/containers/documentation.Dockerfile'
       - 'tooling/installer_tooling/native_tool_packages.py'
       - 'tooling/installer_tooling/release_composition.py'
@@ -94,7 +98,7 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+        run: python -m unittest tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
       - name: Verify macOS offline browser IPC before downloading packages
         if: runner.os == 'macOS'
         shell: bash
