@@ -100,6 +100,14 @@ def worker(args):
             pass
         else:
             raise ValueError('Offline network restriction did not block outbound TCP')
+        # The sandbox must permit local daemon IPC while denying external peers.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+            server.settimeout(3)
+            server.bind(('127.0.0.1', 0))
+            server.listen(1)
+            with socket.create_connection(server.getsockname(), timeout=3):
+                connection, _ = server.accept()
+                connection.close()
     work = args.work.resolve()
     state = work / 'native'
     state.mkdir()
@@ -168,6 +176,11 @@ def worker(args):
                         ignore=shutil.ignore_patterns('build', '.gradle', 'closure.json'))
         gradle = root / 'gradle/distributions' / definitions[releases.index(tag)]['gradle']['directory']
         java = root / ('jdk/bin/java.exe' if os.name == 'nt' else 'jdk/bin/java')
+        java_options = {}
+        if sys.platform == 'darwin':
+            # Seatbelt's localhost matcher does not recognize IPv4-mapped IPv6
+            # peers. Use real AF_INET sockets in every child JVM for local IPC.
+            java_options['JAVA_TOOL_OPTIONS'] = '-Djava.net.preferIPv4Stack=true'
         # Invoke Gradle's actual CLI JAR with the installed Java executable. This
         # avoids relying on a host shell/JDK and exercises paths containing spaces.
         result = run([java, '-Xmx64m', '-Xms64m',
@@ -175,7 +188,7 @@ def worker(args):
                       '-Dorg.gradle.appname=gradle', '-jar', gradle / 'lib/gradle-gradle-cli-main-9.4.1.jar',
                       '-p', project, '--offline', '--no-daemon', 'test', 'sdkClosure'],
                      {'SDK_ROOT': str(root), 'SDK_VERSION': tag[1:], 'JAVA_HOME': str(root / 'jdk'),
-                      'GRADLE_USER_HOME': str(project / 'gradle-home')}, timeout=600)
+                      'GRADLE_USER_HOME': str(project / 'gradle-home'), **java_options}, timeout=600)
         (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         if result.returncode:
             raise AssertionError(f'{name}: inspect {state / (name + ".log")}')
@@ -244,6 +257,7 @@ def check(args):
     if sys.platform == 'darwin':
         # Gradle's single-use daemon needs loopback IPC, never Internet access.
         policy = ('(version 1) (allow default) (deny network*) '
+                  '(allow network-bind (local ip "localhost:*")) '
                   '(allow network-inbound (local ip "localhost:*")) '
                   '(allow network-outbound (remote ip "localhost:*"))')
         command = ['sandbox-exec', '-p', policy, *command, '--isolation', 'sandbox-exec-loopback-only']

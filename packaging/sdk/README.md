@@ -155,8 +155,10 @@ releases, tests the producer tar handoff, builds the C#/Avalonia native applicat
 with disposable trust, and exercises its CLI/private Qt worker on four runners:
 Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with outbound
 traffic blocked by the firewall, and native macOS 15 Intel/Apple Silicon under
-`sandbox-exec`. The macOS sandbox permits loopback for Gradle's local daemon IPC
-while blocking external networking; the worker checks that outbound TCP fails.
+`sandbox-exec`. The macOS sandbox permits loopback binding and communication for Gradle's local
+daemon IPC while blocking external networking. Test JVMs use IPv4 sockets to
+avoid Seatbelt's IPv4-mapped IPv6 matching limitation. The worker checks that
+loopback works and outbound TCP fails.
 The workflow deletes each verified input archive after import to limit runner
 disk usage. `--discard-downloads` is only for a disposable CI download cache. Locally, with Docker and Qt IFW available:
 
