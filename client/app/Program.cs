@@ -94,11 +94,13 @@ internal sealed class ManagerWindow : Window
         ItemsSource = new[] { "Individual packages" },
         SelectedIndex = 0,
     };
-    readonly CheckBox licenses = new()
-    {
-        Content = "I have reviewed and accept the selected packages’ licenses.",
-    };
     readonly StackPanel packageList = new() { Spacing = 4 };
+    readonly TextBlock selectionSummary = new() { TextWrapping = TextWrapping.Wrap };
+    readonly Dictionary<string, CheckBox> packageChoices = new(StringComparer.Ordinal);
+    PackageSelection? selection;
+    JsonObject? profiles;
+    bool renderingSelection;
+    bool initialProfileApplied;
     readonly TextBlock status = new()
     {
         Text = "Choose a source and check the available packages.",
@@ -130,7 +132,12 @@ internal sealed class ManagerWindow : Window
         MinHeight = 640;
         folder.Text = request.Root;
         media.Text = request.Bundle ?? "";
-        licenses.IsChecked = request.AcceptLicenses;
+        Avalonia.Automation.AutomationProperties.SetName(folder, "Installation folder");
+        Avalonia.Automation.AutomationProperties.SetName(media, "Offline bundle ZIP");
+        Avalonia.Automation.AutomationProperties.SetName(source, "Package source");
+        Avalonia.Automation.AutomationProperties.SetName(profile, "Installation use case");
+        Avalonia.Automation.AutomationProperties.SetName(logs, "Operation log");
+        Avalonia.Automation.AutomationProperties.SetName(status, "Operation status");
         source.SelectedIndex =
             request.Cached ? 3
             : request.Online ? 2
@@ -193,14 +200,27 @@ internal sealed class ManagerWindow : Window
         inputs.Children.Add(Row(media, browseBundle));
         inputs.Children.Add(new TextBlock { Text = "Use case" });
         inputs.Children.Add(profile);
-        inputs.Children.Add(
-            new Expander
+        inputs.Children.Add(selectionSummary);
+        profile.SelectionChanged += (_, _) =>
+        {
+            if (
+                renderingSelection
+                || selection is null
+                || profiles is null
+                || profile.SelectedIndex <= 0
+            )
             {
-                Header = "Individual packages",
-                IsExpanded = true,
-                Content = new ScrollViewer { MaxHeight = 170, Content = packageList },
+                return;
             }
-        );
+            selection.ChooseProfile(profiles, (string)profile.SelectedItem!);
+            RefreshSelection();
+        };
+        var packageScroll = new ScrollViewer { MaxHeight = 170, Content = packageList };
+        var showPackages = new CheckBox { Content = "Show individual packages", IsChecked = true };
+        showPackages.IsCheckedChanged += (_, _) =>
+            packageScroll.IsVisible = showPackages.IsChecked == true;
+        inputs.Children.Add(showPackages);
+        inputs.Children.Add(packageScroll);
         inputs.Children.Add(actions);
         Content = new ScrollViewer
         {
@@ -249,6 +269,9 @@ internal sealed class ManagerWindow : Window
                     {
                         await Launch(initial.UiCommand);
                     }
+                    // Let layout and the compositor present controls populated by the
+                    // asynchronous catalog result before recording native evidence.
+                    await Task.Delay(150);
                     Capture("final");
                     Close();
                 },
@@ -291,16 +314,14 @@ internal sealed class ManagerWindow : Window
                     : null,
             Online = source.SelectedIndex == 2,
             Cached = source.SelectedIndex == 3,
-            Packages = selected.ToList(),
-            AcceptLicenses = licenses.IsChecked == true,
+            Packages = selection?.Roots.ToList() ?? selected.ToList(),
+            // Consent is specific to each review; an earlier GUI operation must not
+            // pre-accept terms for another selection. Explicit CLI consent is preserved.
+            AcceptLicenses = initial.AcceptLicenses,
             ExpectedPlan = initial.ExpectedPlan,
             Profile =
                 command == "install"
-                    ? (
-                        initial.UiReport is not null ? initial.Profile
-                        : profile.SelectedIndex > 0 ? profile.SelectedItem as string
-                        : null
-                    )
+                    ? (initial.UiReport is not null ? initial.Profile : null)
                     : null,
         };
         try
@@ -355,7 +376,6 @@ internal sealed class ManagerWindow : Window
                     status.Text = "Changes canceled. No packages were changed.";
                     return;
                 }
-                licenses.IsChecked = review.AcceptLicenses;
                 req.AcceptLicenses = command is "remove" or "uninstall" || review.AcceptLicenses;
                 req.ExpectedPlan = Files.Text(plan["plan_id"]);
                 status.Text = "Applying approved package changes…";
@@ -364,36 +384,61 @@ internal sealed class ManagerWindow : Window
             status.Text = "Operation completed successfully.";
             if (result["packages"] is JsonObject packages)
             {
+                var previousProfile =
+                    profile.SelectedIndex > 0 ? profile.SelectedItem as string : null;
+                var chosen = selection?.Roots ?? selected;
+                selection = new PackageSelection(packages, chosen.Where(packages.ContainsKey));
+                profiles = result["profiles"]!.AsObject();
                 packageList.Children.Clear();
+                packageChoices.Clear();
                 foreach (var (id, p) in packages)
                 {
+                    var installed = result["inventory"]![id]?.GetValue<string>();
+                    var label =
+                        (p!["name"]?.GetValue<string>() ?? id)
+                        + " — available "
+                        + Files.Text(p["version"])
+                        + (installed is null ? "; not installed" : "; installed " + installed);
                     var box = new CheckBox
                     {
-                        Content =
-                            (p!["name"]?.GetValue<string>() ?? id)
-                            + " "
-                            + Files.Text(p["version"])
-                            + " — "
-                            + (result["inventory"]![id]?.GetValue<string>() ?? "not installed"),
-                        IsChecked = selected.Contains(id),
+                        Tag = label,
+                        Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
                     };
+                    Avalonia.Automation.AutomationProperties.SetName(box, label);
                     box.IsCheckedChanged += (_, _) =>
                     {
-                        if (box.IsChecked == true)
+                        if (renderingSelection)
                         {
-                            selected.Add(id);
+                            return;
                         }
-                        else
-                        {
-                            selected.Remove(id);
-                        }
+                        selection.Set(id, box.IsChecked == true);
+                        // Customizing a profile preserves its other explicit choices.
+                        renderingSelection = true;
+                        profile.SelectedIndex = 0;
+                        renderingSelection = false;
+                        RefreshSelection();
                     };
+                    packageChoices.Add(id, box);
                     packageList.Children.Add(box);
                 }
-                profile.ItemsSource = new[] { "Individual packages" }
-                    .Concat(result["profiles"]!.AsObject().Select(x => x.Key))
+                var names = new[] { "Individual packages" }
+                    .Concat(profiles.Select(x => x.Key))
                     .ToArray();
-                profile.SelectedIndex = 0;
+                renderingSelection = true;
+                profile.ItemsSource = names;
+                profile.SelectedIndex = Math.Max(0, Array.IndexOf(names, previousProfile));
+                if (
+                    !initialProfileApplied
+                    && initial.Profile is not null
+                    && profiles.ContainsKey(initial.Profile)
+                )
+                {
+                    selection.ChooseProfile(profiles, initial.Profile);
+                    profile.SelectedIndex = Array.IndexOf(names, initial.Profile);
+                    initialProfileApplied = true;
+                }
+                renderingSelection = false;
+                RefreshSelection();
                 status.Text =
                     $"Verified package catalog. {result["updates"]!.AsArray().Count} update(s) available.";
             }
@@ -408,6 +453,40 @@ internal sealed class ManagerWindow : Window
             busy = false;
             inputs.IsEnabled = true;
         }
+    }
+
+    void RefreshSelection()
+    {
+        if (selection is null)
+        {
+            return;
+        }
+        var included = selection.Included;
+        var required = selection.Required;
+        renderingSelection = true;
+        foreach (var (id, box) in packageChoices)
+        {
+            var label = (string)box.Tag! + (required.Contains(id) ? " — required" : "");
+            ((TextBlock)box.Content!).Text = label;
+            Avalonia.Automation.AutomationProperties.SetName(box, label);
+            box.IsChecked = included.Contains(id);
+            box.IsEnabled = !required.Contains(id);
+            ToolTip.SetTip(
+                box,
+                required.Contains(id)
+                    ? "Required for installation by your selected packages. Deselect the dependent package to omit this dependency."
+                    : "Explicit choice. Required dependencies are included automatically for installation and updates."
+            );
+            Avalonia.Automation.AutomationProperties.SetHelpText(
+                box,
+                required.Contains(id)
+                    ? "Automatically required dependency"
+                    : "Explicit package choice"
+            );
+        }
+        renderingSelection = false;
+        selectionSummary.Text =
+            $"{selection.Roots.Count} selected; {required.Count} required dependencies included for install/update. Removal affects explicit choices only.";
     }
 
     int WaylandSurfaceCount()
@@ -450,6 +529,34 @@ internal sealed class ManagerWindow : Window
             ["screenshot"] = png,
             ["result"] = result?.DeepClone(),
             ["error"] = error,
+            ["selection"] = selection is null
+                ? null
+                : new JsonObject
+                {
+                    ["roots"] = new JsonArray(
+                        selection
+                            .Roots.Order()
+                            .Select(x => (JsonNode?)JsonValue.Create(x))
+                            .ToArray()
+                    ),
+                    ["required"] = new JsonArray(
+                        selection
+                            .Required.Order()
+                            .Select(x => (JsonNode?)JsonValue.Create(x))
+                            .ToArray()
+                    ),
+                    ["checked"] = new JsonArray(
+                        packageChoices
+                            .Where(x => x.Value.IsChecked == true)
+                            .Select(x => (JsonNode?)JsonValue.Create(x.Key))
+                            .OrderBy(x => Files.Text(x))
+                            .ToArray()
+                    ),
+                    ["required_disabled"] = selection.Required.All(id =>
+                        !packageChoices[id].IsEnabled
+                    ),
+                    ["profile"] = profile.SelectedItem as string,
+                },
         };
         Storage.Write(
             phase == "startup" ? Path.ChangeExtension(report, "startup.json") : report,

@@ -102,6 +102,15 @@ def worker(a):
 
     gui('startup')
     gui('invalid-media', 'verify', '--bundle', media / 'missing.zip', ok=False)
+    if not real:
+        gui('profile-selection', 'verify', '--bundle', baseline, '--profile', 'python')
+        shown = json.loads((work / 'profile-selection.json').read_text())['selection']
+        assert set(shown['roots']) == {'org.robotpy.sdk', 'org.robotpy.deploy'}, shown
+        assert set(shown['required']) == {'org.robotpy.python', 'org.wpilib.runtime'}, shown
+        assert set(shown['checked']) == set(shown['roots']) | set(shown['required']), shown
+        assert shown['required_disabled'] and shown['profile'] == 'python', shown
+        assert not root.exists(), 'Selecting a profile must not create an installation'
+
     install_plan = cli('preview-install', 'plan', '--operation', 'install', '--bundle', baseline, '--package', primary)
     assert not root.exists(), 'Preview must not create an installation'
     assert {p['id'] for p in install_plan['changes']} >= {primary}

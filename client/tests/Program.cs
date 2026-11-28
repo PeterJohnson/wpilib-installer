@@ -185,3 +185,46 @@ oldApp["dependencies"]!["org.example.runtime"] = new JsonObject
 };
 Bundle.ValidatePlan(installed);
 Console.WriteLine("Passed shared dependency bounds and partial upgrade checks");
+
+var selectionPackages = new JsonObject
+{
+    ["org.example.app"] = new JsonObject
+    {
+        ["dependencies"] = new JsonObject { ["org.example.runtime"] = "1" },
+    },
+    ["org.example.runtime"] = new JsonObject(),
+    ["org.community.tool"] = new JsonObject(),
+};
+var profiles = new JsonObject
+{
+    ["new-use-case"] = new JsonArray("org.example.app", "org.community.tool"),
+};
+var selection = new PackageSelection(selectionPackages, []);
+selection.ChooseProfile(profiles, "new-use-case");
+Require(
+    selection.Roots.SetEquals(["org.example.app", "org.community.tool"]),
+    "Profile choices were not preserved"
+);
+Require(
+    selection.Required.SetEquals(["org.example.runtime"]),
+    "Required dependency not identified"
+);
+Reject(() => selection.Set("org.example.runtime", false), "Required package was deselected");
+selection.Set("org.community.tool", false);
+Require(selection.Roots.SetEquals(["org.example.app"]), "Customizing a profile lost other choices");
+selection.Set("org.example.app", false);
+Require(selection.Included.Count == 0, "Unused dependency remained selected");
+selection.Set("org.community.tool", true);
+Reject(
+    () =>
+        selection.ChooseProfile(new JsonObject { ["broken"] = new JsonArray("missing") }, "broken"),
+    "Missing profile component was accepted"
+);
+Require(selection.Roots.SetEquals(["org.community.tool"]), "Rejected profile changed selection");
+Require(
+    PackageSelection
+        .Expand(selectionPackages, ["org.example.app"])
+        .SetEquals(["org.example.app", "org.example.runtime"]),
+    "CLI/GUI closure differs"
+);
+Console.WriteLine("Passed editable profile and required dependency checks");

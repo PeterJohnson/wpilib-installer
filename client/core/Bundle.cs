@@ -233,24 +233,8 @@ public sealed class Bundle : IDisposable
         return result;
     }
 
-    public HashSet<string> Closure(IEnumerable<string> selected)
-    {
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        var todo = new Stack<string>(selected);
-        while (todo.TryPop(out var id))
-        {
-            if (!result.Add(id))
-            {
-                continue;
-            }
-            var p = Packages[id] ?? throw new IOException("Unknown requested component: " + id);
-            foreach (var dep in p["dependencies"]?.AsObject().Select(x => x.Key) ?? [])
-            {
-                todo.Push(dep);
-            }
-        }
-        return result;
-    }
+    public HashSet<string> Closure(IEnumerable<string> selected) =>
+        PackageSelection.Expand(Packages, selected);
 
     public static void ValidatePlan(JsonObject packages)
     {

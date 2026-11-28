@@ -16,7 +16,7 @@ The shared operation layer now exposes verified operation previews and an option
 
 The review includes a licenses and notices tab populated from authenticated package metadata. License text is plain text, available offline, and bound to the approval fingerprint. The client never fetches individual license documents or renders active markup. Historical bundles without inline text remain installable and explicitly identify missing documents; users must review their supplied license files. Removal requires no license acceptance. See the [package license contract](package-licenses.md).
 
-The GUI supports source/folder/media selection, registry-defined profiles, individual packages, install/update/remove/uninstall and progress output. The public launcher forwards CLI output and retains the complete public application for maintenance. See the [command guide](../client/README.md) and [build instructions](../CONTRIBUTING.md).
+The GUI supports source/folder/media selection, registry-defined profiles, individual packages, install/update/remove/uninstall and progress output. Choosing a profile fills the explicit package choices. Users can customize it without losing the other selections; required dependencies are visibly checked and cannot be independently deselected. Removing the last consumer releases its automatic dependencies from the selection. The final verified review still controls the exact operation. The public launcher forwards CLI output and retains the complete public application for maintenance. See the [command guide](../client/README.md) and [build instructions](../CONTRIBUTING.md).
 
 ## Acceptance workflows
 
