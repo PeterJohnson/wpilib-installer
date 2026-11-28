@@ -1,6 +1,6 @@
 # Package catalog — review draft
 
-Implementation has begun with the [Java/Systemcore SDK slice](../packaging/sdk/README.md). The five native WPILib tools also have [locked recipes and publisher composition](../packaging/native-tools/README.md). The broader catalog remains review data; that implementation does not activate this draft as a production registry.
+Implementation has begun with the [Java/Systemcore SDK slice](../packaging/sdk/README.md). The five native WPILib tools also have [locked recipes and publisher composition](../packaging/native-tools/README.md). Platform-neutral Java/C++ API documentation now has a [shared recipe](../packaging/documentation/README.md), with native lifecycle integration pending. The broader catalog remains review data; that implementation does not activate this draft as a production registry.
 
 **Status: proposed, awaiting review. No registry, package recipe, client, or publication configuration is changed by this draft.** This defines the intended catalog, not a claim that the payloads, compatibility ranges, or publisher integrations already exist. The [machine-readable companion](package-catalog-draft.json) is review data, deliberately not a deployable registry or publisher specification.
 
