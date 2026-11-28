@@ -154,11 +154,15 @@ The [SDK workflow](../../.github/workflows/sdk-packages.yml) prepares both real
 releases, tests the producer tar handoff, builds the C#/Avalonia native application
 with disposable trust, and exercises its CLI/private Qt worker on four runners:
 Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with outbound
-traffic blocked by the firewall, and native macOS 15 Intel/Apple Silicon under
+traffic blocked by the firewall during each client/build operation, and native macOS 15 Intel/Apple Silicon under
 `sandbox-exec`. The macOS sandbox permits loopback binding and communication for Gradle's local
 daemon IPC while blocking external networking. Test JVMs use IPv4 sockets to
 avoid Seatbelt's IPv4-mapped IPv6 matching limitation. The worker checks that
-loopback works and outbound TCP fails.
+loopback works and outbound TCP fails. Windows restores CI-agent connectivity
+between operations; no manager or Java build command runs outside the firewall
+restriction. Each native command has a five-minute bound. A timeout terminates
+its process tree, retains file-backed diagnostic output and fails acceptance;
+Docker containers are also removed explicitly after a timed-out Docker client.
 The workflow deletes each verified input archive after import to limit runner
 disk usage. `--discard-downloads` is only for a disposable CI download cache. Locally, with Docker and Qt IFW available:
 

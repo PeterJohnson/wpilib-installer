@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import tarfile
 import tempfile
+import sys
+import time
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -238,6 +240,25 @@ class SdkPackageTests(unittest.TestCase):
                 self.assertFalse(any('roborio' in name for name in definition['legacy_files']))
                 if target == 'windows-x64':
                     self.assertFalse(any(r.get('executable') for p in definition['packages'] for r in p['files'].values()))
+
+
+    def test_acceptance_timeout_kills_descendants_and_retains_output(self):
+        from tools.check_sdk_packages import run_bounded
+        ready, escaped = self.root / 'ready', self.root / 'escaped'
+        child = ('import pathlib,sys,time; pathlib.Path(sys.argv[1]).write_text("ready"); '
+                 'time.sleep(3); pathlib.Path(sys.argv[2]).write_text("child survived")')
+        parent = ('import subprocess,sys,time; '
+                  'subprocess.Popen([sys.executable,"-c",sys.argv[1],sys.argv[2],sys.argv[3]]); '
+                  'print("started",flush=True); time.sleep(60)')
+        started = time.monotonic()
+        result = run_bounded([sys.executable, '-c', parent, child, ready, escaped], timeout=1.5)
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(result.returncode, 124)
+        self.assertIn('started', result.stdout)
+        self.assertIn('process tree exceeded', result.stderr)
+        self.assertTrue(ready.exists(), 'Child did not start; timeout fixture is invalid')
+        time.sleep(3)
+        self.assertFalse(escaped.exists(), 'Timed-out child remained alive')
 
 
     def test_unaccepted_target_is_not_silently_packaged(self):

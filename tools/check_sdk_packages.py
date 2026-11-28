@@ -10,6 +10,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import socket
+import signal
+import tempfile
+import uuid
 import sys
 from contextlib import nullcontext
 
@@ -88,26 +91,65 @@ def prepare(args):
     print(work / 'registry-source.json', flush=True)
 
 
+def verify_network_isolation():
+    try:
+        with socket.create_connection(('1.1.1.1', 443), timeout=3):
+            pass
+    except OSError:
+        pass
+    else:
+        raise ValueError('Offline network restriction did not block outbound TCP')
+    # The sandbox must permit local daemon IPC while denying external peers.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.settimeout(3)
+        server.bind(('127.0.0.1', 0))
+        server.listen(1)
+        with socket.create_connection(server.getsockname(), timeout=3):
+            connection, _ = server.accept()
+            connection.close()
+
+
+def run_bounded(command, *, env=None, cwd=None, timeout=300):
+    """Bound the whole native process tree, including descendants holding stdout.
+
+File-backed capture avoids subprocess.run's post-timeout pipe drain hanging when
+a launcher or Gradle child still holds an inherited pipe open. The test fails on
+timeout; output is retained and Windows firewall cleanup can run immediately.
+"""
+    command = list(map(str, command))
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        process = subprocess.Popen(command, env=env, cwd=cwd, stdout=stdout, stderr=stderr,
+                                   start_new_session=os.name != 'nt')
+        timed_out = False
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            if os.name == 'nt':
+                taskkill = Path(os.environ['SystemRoot']) / 'System32/taskkill.exe'
+                subprocess.run([str(taskkill), '/PID', str(process.pid), '/T', '/F'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=30)
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=30)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=30)
+        stdout.seek(0)
+        stderr.seek(0)
+        output, errors = stdout.read().decode('utf-8', errors='replace'), stderr.read().decode('utf-8', errors='replace')
+        if timed_out:
+            errors += f'\nSDK acceptance process tree exceeded {timeout} seconds and was terminated.\n'
+        return subprocess.CompletedProcess(command, 124 if timed_out else process.returncode, output, errors)
+
+
 def worker(args):
     target = args.target
     if target != host_target():
         raise ValueError('SDK native acceptance target differs from host')
-    if sys.platform != 'linux':
-        try:
-            with socket.create_connection(('1.1.1.1', 443), timeout=3):
-                pass
-        except OSError:
-            pass
-        else:
-            raise ValueError('Offline network restriction did not block outbound TCP')
-        # The sandbox must permit local daemon IPC while denying external peers.
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
-            server.settimeout(3)
-            server.bind(('127.0.0.1', 0))
-            server.listen(1)
-            with socket.create_connection(server.getsockname(), timeout=3):
-                connection, _ = server.accept()
-                connection.close()
+    if sys.platform == 'darwin':
+        verify_network_isolation()
     work = args.work.resolve()
     state = work / 'native'
     state.mkdir()
@@ -132,32 +174,48 @@ def worker(args):
            if not k.startswith(('JAVA_', 'JDK_', 'GRADLE_', 'PYTHON', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
     env.update(HOME=str(home), QT_QPA_PLATFORM='offscreen')
 
-    def run(command, values=None, *, manager=False, timeout=900):
+    def run(command, values=None, *, manager=False, timeout=300):
         values = dict(values or {})
         if manager:
             values['PATH'] = str(state / 'no-external-runtimes')
+        container_name = None
         if sys.platform == 'linux':
-            container = [shutil.which('docker') or 'docker', 'run', '--rm', '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
+            container_name = 'wpilib-sdk-' + uuid.uuid4().hex
+            container = [shutil.which('docker') or 'docker', 'run', '--rm', '--name', container_name, '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
                          '-v', f'{REPO}:{REPO}', '-w', str(state), '-e', f'HOME={home}',
                          '-e', 'QT_QPA_PLATFORM=offscreen']
             for key, value in values.items():
                 container += ['-e', f'{key}={value}']
             command = [*container, 'ubuntu:26.04', *map(str, command)]
-        return subprocess.run(list(map(str, command)), env=env | values, cwd=state,
-                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        # Keep the Windows agent connected between operations; each manager/JVM
+        # and all its children still run with all external traffic blocked.
+        context = windows_firewall([], all_outbound=True) if os.name == 'nt' else nullcontext()
+        try:
+            with context:
+                if os.name == 'nt':
+                    verify_network_isolation()
+                return run_bounded(command, env=env | values, cwd=state, timeout=timeout)
+        finally:
+            if container_name is not None:
+                # Docker containers are owned by the daemon, not the CLI process
+                # group. Remove one explicitly if a timed-out client left it alive.
+                subprocess.run([shutil.which('docker') or 'docker', 'rm', '-f', container_name],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
 
     checks = []
 
     def cli(name, command, *extra, ok=True):
+        print('Running ' + name, flush=True)
         result = run([application, '--command', command, '--root', root, *extra], manager=True)
         (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         try:
             value = json.loads(result.stdout)
         except ValueError as exc:
-            raise AssertionError(f'{name}: no JSON response; inspect {state / (name + ".log")}') from exc
+            raise AssertionError(f'{name}: no JSON response; inspect {state / (name + ".log")}: {result.stderr[-4000:]}') from exc
         if (result.returncode == 0) != ok or (value['status'] == 'ok') != ok:
             raise AssertionError(f'{name}: {value}')
         checks.append({'name': name, 'passed': True})
+        print('Passed ' + name, flush=True)
         return value
 
     lock = json.loads(args.lock.read_text())
@@ -171,6 +229,7 @@ def worker(args):
             verify_installed(root, {'owned_files': list(package['files']), 'file_records': package['files']})
 
     def compile_project(name, tag):
+        print('Running ' + name, flush=True)
         project = state / name
         shutil.copytree(REPO / 'packaging/sdk/java', project,
                         ignore=shutil.ignore_patterns('build', '.gradle', 'closure.json'))
@@ -188,10 +247,10 @@ def worker(args):
                       '-Dorg.gradle.appname=gradle', '-jar', gradle / 'lib/gradle-gradle-cli-main-9.4.1.jar',
                       '-p', project, '--offline', '--no-daemon', 'test', 'sdkClosure'],
                      {'SDK_ROOT': str(root), 'SDK_VERSION': tag[1:], 'JAVA_HOME': str(root / 'jdk'),
-                      'GRADLE_USER_HOME': str(project / 'gradle-home'), **java_options}, timeout=600)
+                      'GRADLE_USER_HOME': str(project / 'gradle-home'), **java_options}, timeout=300)
         (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         if result.returncode:
-            raise AssertionError(f'{name}: inspect {state / (name + ".log")}')
+            raise AssertionError(f'{name}: inspect {state / (name + ".log")}: {(result.stdout + result.stderr)[-4000:]}')
         resolved = json.loads((project / 'closure.json').read_text())
         coordinates = sorted({':'.join(str(row[key] or '') for key in
                                       ('group', 'name', 'version', 'classifier', 'extension')) for row in resolved})
@@ -199,6 +258,7 @@ def worker(args):
         if coordinates != sorted(expected):
             raise AssertionError(f'{name}: resolved SDK closure differs from target lock')
         checks.append({'name': name, 'passed': True})
+        print('Passed ' + name, flush=True)
 
     cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'java', '--accept-licenses')
     installed(0)
@@ -247,8 +307,8 @@ def app_path(root):
 
 
 def check(args):
-    if sys.platform == 'linux':
-        args.isolation = 'docker-network-none'
+    if sys.platform == 'linux' or os.name == 'nt':
+        args.isolation = 'per-operation-all-outbound-firewall' if os.name == 'nt' else 'docker-network-none'
         worker(args)
         return
     command = [sys.executable, str(Path(__file__).resolve()), 'worker', '--work', str(args.work.resolve()),
@@ -261,9 +321,6 @@ def check(args):
                   '(allow network-inbound (local ip "localhost:*")) '
                   '(allow network-outbound (remote ip "localhost:*"))')
         command = ['sandbox-exec', '-p', policy, *command, '--isolation', 'sandbox-exec-loopback-only']
-    elif os.name == 'nt':
-        context = windows_firewall([], all_outbound=True)
-        command += ['--isolation', 'all-outbound-firewall']
     else:
         raise ValueError('Unsupported native SDK acceptance host')
     with context:
