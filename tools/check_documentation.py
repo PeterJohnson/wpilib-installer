@@ -62,7 +62,7 @@ def render(browser, page, output, *, math=False):
         result = subprocess.run([browser, '--headless', '--no-sandbox', '--disable-gpu',
             '--disable-dev-shm-usage', '--disable-background-networking', '--no-first-run',
             '--user-data-dir=' + profile, '--virtual-time-budget=15000', '--dump-dom',
-            page.resolve().as_uri()], capture_output=True, text=True, timeout=90)
+            page.resolve().as_uri()], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90)
     output.mkdir(parents=True, exist_ok=True)
     (output / 'browser.log').write_text(result.stderr, encoding='utf-8')
     (output / 'page.html').write_text(result.stdout, encoding='utf-8')

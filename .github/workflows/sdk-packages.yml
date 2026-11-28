@@ -1,4 +1,4 @@
-name: Real WPILib SDK and native tools packages
+name: Real WPILib SDK, tools and documentation
 on:
   workflow_dispatch:
   pull_request:
@@ -8,6 +8,12 @@ on:
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'packaging/wpilib-tools-lock.json'
+      - 'packaging/wpilib-docs-lock.json'
+      - 'tooling/installer_tooling/documentation_packages.py'
+      - 'tests/test_documentation_packages.py'
+      - '.github/actions/package-documentation/**'
+      - 'tools/check_documentation.py'
+      - 'tools/containers/documentation.Dockerfile'
       - 'tooling/installer_tooling/native_tool_packages.py'
       - 'tooling/installer_tooling/release_composition.py'
       - 'tooling/installer_tooling/windows_dependencies.py'
@@ -33,6 +39,12 @@ on:
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'packaging/wpilib-tools-lock.json'
+      - 'packaging/wpilib-docs-lock.json'
+      - 'tooling/installer_tooling/documentation_packages.py'
+      - 'tests/test_documentation_packages.py'
+      - '.github/actions/package-documentation/**'
+      - 'tools/check_documentation.py'
+      - 'tools/containers/documentation.Dockerfile'
       - 'tooling/installer_tooling/native_tool_packages.py'
       - 'tooling/installer_tooling/release_composition.py'
       - 'tooling/installer_tooling/windows_dependencies.py'
@@ -82,12 +94,12 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_sdk_packages tests.test_native_tool_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+        run: python -m unittest tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
       - name: Import the pinned pair and assemble independent publisher bundles
         shell: bash
         run: |
           mkdir -p build
-          python -u tools/check_sdk_packages.py prepare --tools-lock packaging/wpilib-tools-lock.json --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
+          python -u tools/check_sdk_packages.py prepare --tools-lock packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
       - name: Build self-contained manager with disposable SDK trust
         shell: bash
         run: |
@@ -96,6 +108,7 @@ jobs:
         run: |
           docker pull ubuntu:26.04
           docker build -f tools/containers/native-tools.Dockerfile -t wpilib-native-tools-runtime:26.04 .
+          docker build -f tools/containers/documentation.Dockerfile -t wpilib-documentation-acceptance:12 .
       - name: Require offline installation, real SDK builds, upgrades and retained maintenance
         shell: bash
         run: |
@@ -116,5 +129,7 @@ jobs:
             build/sdk-check/native/*.log
             build/sdk-check/native/*/closure.json
             build/sdk-check/native/*tool*windows/**
+            build/sdk-check/native/*documentation-browser/**
+            build/sdk-check/native/documentation-only-browser/**
             build/sdk-client/assets/sizes.json
           if-no-files-found: warn
