@@ -167,19 +167,47 @@ public static class DiskSpace
             );
         }
         Archive.Require(IntPtr.Size == 8, "Storage probing requires a supported 64-bit client");
-        var status = OperatingSystem.IsMacOS()
-            ? MacStatVfs(existing, out var stats)
-            : LinuxStatVfs(existing, out stats);
-        if (status != 0)
+        if (OperatingSystem.IsMacOS())
+        {
+            if (MacStatVfs(existing, out var stats) != 0)
+            {
+                throw Failure(existing);
+            }
+            return Capacity(
+                existing,
+                stats.FileSystemId,
+                stats.AvailableBlocks,
+                stats.FragmentSize,
+                stats.Flags
+            );
+        }
+        if (LinuxStatVfs(existing, out var linux) != 0)
         {
             throw Failure(existing);
         }
-        Archive.Require(stats.FragmentSize > 0, "Invalid filesystem allocation size");
-        return new VolumeCapacity(
-            "unix:" + stats.FileSystemId.ToString("x"),
+        return Capacity(
             existing,
-            checked((long)(checked(stats.AvailableBlocks * stats.FragmentSize))),
-            (stats.Flags & 1) != 0
+            linux.FileSystemId,
+            linux.AvailableBlocks,
+            linux.FragmentSize,
+            linux.Flags
+        );
+    }
+
+    static VolumeCapacity Capacity(
+        string path,
+        ulong id,
+        ulong blocks,
+        ulong fragmentSize,
+        ulong flags
+    )
+    {
+        Archive.Require(fragmentSize > 0, "Invalid filesystem allocation size");
+        return new VolumeCapacity(
+            "unix:" + id.ToString("x"),
+            path,
+            checked((long)(checked(blocks * fragmentSize))),
+            (flags & 1) != 0
         );
     }
 
@@ -191,10 +219,9 @@ public static class DiskSpace
                 + new Win32Exception(Marshal.GetLastPInvokeError()).Message
         );
 
-    // Supported Linux x64 and Darwin x64/arm64 use 64-bit fields in this POSIX
-    // prefix. Linux adds 24 trailing bytes; Darwin writes only the 88-byte prefix.
+    // Linux x64 uses 64-bit fields followed by 24 reserved bytes.
     [StructLayout(LayoutKind.Sequential, Size = 112)]
-    struct FileSystemStats
+    struct LinuxFileSystemStats
     {
         public ulong BlockSize,
             FragmentSize,
@@ -209,16 +236,36 @@ public static class DiskSpace
             MaximumNameLength;
     }
 
+    // Darwin's unsigned long fields are 64-bit, but fsblkcnt_t and fsfilcnt_t
+    // remain unsigned int (32-bit), including on arm64. Do not share Linux's ABI.
+    // https://github.com/apple-oss-distributions/Libc/blob/main/include/sys/statvfs.h
+    // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/_types.h
+    [StructLayout(LayoutKind.Sequential)]
+    struct MacFileSystemStats
+    {
+        public ulong BlockSize,
+            FragmentSize;
+        public uint Blocks,
+            FreeBlocks,
+            AvailableBlocks,
+            Files,
+            FreeFiles,
+            AvailableFiles;
+        public ulong FileSystemId,
+            Flags,
+            MaximumNameLength;
+    }
+
     [DllImport("libc", EntryPoint = "statvfs", SetLastError = true)]
     static extern int LinuxStatVfs(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        out FileSystemStats stats
+        out LinuxFileSystemStats stats
     );
 
     [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "statvfs", SetLastError = true)]
     static extern int MacStatVfs(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        out FileSystemStats stats
+        out MacFileSystemStats stats
     );
 
     [DllImport(

@@ -127,6 +127,15 @@ internal static class DiskSpaceTests
                 actual.AvailableBytes > 0 && actual.Id.Length > 0 && !actual.ReadOnly,
                 "Native storage probe did not find the writable test filesystem"
             );
+            var drive = new DriveInfo(temp);
+            Require(
+                actual.AvailableBytes <= drive.TotalSize,
+                "Native free space exceeds the filesystem capacity"
+            );
+            Require(
+                Math.Abs(actual.AvailableBytes - drive.AvailableFreeSpace) < 256L * mib,
+                "Native probe disagrees with the runtime's independent free-space observation"
+            );
             if (!OperatingSystem.IsWindows())
             {
                 Directory.CreateSymbolicLink(Path.Combine(temp, "alias"), temp);
