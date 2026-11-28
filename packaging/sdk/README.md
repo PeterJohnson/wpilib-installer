@@ -160,7 +160,8 @@ daemon IPC while blocking external networking. Test JVMs use IPv4 sockets to
 avoid Seatbelt's IPv4-mapped IPv6 matching limitation. The worker checks that
 loopback works and outbound TCP fails. Windows restores CI-agent connectivity
 between operations; no manager or Java build command runs outside the firewall
-restriction. Each native command has a five-minute bound. A timeout terminates
+restriction. Manager/build commands have a five-minute bound; the documentation
+link and browser audit has a fifteen-minute bound. A timeout terminates
 its process tree, retains file-backed diagnostic output and fails acceptance;
 Docker containers are also removed explicitly after a timed-out Docker client.
 The workflow deletes each verified input archive after import to limit runner
@@ -194,7 +195,17 @@ CI artifacts, not checked into the source tree.
 
 Large legacy downloads are a development bootstrap cost. The final alpha 8 bundle
 contains only this selected platform/Java closure, not the whole old installer.
-The native JNI archives dominate its size. Keep this import path for reproducible
+The native JNI archives dominate the Java closure size. Keep this import path for reproducible
 baseline coverage while future producers hand off normalized outputs directly.
 
-The four-target workflow also composes the [five native WPILib tool packages](../native-tools/README.md) into the core publisher and tests their independent installation and retained-cache lifecycle. The SDK-only command remains available by omitting `--tools-lock`.
+The four-target workflow also composes the [five native WPILib tool packages](../native-tools/README.md)
+and [Java/C++ API documentation](../documentation/README.md) into the core
+publisher. It tests their independent installation, upgrades and retained-cache
+lifecycle, including native tool windows and offline documentation rendering.
+The SDK-only command above remains available; add `--tools-lock
+packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json` to
+`prepare` to match the complete 24-check workflow. On Linux, also build the
+`tools/containers/native-tools.Dockerfile` and
+`tools/containers/documentation.Dockerfile` images as
+`wpilib-native-tools-runtime:26.04` and `wpilib-documentation-acceptance:12`
+before running `check`.

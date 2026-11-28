@@ -80,10 +80,24 @@ The check loads both entry points and a real C++ equation page through `file://`
 and requires MathJax-generated equation elements in the resulting DOM. Browser
 packages are test infrastructure only. No server is required to read the pages.
 
-The recipe and browser checks are implemented; integration into the real SDK
-installation/upgrade/retained-maintenance matrix remains required before these
-components are enabled in its acceptance registry or a production catalog.
-Browser smoke checks do not establish every search/navigation interaction.
+The [real SDK workflow](../../.github/workflows/sdk-packages.yml) composes both
+packages with the core SDK and native tools on Linux, Windows and both macOS
+architectures. Its disposable registry includes an independent documentation
+profile. Acceptance installs that profile without a JDK or SDK, checks both entry
+points and equation rendering, upgrades the complete installed set, and repeats
+the browser checks. It then removes the original installer, bundles and publisher
+repositories, removes/reinstalls documentation from retained media, and verifies
+the pages again before uninstalling the packages.
+
+Enable this matrix locally with `tools/check_sdk_packages.py prepare --tools-lock
+packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json
+--work build/sdk-check`, followed by the native build and check commands in the
+[SDK guide](../sdk/README.md). Linux requires the documentation browser test image;
+Windows/macOS use the runner's Chrome or Edge executable under the same outbound
+network restriction as the manager. Browsers are acceptance prerequisites, not
+installer dependencies. The complete SDK/tools/documentation lifecycle contains
+24 checks. Browser smoke checks do not establish every search/navigation
+interaction, and a passing development feed is not a production catalog release.
 
 The guide and RobotPy documentation remain separate catalog work. The legacy
 snapshots contain hosted-site navigation and, for RobotPy, missing local links;
