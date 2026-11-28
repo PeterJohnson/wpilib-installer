@@ -10,6 +10,8 @@ Online operations authenticate the registry and each publisher repository, downl
 
 Offline bundles preserve their registry revision and independent indefinite archival authorization. Old media cannot reset online rollback floors. An offline installation can later use online updates. The client retains its public application and verified media/caches so maintenance works after original downloads and USB media are removed.
 
+Before changing packages, the client rejects new payload paths that already contain user files, directories blocking file paths, and unexpected links/reparse points in affected paths at or beneath the installation root. It repeats this check after downloads. Manager/Qt metadata paths cannot be owned by publisher packages. These preflight checks are not a filesystem transaction or protection against concurrent local changes; interrupted-operation recovery remains work.
+
 `remove` removes selected packages while enforcing installed dependencies. `uninstall` removes all packages from local Qt records without repository access, preserving user-created files, the maintenance application and caches for reinstall. Explicit confirmation is required. Complete manager/cache removal remains release work.
 
 The shared operation layer now exposes verified operation previews and an optional approval fingerprint that rejects changed plans before worker execution. The GUI shows the exact plan before installation, updates, removal and uninstall; cancellation at this review leaves packages untouched.

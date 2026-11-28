@@ -26,6 +26,11 @@ def validate_ownership(names):
     folded = set()
     for name in names:
         safe_path(name)
+        top = name.split('/')[0].casefold()
+        if top.startswith('.wpilib') or top in {
+                'wpilib-manager', 'wpilibmanager.exe', 'wpilib manager.app', 'components.xml',
+                '.dat', 'installer.dat', 'installerresources', 'network.xml', 'installationlog.txt'}:
+            raise ValueError(f'Package owns manager state: {name}')
         if name.casefold() in folded:
             raise ValueError(f'Conflicting ownership: {name}')
         folded.add(name.casefold())

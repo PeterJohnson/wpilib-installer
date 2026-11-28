@@ -236,6 +236,12 @@ public static class Installation
                 installed.Keys,
                 state?["registry"]
             );
+            InstallationPaths.Check(
+                root,
+                InstalledRecords(state, installed),
+                new JsonObject(),
+                installed.Keys
+            );
             if (preview)
             {
                 Archive.Require(state is not null, "No managed installation");
@@ -444,6 +450,7 @@ public static class Installation
             // Validate the complete resulting package set, including unselected packages.
             // Download and verify every needed archive before invoking the mutating worker.
             Bundle.ValidatePlan(planned);
+            InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
             var plan = PlanPreview.Create(
                 root,
                 command,
@@ -472,6 +479,8 @@ public static class Installation
                     log
                 );
             }
+            // Recheck after downloads: a file may have appeared since the review.
+            InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
             await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
             var after = Files.Inventory(root);
             foreach (var id in selected)

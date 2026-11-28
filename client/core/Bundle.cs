@@ -154,20 +154,7 @@ public sealed class Bundle : IDisposable
                 foreach (var n in names)
                 {
                     var name = Files.Text(n);
-                    Files.Safe(name);
-                    var top = name.Split('/')[0].ToLowerInvariant();
-                    Archive.Require(
-                        !top.StartsWith(".wpilib")
-                            && top
-                                is not (
-                                    "wpilib-manager"
-                                    or "wpilibmanager.exe"
-                                    or "wpilib manager.app"
-                                    or "components.xml"
-                                    or ".dat"
-                                ),
-                        "Package owns manager state"
-                    );
+                    InstallationPaths.ValidateOwnedName(name);
                     Archive.Require(records.ContainsKey(name), "Missing owned file record");
                 }
             }
@@ -258,7 +245,7 @@ public sealed class Bundle : IDisposable
             foreach (var n in p["owned_files"]!.AsArray())
             {
                 var name = Files.Text(n);
-                Files.Safe(name);
+                InstallationPaths.ValidateOwnedName(name);
                 Archive.Require(owned.Add(name), "Conflicting package ownership");
             }
         }

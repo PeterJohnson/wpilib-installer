@@ -42,6 +42,13 @@ class PayloadTests(unittest.TestCase):
                     stream.addfile(info, io.BytesIO(value))
         return archive
 
+    def test_manager_paths_cannot_be_owned_by_packages(self):
+        for name in ['.wpilib-manager.json', 'Components.xml', 'installerResources/file',
+                     'InstallationLog.txt', 'WPILib Manager.app/a', 'network.xml']:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'manager state'):
+                validate_ownership([name])
+        validate_ownership(['tools/network.xml'])
+
     def test_archive_attacks_never_leave_an_output(self):
         cases = [
             [('../escape', 'file', b'x')],

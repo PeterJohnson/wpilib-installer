@@ -142,6 +142,14 @@ def worker(a):
     application = app_path(root)
     gui('installed-startup')
     cli('cached-verification', 'verify')
+    collision = root / initial[secondary]['owned_files'][0]
+    collision.parent.mkdir(parents=True, exist_ok=True)
+    collision.write_text('User content must not be replaced')
+    before_collision = inventory(root)
+    blocked = cli('user-file-collision-rejected', 'install', '--package', secondary, '--accept-licenses', ok=False)
+    assert 'user-owned path' in blocked['message'], blocked
+    assert collision.read_text() == 'User content must not be replaced' and inventory(root) == before_collision
+    collision.unlink()
     cli('baseline-cache-add', 'install', '--package', secondary, '--accept-licenses')
     verify_installed(root, initial[secondary])
     result = cli('discover-updates', 'check-updates', '--bundle', candidate)
@@ -202,6 +210,9 @@ def worker(a):
     # All-package uninstall uses only installed records, not repository metadata.
     sentinel = root / 'user-project.txt'
     sentinel.write_text('User files survive package removal')
+    nested_sentinel = (root / current[primary]['owned_files'][0]).parent / 'user-notes-not-package-owned.txt'
+    assert nested_sentinel.relative_to(root).as_posix() not in current[primary]['owned_files']
+    nested_sentinel.write_text('Nested user file survives too')
     before = inventory(root)
     cli('uninstall-confirmation-required', 'uninstall', ok=False)
     assert inventory(root) == before
@@ -211,6 +222,7 @@ def worker(a):
     assert inventory(root) == before
     gui('uninstall-all-offline', 'uninstall', '--expected-plan', uninstall_plan['plan_id'], '--accept-licenses')
     assert not inventory(root) and sentinel.read_text() == 'User files survive package removal'
+    assert nested_sentinel.read_text() == 'Nested user file survives too'
     for component in before:
         for name in current[component]['owned_files']:
             assert not (root / name).exists(), name

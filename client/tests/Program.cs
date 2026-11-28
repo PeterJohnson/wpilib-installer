@@ -228,3 +228,93 @@ Require(
     "CLI/GUI closure differs"
 );
 Console.WriteLine("Passed editable profile and required dependency checks");
+
+var pathTest = Path.Combine(Path.GetTempPath(), "wpilib-path-test-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(pathTest);
+try
+{
+    var root = Path.Combine(pathTest, "installation");
+    Directory.CreateDirectory(Path.Combine(root, "tools"));
+    var pathPackage = new JsonObject
+    {
+        ["id"] = "org.example.tool",
+        ["version"] = "1",
+        ["owned_files"] = new JsonArray("tools/file.txt"),
+        ["file_records"] = new JsonObject
+        {
+            ["tools/file.txt"] = new JsonObject { ["type"] = "file" },
+        },
+    };
+    var planned = new JsonObject { ["org.example.tool"] = pathPackage };
+    var file = Path.Combine(root, "tools/file.txt");
+    File.WriteAllText(file, "User file");
+    Reject(
+        () => InstallationPaths.Check(root, new JsonObject(), planned, ["org.example.tool"]),
+        "User-owned file was overwritten"
+    );
+    Require(File.ReadAllText(file) == "User file", "Preflight modified a user file");
+    InstallationPaths.Check(root, planned, planned, ["org.example.tool"]);
+    File.Delete(file);
+    InstallationPaths.Check(root, new JsonObject(), planned, ["org.example.tool"]);
+    Directory.CreateDirectory(file);
+    Reject(
+        () => InstallationPaths.Check(root, planned, planned, ["org.example.tool"]),
+        "Directory replacing an owned file was accepted"
+    );
+    Directory.Delete(file);
+    foreach (
+        var name in new[]
+        {
+            ".wpilib-manager.json",
+            "Components.xml",
+            "installerResources/file",
+            "InstallationLog.txt",
+            "WPILib Manager.app/a",
+        }
+    )
+        Reject(
+            () => InstallationPaths.ValidateOwnedName(name),
+            "Package was allowed to own manager state"
+        );
+    InstallationPaths.ValidateOwnedName("tools/network.xml");
+
+    if (!OperatingSystem.IsWindows())
+    {
+        // Windows native lifecycle still tests user-file collisions. POSIX tests
+        // additionally exercise real links without requiring Windows privileges.
+        var outside = Path.Combine(pathTest, "outside");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "file.txt"), "Outside data");
+        Directory.Delete(Path.Combine(root, "tools"));
+        Directory.CreateSymbolicLink(Path.Combine(root, "tools"), outside);
+        Reject(
+            () => InstallationPaths.Check(root, new JsonObject(), planned, ["org.example.tool"]),
+            "Linked parent redirected extraction"
+        );
+        Require(
+            File.ReadAllText(Path.Combine(outside, "file.txt")) == "Outside data",
+            "Linked target changed"
+        );
+        Directory.Delete(Path.Combine(root, "tools"));
+        Directory.CreateDirectory(Path.Combine(root, "tools"));
+        File.CreateSymbolicLink(file, Path.Combine(outside, "file.txt"));
+        Reject(
+            () => InstallationPaths.Check(root, planned, planned, ["org.example.tool"]),
+            "User-substituted link was accepted"
+        );
+        File.Delete(file);
+        File.WriteAllText(Path.Combine(root, "tools/real.txt"), "Upstream file");
+        File.CreateSymbolicLink(file, "real.txt");
+        pathPackage["file_records"]!["tools/file.txt"] = new JsonObject
+        {
+            ["type"] = "symlink",
+            ["target"] = "real.txt",
+        };
+        InstallationPaths.Check(root, planned, planned, ["org.example.tool"]);
+    }
+}
+finally
+{
+    Directory.Delete(pathTest, true);
+}
+Console.WriteLine("Passed user-file and installation path preflight checks");
