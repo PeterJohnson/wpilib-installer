@@ -168,8 +168,7 @@ python tools/check_sdk_packages.py check --work build/sdk-check \
   --app build/sdk-client/download/wpilib-manager
 ```
 
-The checks cover fresh profile installation, offline robot-project compilation
-and unit tests, rejection of incompatible partial upgrades, real alpha 7→8 upgrades, obsolete-file cleanup, dependency removal
+The checks cover fresh profile installation, offline robot-project compilation, Java unit tests and host HAL JNI loading, rejection of incompatible partial upgrades, real alpha 7→8 upgrades, obsolete-file cleanup, dependency removal
 protection, retained maintenance after deleting the original app/media/repositories,
 Java removal/reinstallation from cache, and uninstall preserving user files.
 The acceptance runner chooses its native target by default; `prepare --target`
@@ -180,8 +179,10 @@ application before removing the original test download.
 Each functional build starts with a fresh Gradle cache and uses an installation
 path containing spaces. The runner launches Gradle's CLI JAR with the installed
 Java executable; it does not exercise the platform's shell wrapper. No Systemcore hardware is
-contacted, and resolving native simulation artifacts is not a simulation GUI or
-physical deployment test. These SDK checks exercise the native CLI/private worker, not a new GUI or
+contacted. HAL JNI initialization exercises the installed host-native library
+closure; it does not launch a simulation GUI or establish physical deployment
+coverage. Both native configurations are resolved, while this test executes
+the release JNI configuration. These SDK checks exercise the native CLI/private worker, not a new GUI or
 pristine-desktop acceptance matrix. Reports/logs are generated under `build/` and uploaded as
 CI artifacts, not checked into the source tree.
 

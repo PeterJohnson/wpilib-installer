@@ -51,6 +51,9 @@ wpi.sim.addDriverstation()
 wpi.sim.addWebsocketsServer()
 wpi.sim.addWebsocketsClient()
 test { useJUnitPlatform() }
+// Exercise the installed host JNI closure as well as the Java classpath. The
+// plugin extracts the matching native libraries and sets the test library path.
+wpi.java.configureTestTasks(test)
 
 // Resolve controller and simulation assets without contacting a robot or
 // launching a desktop tool. Tool configurations belong to separate packages.
