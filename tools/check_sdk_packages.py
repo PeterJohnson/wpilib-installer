@@ -195,19 +195,19 @@ def worker(args):
            if not k.startswith(('JAVA_', 'JDK_', 'GRADLE_', 'PYTHON', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
     env.update(HOME=str(home), QT_QPA_PLATFORM='offscreen')
 
-    def run(command, values=None, *, manager=False, timeout=300):
+    def run(command, values=None, *, manager=False, timeout=300, image='ubuntu:26.04'):
         values = dict(values or {})
         if manager:
             values['PATH'] = str(state / 'no-external-runtimes')
         container_name = None
         if sys.platform == 'linux':
             container_name = 'wpilib-sdk-' + uuid.uuid4().hex
-            container = [shutil.which('docker') or 'docker', 'run', '--rm', '--name', container_name, '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
+            container = [shutil.which('docker') or 'docker', 'run', '--rm', '--init', '--name', container_name, '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
                          '-v', f'{REPO}:{REPO}', '-w', str(state), '-e', f'HOME={home}',
                          '-e', 'QT_QPA_PLATFORM=offscreen']
             for key, value in values.items():
                 container += ['-e', f'{key}={value}']
-            command = [*container, 'ubuntu:26.04', *map(str, command)]
+            command = [*container, image, *map(str, command)]
         # Keep the Windows agent connected between operations; each manager/JVM
         # and all its children still run with all external traffic blocked.
         context = windows_firewall([], all_outbound=True) if os.name == 'nt' else nullcontext()
@@ -257,6 +257,24 @@ def worker(args):
                 if os.name == 'nt':
                     verify_private_runtime(root / package['executable'])
 
+    def tool_windows(name, index):
+        if not tool_definitions:
+            return
+        print('Running ' + name, flush=True)
+        for package in tool_definitions[index]['packages']:
+            verify_installed(root, {'owned_files': list(package['files']), 'file_records': package['files']})
+        prefix = ['/usr/bin/xvfb-run', '-a', '/usr/bin/python3'] if sys.platform == 'linux' else [sys.executable]
+        result = run([*prefix, REPO / 'tools/check_tool_windows.py', '--lock', tool_lock,
+                      '--release', releases[index], '--target', target, '--root', root, '--output', state / name],
+                     image='wpilib-native-tools-runtime:26.04')
+        (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
+        if result.returncode:
+            raise AssertionError(f'{name}: native tool startup failed: {(result.stdout + result.stderr)[-4000:]}')
+        evidence = json.loads((state / name / 'windows.json').read_text())
+        assert {c['component'] for c in evidence['checks']} == {p['id'] for p in tool_definitions[index]['packages']}
+        checks.append({'name': name, 'passed': True, 'windows': evidence['checks']})
+        print('Passed ' + name, flush=True)
+
     def compile_project(name, tag):
         print('Running ' + name, flush=True)
         project = state / name
@@ -293,6 +311,7 @@ def worker(args):
         cli('independent-tools-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'tools', '--accept-licenses')
         assert installed_packages(root) == {p['id']: p['version'] for p in tool_definitions[0]['packages']}
         assert not (root / 'jdk').exists() and not (root / 'maven').exists()
+        tool_windows('tools-only-windows', 0)
     cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'java', '--accept-licenses')
     installed(0)
     compile_project('baseline-build', releases[0])
@@ -310,6 +329,7 @@ def worker(args):
     assert removed and all(not (root / f).exists() for f in removed)
     checks.append({'name': 'obsolete-release-files-removed', 'passed': True, 'files': len(removed)})
     compile_project('upgraded-build', releases[1])
+    tool_windows('upgraded-tool-windows', 1)
     shutil.rmtree(download)
     shutil.rmtree(media)
     # Neither the passed USB files nor the underlying fixture repositories remain
@@ -333,6 +353,7 @@ def worker(args):
         assert all(not (root / f).exists() for p in tool_definitions[1]['packages'] for f in p['files'])
         cli('reinstall-native-tools-from-cache', 'install', '--profile', 'tools', '--accept-licenses')
         installed(1)
+        tool_windows('retained-tool-windows', 1)
     (root / 'user-project.txt').write_text('not package owned')
     cli('uninstall', 'uninstall', '--accept-licenses')
     assert (root / 'user-project.txt').read_text() == 'not package owned'

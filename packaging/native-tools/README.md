@@ -103,7 +103,22 @@ and upgrade. It also removes/reinstalls the tools using retained caches after th
 original application, bundles and repositories are deleted. Uninstall preserves
 user files. The three real offline Java/JNI build checks remain in the suite.
 
-These checks do not yet exercise the five applications' graphical features,
-camera/device access, NetworkTables connections, OS shortcuts or associations.
-Those remain part of catalog/installation acceptance before the release gates
-can be checked off. No upstream application is patched to add test-only behavior.
+The workflow now also requires native-window startup for all five tools in the
+tools-only installation, after upgrade, and after retained-cache reinstallation.
+The stdlib-only test driver queries X11, Windows User32, or the macOS window
+server for visible windows owned by the launched process, waits for stable
+visibility, and checks the expected title when the OS exposes it. Each tool uses
+a fresh settings directory and an empty PATH. Data Log Tool receives its actual
+`--save-dir` option; the other tools take a positional settings directory.
+
+Linux uses a network-disabled Ubuntu 26.04 Xvfb/Mesa container and captures each
+rendered window as a PNG for review. Those display dependencies belong to test
+infrastructure and are not embedded in the manager. Docker's init process lets
+Xvfb signal readiness and reaps test children. Windows/macOS use the hosted
+runner's native desktop inside the existing network restriction; macOS can
+redact window titles without screen-recording permission, so owner PID, window
+layer, visibility and bounds are the required evidence there. These are startup
+checks, not tests of camera/device access, NetworkTables features, OS shortcuts
+or file associations. They terminate only the launched test process afterward.
+Camera/device, NetworkTables feature, and OS integration checks remain part of
+catalog/installation acceptance before the release gates can be checked off. No upstream application is patched to add test-only behavior.

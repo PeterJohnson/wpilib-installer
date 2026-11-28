@@ -21,6 +21,8 @@ on:
       - 'tooling/installer_tooling/common.py'
       - 'tooling/installer_tooling/release_archive.py'
       - 'tools/check_sdk_packages.py'
+      - 'tools/check_tool_windows.py'
+      - 'tools/containers/native-tools.Dockerfile'
       - 'tests/test_sdk_packages.py'
       - '.github/actions/package-sdk/**'
       - '.github/workflows/sdk-packages.yml'
@@ -44,6 +46,8 @@ on:
       - 'tooling/installer_tooling/common.py'
       - 'tooling/installer_tooling/release_archive.py'
       - 'tools/check_sdk_packages.py'
+      - 'tools/check_tool_windows.py'
+      - 'tools/containers/native-tools.Dockerfile'
       - 'tests/test_sdk_packages.py'
       - '.github/actions/package-sdk/**'
       - '.github/workflows/sdk-packages.yml'
@@ -89,7 +93,9 @@ jobs:
         run: |
           python -u tools/build_client.py --source build/sdk-check/registry-source.json --ifw .tools/ifw --output build/sdk-client/download --assets build/sdk-client/assets 2>&1 | tee build/sdk-client-build.log
       - if: runner.os == 'Linux'
-        run: docker pull ubuntu:26.04
+        run: |
+          docker pull ubuntu:26.04
+          docker build -f tools/containers/native-tools.Dockerfile -t wpilib-native-tools-runtime:26.04 .
       - name: Require offline installation, real SDK builds, upgrades and retained maintenance
         shell: bash
         run: |
@@ -109,5 +115,6 @@ jobs:
             build/sdk-check/sdk-report.json
             build/sdk-check/native/*.log
             build/sdk-check/native/*/closure.json
+            build/sdk-check/native/*tool*windows/**
             build/sdk-client/assets/sizes.json
           if-no-files-found: warn
