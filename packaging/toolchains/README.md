@@ -13,6 +13,18 @@ an enabled production component or a complete C++ SDK. Version `14.3.0.1` names
 the GCC 14.3.0 payload and first installer recipe revision. Both legacy alpha
 releases carry the same compiler, so they do not constitute a compiler upgrade.
 
+## Runtime acceptance still required
+
+The normalized Linux compiler can compile and link the C++20 probe in an offline
+Ubuntu 26.04 container. This does not establish that every tool is self-contained:
+the upstream Linux GDB requires `libpython3.10.so.1.0`, which is absent from both
+the archive and that clean container, and `gdb --version` fails there. A pinned
+private debugger Python runtime (or a reviewed upstream build change) is needed
+before enabling this component. All 46 Windows executables currently import only
+inbox DLLs; native startup and debugger operation still need acceptance on each
+platform. Neither observation is a substitute for installed-client lifecycle
+tests.
+
 ## Producer and legacy paths
 
 ```sh
