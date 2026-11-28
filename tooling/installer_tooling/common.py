@@ -152,11 +152,12 @@ def cached_file(base, relative, record, cache):
             while chunk := response.read(min(1024 * 1024, size - length + 1)):
                 length += len(chunk)
                 if length > size:
-                    raise ValueError(f"Length mismatch: {relative}")
+                    raise ValueError(f"Length mismatch: {relative}; expected {size} bytes, received at least {length}")
                 hasher.update(chunk)
                 out.write(chunk)
         if length != size or hasher.hexdigest() != expected:
-            raise ValueError(f"Hash/length mismatch: {relative}")
+            raise ValueError(f"Hash/length mismatch: {relative}; expected {size} bytes / {expected}, "
+                             f"received {length} bytes / {hasher.hexdigest()}")
         os.replace(tmp, dest)
     finally:
         Path(tmp).unlink(missing_ok=True)
