@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'client/**'
+      - 'tools/build_client.py'
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'tooling/installer_tooling/sdk_packages.py'
@@ -14,6 +16,8 @@ on:
       - '.github/workflows/sdk-packages.yml'
   push:
     paths:
+      - 'client/**'
+      - 'tools/build_client.py'
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'tooling/installer_tooling/sdk_packages.py'

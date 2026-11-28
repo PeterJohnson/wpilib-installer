@@ -201,7 +201,12 @@ def check(a):
         finally:
             file.write_bytes(original)
         requests.clear()
-        gui('offline-to-online-upgrade', 'update', '--online', '--accept-licenses')
+        online_plan = cli('preview-online-upgrade', 'plan', '--operation', 'update', '--online')
+        assert inventory(root) == before
+        assert all(p.endswith('Updates.xml') for p in requests if '/releases/' in p), requests
+        cached_plan = cli('preview-cached-upgrade', 'plan', '--operation', 'update', '--cached')
+        assert online_plan['plan_id'] == cached_plan['plan_id'], 'Cache diagnostics must not invalidate approval'
+        gui('offline-to-online-upgrade', 'update', '--online', '--expected-plan', online_plan['plan_id'], '--accept-licenses')
         for component in inventory(root):
             verify_installed(root, current[component])
         assert not any('/robotpy/' in p and p.endswith('.7z') and not p.endswith('meta.7z') for p in requests)

@@ -6,6 +6,8 @@ namespace Wpilib.Installer;
 public sealed class Request
 {
     public string? Command { get; set; }
+    public string? Operation { get; set; }
+    public string? ExpectedPlan { get; set; }
     public string Root { get; set; } = Installation.DefaultRoot();
     public string? Bundle { get; set; }
     public List<string> Packages { get; set; } = [];
@@ -27,6 +29,12 @@ public sealed class Request
             {
                 case "--command":
                     r.Command = Value();
+                    break;
+                case "--operation":
+                    r.Operation = Value();
+                    break;
+                case "--expected-plan":
+                    r.ExpectedPlan = Value();
                     break;
                 case "--root":
                     r.Root = Value();
@@ -146,7 +154,23 @@ public static class Installation
 
     public static async Task<JsonObject> Execute(Request request, Action<string> log)
     {
-        var command = request.Command ?? throw new IOException("Choose an operation");
+        bool preview = request.Command == "plan";
+        Archive.Require(
+            preview || request.Operation is null,
+            "--operation requires --command plan"
+        );
+        var command = preview
+            ? request.Operation ?? "install"
+            : request.Command ?? throw new IOException("Choose an operation");
+        Archive.Require(
+            !preview || command is "install" or "update" or "remove" or "uninstall",
+            "Choose an operation to preview"
+        );
+        Archive.Require(
+            request.ExpectedPlan is null
+                || !preview && command is "install" or "update" or "remove" or "uninstall",
+            "--expected-plan requires a modifying operation"
+        );
         var source = Source();
         Archive.Require(
             Files.Text(source["target"]) == Target,
@@ -204,6 +228,20 @@ public static class Installation
         );
         if (command == "uninstall")
         {
+            var uninstallPlan = PlanPreview.Create(
+                root,
+                command,
+                InstalledRecords(state, installed),
+                new JsonObject(),
+                installed.Keys,
+                state?["registry"]
+            );
+            if (preview)
+            {
+                Archive.Require(state is not null, "No managed installation");
+                return uninstallPlan;
+            }
+            PlanPreview.RequireApproval(uninstallPlan, request.ExpectedPlan);
             return await Uninstall(root, state, installed, request.AcceptLicenses, log);
         }
         bool online =
@@ -280,10 +318,7 @@ public static class Installation
                     ["bundle_sha256"] = hash,
                 };
             }
-            Archive.Require(
-                request.AcceptLicenses,
-                "Review and explicitly accept package licenses before applying changes"
-            );
+
             Archive.Require(
                 state is not null || command == "install",
                 "Install packages before maintenance"
@@ -315,6 +350,20 @@ public static class Installation
                 selected.IntersectWith(updates.Select(u => Files.Text(u!["id"])));
                 if (selected.Count == 0)
                 {
+                    var unchanged = InstalledRecords(state, installed);
+                    var noChangePlan = PlanPreview.Create(
+                        root,
+                        command,
+                        unchanged,
+                        unchanged,
+                        [],
+                        bundle.Identity
+                    );
+                    if (preview)
+                    {
+                        return noChangePlan;
+                    }
+                    PlanPreview.RequireApproval(noChangePlan, request.ExpectedPlan);
                     return new JsonObject
                     {
                         ["status"] = "ok",
@@ -395,6 +444,23 @@ public static class Installation
             // Validate the complete resulting package set, including unselected packages.
             // Download and verify every needed archive before invoking the mutating worker.
             Bundle.ValidatePlan(planned);
+            var plan = PlanPreview.Create(
+                root,
+                command,
+                InstalledRecords(state, installed),
+                planned,
+                selected,
+                bundle.Identity
+            );
+            if (preview)
+            {
+                return plan;
+            }
+            PlanPreview.RequireApproval(plan, request.ExpectedPlan);
+            Archive.Require(
+                request.AcceptLicenses,
+                "Review and explicitly accept package licenses before applying changes"
+            );
             if (online)
             {
                 await OnlinePackages.Materialize(

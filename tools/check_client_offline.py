@@ -102,8 +102,15 @@ def worker(a):
 
     gui('startup')
     gui('invalid-media', 'verify', '--bundle', media / 'missing.zip', ok=False)
+    install_plan = cli('preview-install', 'plan', '--operation', 'install', '--bundle', baseline, '--package', primary)
+    assert not root.exists(), 'Preview must not create an installation'
+    assert {p['id'] for p in install_plan['changes']} >= {primary}
+    assert install_plan['payload_sizes_complete'] and install_plan['selected_payload_bytes'] > 0
+    rejected = cli('changed-plan-rejected', 'install', '--bundle', candidate, '--package', primary,
+                   '--expected-plan', install_plan['plan_id'], '--accept-licenses', ok=False)
+    assert 'Review a new plan' in rejected['message'] and not root.exists()
     # GUI event-loop automation invokes the same background handler as the buttons.
-    gui('offline-install', 'install', '--bundle', baseline, '--package', primary, '--accept-licenses')
+    gui('offline-install', 'install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses')
     assert root.joinpath('.wpilib-manager.json').exists()
     for p in inventory(root):
         verify_installed(root, initial[p])
@@ -177,7 +184,11 @@ def worker(a):
     before = inventory(root)
     cli('uninstall-confirmation-required', 'uninstall', ok=False)
     assert inventory(root) == before
-    gui('uninstall-all-offline', 'uninstall', '--accept-licenses')
+    uninstall_plan = cli('preview-uninstall', 'plan', '--operation', 'uninstall')
+    assert {p['id'] for p in uninstall_plan['changes']} == set(before)
+    assert all(p['action'] == 'remove' for p in uninstall_plan['changes'])
+    assert inventory(root) == before
+    gui('uninstall-all-offline', 'uninstall', '--expected-plan', uninstall_plan['plan_id'], '--accept-licenses')
     assert not inventory(root) and sentinel.read_text() == 'User files survive package removal'
     for component in before:
         for name in current[component]['owned_files']:

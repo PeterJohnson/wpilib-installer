@@ -12,6 +12,8 @@ Offline bundles preserve their registry revision and independent indefinite arch
 
 `remove` removes selected packages while enforcing installed dependencies. `uninstall` removes all packages from local Qt records without repository access, preserving user-created files, the maintenance application and caches for reinstall. Explicit confirmation is required. Complete manager/cache removal remains release work.
 
+The shared operation layer now exposes verified operation previews and an optional approval fingerprint that rejects changed plans before worker execution. The normal GUI review flow remains to be completed.
+
 The GUI supports source/folder/media selection, registry-defined profiles, individual packages, install/update/remove/uninstall and progress output. The public launcher forwards CLI output and retains the complete public application for maintenance. See the [command guide](../client/README.md) and [build instructions](../CONTRIBUTING.md).
 
 ## Acceptance workflows
@@ -29,4 +31,4 @@ CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Wi
 
 ## Release requirements
 
-This is a development client. Real SDK/RobotPy recipes, license presentation and UX/accessibility, interrupted-operation recovery, complete uninstall/cache cleanup, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
+This is a development client. Remaining SDK platforms/catalog components and RobotPy recipes, license presentation and UX/accessibility, interrupted-operation recovery, complete uninstall/cache cleanup, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.

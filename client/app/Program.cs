@@ -332,6 +332,7 @@ internal sealed class ManagerWindow : Window
             Cached = source.SelectedIndex == 3,
             Packages = selected.ToList(),
             AcceptLicenses = licenses.IsChecked == true,
+            ExpectedPlan = initial.ExpectedPlan,
             Profile =
                 command == "install"
                     ? (
