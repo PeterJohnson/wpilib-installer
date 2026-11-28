@@ -1,5 +1,7 @@
 # Package catalog — review draft
 
+Implementation has begun with the [Linux Java/Systemcore SDK slice](../packaging/sdk/README.md). The broader catalog remains review data; that implementation does not activate this draft as a production registry.
+
 **Status: proposed, awaiting review. No registry, package recipe, client, or publication configuration is changed by this draft.** This defines the intended catalog, not a claim that the payloads, compatibility ranges, or publisher integrations already exist. The [machine-readable companion](package-catalog-draft.json) is review data, deliberately not a deployable registry or publisher specification.
 
 The proposal has **28 component IDs across 9 publishers**, and 9 profiles. The starting scope is the current WPILib distribution plus RobotPy: complete development environments, tools, documentation, and optional training-platform support. It does not enumerate every Maven artifact, wheel, shared library or VSIX as an installer component. Those belong in each recipe's locked dependency closure.

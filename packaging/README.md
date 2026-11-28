@@ -1,6 +1,6 @@
 # Package recipes
 
-Catalog development uses two input paths: pinned legacy-installer/Maven/upstream artifacts now, and producer CI outputs as integrations become available. Both must feed the same component recipes and publisher handoff. See the [catalog development and producer CI plan](../docs/package-catalog.md) for the implementation sequence and equivalence/functional acceptance requirements. General SDK importers and producer-facing packaging actions remain to be built; the real dashboard recipes below are implemented today.
+Catalog development uses two input paths: pinned legacy-installer/Maven/upstream artifacts now, and producer CI outputs as integrations become available. Both must feed the same component recipes and publisher handoff. See the [catalog development and producer CI plan](../docs/package-catalog.md) for the implementation sequence and equivalence/functional acceptance requirements. The [first real SDK recipe](sdk/README.md) now provides Linux Java/Systemcore packages from pinned legacy releases or normalized producer outputs through one shared packaging path and a producer-facing action. Direct Maven downloads and additional SDK platforms remain work. The real dashboard recipes below are also implemented today.
 
 ## Real dashboard release recipes
 

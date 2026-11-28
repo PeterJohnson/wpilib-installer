@@ -1,0 +1,70 @@
+name: Real WPILib Java SDK packages
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packaging/sdk/**'
+      - 'packaging/wpilib-sdk-lock.json'
+      - 'tooling/installer_tooling/sdk_packages.py'
+      - 'tooling/installer_tooling/release_archive.py'
+      - 'tools/check_sdk_packages.py'
+      - 'tests/test_sdk_packages.py'
+      - '.github/actions/package-sdk/**'
+      - '.github/workflows/sdk-packages.yml'
+  push:
+    paths:
+      - 'packaging/sdk/**'
+      - 'packaging/wpilib-sdk-lock.json'
+      - 'tooling/installer_tooling/sdk_packages.py'
+      - 'tooling/installer_tooling/release_archive.py'
+      - 'tools/check_sdk_packages.py'
+      - 'tests/test_sdk_packages.py'
+      - '.github/actions/package-sdk/**'
+      - '.github/workflows/sdk-packages.yml'
+permissions:
+  contents: read
+jobs:
+  linux-java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Free space for legacy inputs, native build images and real bundles
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h .
+      - run: python -m pip install .
+      - run: bash .github/scripts/install-linux-dependencies.sh
+      - run: python tools/bootstrap_ifw.py
+      - name: Verify SDK recipe and archive security regressions
+        run: python -m unittest tests.test_sdk_packages tests.test_payloads
+      - name: Import the pinned pair and assemble independent publisher bundles
+        shell: bash
+        run: |
+          mkdir -p build
+          python -u tools/check_sdk_packages.py prepare --work build/sdk-check 2>&1 | tee build/sdk-prepare.log
+      - name: Build self-contained manager with disposable SDK trust
+        shell: bash
+        run: |
+          python -u tools/build_client.py --source build/sdk-check/registry-source.json --ifw .tools/ifw --output build/sdk-client/download --assets build/sdk-client/assets 2>&1 | tee build/sdk-client-build.log
+      - run: docker pull ubuntu:26.04
+      - name: Require offline installation, real SDK builds, upgrades and retained maintenance
+        shell: bash
+        run: |
+          python -u tools/check_sdk_packages.py check --work build/sdk-check --app build/sdk-client/download/wpilib-manager 2>&1 | tee build/sdk-check.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: java-sdk-linux-x64-results
+          retention-days: 14
+          path: |
+            build/sdk-prepare.log
+            build/sdk-client-build.log
+            build/sdk-check.log
+            build/sdk-check/sdk-report.json
+            build/sdk-check/native/*.log
+            build/sdk-client/assets/sizes.json
+          if-no-files-found: warn

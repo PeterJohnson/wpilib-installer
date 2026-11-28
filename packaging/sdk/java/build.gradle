@@ -1,0 +1,82 @@
+import groovy.json.JsonOutput
+
+plugins {
+    id 'java'
+    id 'application'
+    id 'org.wpilib.GradleRIO'
+}
+
+// Only the installed Maven tree may satisfy dependencies. The acceptance runner
+// also disables networking and provides a fresh GRADLE_USER_HOME for each build.
+repositories.clear()
+repositories {
+    maven { url = uri(System.getenv('SDK_ROOT') + '/maven') }
+}
+
+deploy {
+    targets {
+        systemcore(getTargetTypeClass('SystemCore')) {
+            team = 0
+            artifacts {
+                wpilibJava(getArtifactTypeClass('WPILibJavaArtifact')) {
+                    debugJni = false
+                }
+            }
+        }
+    }
+}
+
+def artifact = deploy.targets.systemcore.artifacts.wpilibJava
+artifact.configureApplication(application)
+wpi.java.configureApplication(application)
+application.mainClass = 'frc.robot.Main'
+
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation "org.wpilib.commandsv2:commandsv2-java:${System.getenv('SDK_VERSION')}"
+    implementation "org.wpilib:commandsv3-java:${System.getenv('SDK_VERSION')}"
+    systemcoreDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.systemcore)
+    systemcoreRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.systemcore)
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+    simulationRelease wpi.sim.enableRelease()
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+wpi.sim.addGui()
+wpi.sim.addDriverstation()
+wpi.sim.addWebsocketsServer()
+wpi.sim.addWebsocketsClient()
+test { useJUnitPlatform() }
+
+// Resolve controller and simulation assets without contacting a robot or
+// launching a desktop tool. Tool configurations belong to separate packages.
+def sdkConfigurations = [
+    'compileClasspath', 'runtimeClasspath', 'annotationProcessor',
+    'testCompileClasspath', 'testRuntimeClasspath',
+    'systemcoreDebug', 'systemcoreRelease', 'nativeDebug', 'nativeRelease',
+    'simulationDebug', 'simulationRelease'
+]
+tasks.register('sdkClosure') {
+    doLast {
+        def rows = []
+        [buildscript: buildscript.configurations, project: configurations].each { scope, configs ->
+            configs.findAll {
+                it.canBeResolved && (scope == 'buildscript' || it.name in sdkConfigurations)
+            }.each { config ->
+                config.resolvedConfiguration.resolvedArtifacts.each { a ->
+                    rows.add([
+                        scope: scope, configuration: config.name,
+                        group: a.moduleVersion.id.group, name: a.name,
+                        version: a.moduleVersion.id.version, classifier: a.classifier,
+                        extension: a.extension, file: a.file.absolutePath
+                    ])
+                }
+            }
+        }
+        file('closure.json').text = JsonOutput.prettyPrint(JsonOutput.toJson(rows))
+    }
+}

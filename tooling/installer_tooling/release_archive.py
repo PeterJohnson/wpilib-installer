@@ -26,7 +26,10 @@ def _extract(archive, destination):
     destination = Path(destination)
     if destination.exists():
         raise ValueError('Release extraction needs a fresh directory')
-    is_zip = zipfile.is_zipfile(archive)
+    # A TAR whose final payload is a JAR can also pass ZIP's end-record probe.
+    # Prefer a valid TAR header so an embedded JAR is never mistaken for the
+    # outer publisher handoff (ZIP readers allow arbitrary prefix bytes).
+    is_zip = not tarfile.is_tarfile(archive) and zipfile.is_zipfile(archive)
     with (zipfile.ZipFile(archive) if is_zip else tarfile.open(archive)) as stream:
         entries = []
         attributes = {}
