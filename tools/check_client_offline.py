@@ -109,8 +109,15 @@ def worker(a):
     rejected = cli('changed-plan-rejected', 'install', '--bundle', candidate, '--package', primary,
                    '--expected-plan', install_plan['plan_id'], '--accept-licenses', ok=False)
     assert 'Review a new plan' in rejected['message'] and not root.exists()
+    gui('cancelled-install-review', 'install', '--bundle', baseline, '--package', primary)
+    cancelled = json.loads((work / 'cancelled-install-review.json').read_text())
+    assert cancelled['result']['cancelled'] and not root.exists()
+    assert (work / 'cancelled-install-review.review.png').stat().st_size > 5000
     # GUI event-loop automation invokes the same background handler as the buttons.
     gui('offline-install', 'install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses')
+    shown_plan = json.loads((work / 'offline-install.review.json').read_text())
+    assert shown_plan['plan_id'] == install_plan['plan_id']
+    assert (work / 'offline-install.review.png').stat().st_size > 5000
     assert root.joinpath('.wpilib-manager.json').exists()
     for p in inventory(root):
         verify_installed(root, initial[p])

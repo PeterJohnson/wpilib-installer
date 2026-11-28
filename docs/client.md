@@ -12,7 +12,7 @@ Offline bundles preserve their registry revision and independent indefinite arch
 
 `remove` removes selected packages while enforcing installed dependencies. `uninstall` removes all packages from local Qt records without repository access, preserving user-created files, the maintenance application and caches for reinstall. Explicit confirmation is required. Complete manager/cache removal remains release work.
 
-The shared operation layer now exposes verified operation previews and an optional approval fingerprint that rejects changed plans before worker execution. The normal GUI review flow remains to be completed.
+The shared operation layer now exposes verified operation previews and an optional approval fingerprint that rejects changed plans before worker execution. The GUI shows the exact plan before installation, updates, removal and uninstall; cancellation at this review leaves packages untouched.
 
 The GUI supports source/folder/media selection, registry-defined profiles, individual packages, install/update/remove/uninstall and progress output. The public launcher forwards CLI output and retains the complete public application for maintenance. See the [command guide](../client/README.md) and [build instructions](../CONTRIBUTING.md).
 

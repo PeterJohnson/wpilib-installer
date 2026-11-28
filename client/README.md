@@ -16,7 +16,7 @@ Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uni
 
 `--command plan --operation install|update|remove|uninstall` verifies the source and returns the exact proposed package changes without running Qt or creating an installation. Install/update plans include dependency closure, before/after versions and known selected payload bytes (not a temporary-space estimate). Uninstall planning uses installed records and works without repositories. Metadata/cache verification can still update authenticated trust checkpoints.
 
-Pass the returned `plan_id` as `--expected-plan ID` on the matching modifying command to reject a changed installation, catalog or selection before running the worker. License acceptance remains separate. GUI review presentation is the next UX milestone; the planning API and native acceptance checks are in place.
+Pass the returned `plan_id` as `--expected-plan ID` on the matching modifying command to reject a changed installation, catalog or selection before running the worker. License acceptance remains separate. The GUI displays these changes in a review window before applying them. Cancel leaves packages untouched, and approval is bound to the displayed plan. Inline license content and the remaining UX gate items are still in progress.
 
 Running a separately downloaded manager with `--root EXISTING_ROOT` does not automatically replace the retained manager until a successful modifying operation. The bootstrap's scope/archival key must match; arbitrary test binaries are not interchangeable.
 

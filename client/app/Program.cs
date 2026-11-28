@@ -181,44 +181,6 @@ internal sealed class ManagerWindow : Window
             var button = new Button { Content = label, Margin = new Thickness(0, 0, 8, 8) };
             button.Click += async (_, _) =>
             {
-                if (command == "uninstall")
-                {
-                    var dialog = new Window
-                    {
-                        Title = "Uninstall all packages?",
-                        Width = 500,
-                        Height = 220,
-                        WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    };
-                    var yes = new Button { Content = "Uninstall packages" };
-                    var no = new Button { Content = "Cancel" };
-                    yes.Click += (_, _) => dialog.Close(true);
-                    no.Click += (_, _) => dialog.Close(false);
-                    dialog.Content = new StackPanel
-                    {
-                        Margin = new Thickness(24),
-                        Spacing = 20,
-                        Children =
-                        {
-                            new TextBlock
-                            {
-                                Text =
-                                    "Remove every installed package? Your own files and the maintenance application will remain.",
-                                TextWrapping = TextWrapping.Wrap,
-                            },
-                            new StackPanel
-                            {
-                                Orientation = Orientation.Horizontal,
-                                Spacing = 12,
-                                Children = { yes, no },
-                            },
-                        },
-                    };
-                    if (!await dialog.ShowDialog<bool>(this))
-                    {
-                        return;
-                    }
-                }
                 await Launch(command);
             };
             actions.Children.Add(button);
@@ -239,7 +201,6 @@ internal sealed class ManagerWindow : Window
                 Content = new ScrollViewer { MaxHeight = 170, Content = packageList },
             }
         );
-        inputs.Children.Add(licenses);
         inputs.Children.Add(actions);
         Content = new ScrollViewer
         {
@@ -346,18 +307,60 @@ internal sealed class ManagerWindow : Window
         {
             // GUI and CLI share the operation layer. Run disk/network/Qt work off the UI
             // thread, and marshal progress messages back through the dispatcher.
-            result = await Task.Run(() =>
-                Installation.Execute(req, line =>
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        logs.Text = (logs.Text + line + Environment.NewLine);
-                        if (logs.Text.Length > 30000)
+            Task<JsonObject> Execute(Request operation) =>
+                Task.Run(() =>
+                    Installation.Execute(operation, line =>
+                        Dispatcher.UIThread.Post(() =>
                         {
-                            logs.Text = logs.Text[^25000..];
-                        }
-                    })
-                )
-            );
+                            logs.Text = (logs.Text + line + Environment.NewLine);
+                            if (logs.Text.Length > 30000)
+                            {
+                                logs.Text = logs.Text[^25000..];
+                            }
+                        })
+                    )
+                );
+            if (command is "install" or "update" or "remove" or "uninstall")
+            {
+                status.Text = "Preparing package changes for review…";
+                var plan = await Execute(
+                    new Request
+                    {
+                        Command = "plan",
+                        Operation = command,
+                        Root = req.Root,
+                        Bundle = req.Bundle,
+                        Online = req.Online,
+                        Cached = req.Cached,
+                        Packages = req.Packages,
+                        Profile = req.Profile,
+                    }
+                );
+                PlanPreview.RequireApproval(plan, req.ExpectedPlan);
+                if (plan["changes"]!.AsArray().Count == 0)
+                {
+                    result = new JsonObject { ["status"] = "ok", ["changed"] = false };
+                    status.Text = "No package changes are needed.";
+                    return;
+                }
+                var review = new OperationReviewWindow(plan, req.AcceptLicenses, initial.UiReport);
+                if (!await review.ShowDialog<bool>(this))
+                {
+                    result = new JsonObject
+                    {
+                        ["status"] = "ok",
+                        ["changed"] = false,
+                        ["cancelled"] = true,
+                    };
+                    status.Text = "Changes canceled. No packages were changed.";
+                    return;
+                }
+                licenses.IsChecked = review.AcceptLicenses;
+                req.AcceptLicenses = command is "remove" or "uninstall" || review.AcceptLicenses;
+                req.ExpectedPlan = Files.Text(plan["plan_id"]);
+                status.Text = "Applying approved package changes…";
+            }
+            result = await Execute(req);
             status.Text = "Operation completed successfully.";
             if (result["packages"] is JsonObject packages)
             {
