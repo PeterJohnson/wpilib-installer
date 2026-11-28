@@ -79,6 +79,27 @@ def check(a):
             print('PASS', image, name, flush=True)
             return value
 
+        # A separate small filesystem exercises the actual native probe without
+        # filling the host disk or injecting fake capacity into production code.
+        for command in ['plan', 'install']:
+            args = [app, '--command', command, '--root', '/small/installation',
+                    '--bundle', '/work/usb/baseline.zip', '--package', primary, '--accept-licenses']
+            if command == 'plan': args += ['--operation', 'install']
+            limited = subprocess.run([
+                *base, '--tmpfs', f'/small:uid={uid},gid={gid},size=32m', image,
+                '/bin/sh', '-c',
+                '"$@"; result=$?; test ! -e /small/installation && test ! -e /small/.installation.qt-worker || exit 125; exit "$result"',
+                'check', *args], capture_output=True, text=True, timeout=300)
+            (case / f'low-space-{command}.log').write_text(limited.stdout + '\n' + limited.stderr)
+            value = json.loads(limited.stdout)
+            if command == 'plan':
+                assert limited.returncode == 0 and not value['storage']['sufficient'], value
+                assert any(v['required_bytes'] > v['available_bytes'] for v in value['storage']['filesystems'])
+            else:
+                assert limited.returncode not in (0, 125) and 'Not enough free space' in value['message'], value
+            checks.append({'name': 'low-space-' + command, 'passed': True})
+            print('PASS', image, 'low-space-' + command, flush=True)
+
         invoke('verify-without-worker-runtime', 'verify', '--bundle', '/work/usb/baseline.zip')
         invoke('offline-install', 'install', '--bundle', '/work/usb/baseline.zip', '--package', primary,
                '--package', secondary, '--accept-licenses', worker=True)

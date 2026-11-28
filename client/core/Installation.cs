@@ -242,12 +242,23 @@ public static class Installation
                 new JsonObject(),
                 installed.Keys
             );
+            uninstallPlan["storage"] = SpaceForOperation(
+                root,
+                "uninstall",
+                null,
+                new JsonObject(),
+                new HashSet<string>(),
+                null,
+                null,
+                false
+            );
             if (preview)
             {
                 Archive.Require(state is not null, "No managed installation");
                 return uninstallPlan;
             }
             PlanPreview.RequireApproval(uninstallPlan, request.ExpectedPlan);
+            DiskSpace.RequireEnough(uninstallPlan["storage"]!.AsObject());
             return await Uninstall(root, state, installed, request.AcceptLicenses, log);
         }
         bool online =
@@ -277,6 +288,18 @@ public static class Installation
                 path = Path.Combine(root, ".wpilib-manager", oldHash + ".zip");
             }
             snapshot = Path.Combine(work.Path, "bundle.zip");
+            using (var input = File.OpenRead(path))
+            {
+                DiskSpace.RequireEnough(
+                    DiskSpace.Assess([
+                        new SpaceRequest(
+                            "Offline bundle verification",
+                            work.Path,
+                            checked(input.Length + DiskSpace.ExpandedZipBytes(input))
+                        ),
+                    ])
+                );
+            }
             File.Copy(path, snapshot);
             hash = Files.Hash(snapshot);
             if (request.Bundle is null)
@@ -337,6 +360,7 @@ public static class Installation
                         [],
                         bundle.Identity
                     );
+                    noChangePlan["storage"] = DiskSpace.Assess([]);
                     if (preview)
                     {
                         return noChangePlan;
@@ -427,6 +451,17 @@ public static class Installation
                 selected,
                 bundle.Identity
             );
+            plan["storage"] = SpaceForOperation(
+                root,
+                command,
+                bundle,
+                InstalledRecords(state, installed),
+                selected,
+                snapshot,
+                hash,
+                state is null,
+                onlineCache
+            );
             if (preview)
             {
                 return plan;
@@ -436,6 +471,7 @@ public static class Installation
                 request.AcceptLicenses,
                 "Review and explicitly accept package licenses before applying changes"
             );
+            DiskSpace.RequireEnough(plan["storage"]!.AsObject());
             if (online)
             {
                 await OnlinePackages.Materialize(
@@ -449,6 +485,20 @@ public static class Installation
             }
             // Recheck after downloads: a file may have appeared since the review.
             InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
+            DiskSpace.RequireEnough(
+                SpaceForOperation(
+                    root,
+                    command,
+                    bundle,
+                    InstalledRecords(state, installed),
+                    selected,
+                    snapshot,
+                    hash,
+                    state is null,
+                    onlineCache,
+                    includeTransfers: false
+                )
+            );
             await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
             var after = Files.Inventory(root);
             foreach (var id in selected)
@@ -509,6 +559,115 @@ public static class Installation
             completed["manager"] = AppPath(root);
             return completed;
         }
+    }
+
+    static JsonObject SpaceForOperation(
+        string root,
+        string command,
+        Bundle? bundle,
+        JsonObject before,
+        IReadOnlySet<string> selected,
+        string? snapshot,
+        string? hash,
+        bool fresh,
+        string? onlineCache = null,
+        bool includeTransfers = true
+    )
+    {
+        var parent = Path.GetDirectoryName(root)!;
+        var temporary = Path.GetTempPath();
+        long newFiles = 0,
+            backupFiles = 0,
+            archives = 0,
+            cache = 0;
+        bool adding = command is "install" or "update";
+        long Payload(JsonNode? package)
+        {
+            if (package is null)
+                return 0;
+            var records = package["file_records"]?.AsObject()
+                ?? throw new IOException(
+                    "The catalog lacks file sizes needed for storage planning"
+                );
+            long total = 0;
+            foreach (var (_, record) in records)
+            {
+                var bytes =
+                    Files.Text(record!["type"]) == "file" ? record["size"]!.GetValue<long>() : 0;
+                Archive.Require(bytes >= 0, "Invalid storage file length");
+                total = checked(total + bytes + 4096);
+            }
+            return total;
+        }
+        if (adding)
+        {
+            foreach (var id in selected)
+            {
+                newFiles = checked(newFiles + Payload(bundle!.Packages[id]));
+                backupFiles = checked(backupFiles + Payload(before[id]));
+            }
+        }
+        if (bundle is not null)
+        {
+            var hashes = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var file in bundle.RequiredFiles(adding ? selected : new HashSet<string>()))
+            {
+                var size = file.Record["size"]!.GetValue<long>();
+                archives = checked(archives + size + 4096);
+                var digest = Files.Text(file.Record["sha256"]);
+                if (
+                    bundle.Remote is not null
+                    && includeTransfers
+                    && hashes.Add(digest)
+                    && !File.Exists(Path.Combine(onlineCache!, "objects", digest))
+                )
+                {
+                    // Incomplete resumable files are deliberately not credited.
+                    cache = checked(cache + size + 4096);
+                }
+            }
+        }
+        long Expanded(string resource)
+        {
+            using var input = Resource(resource)
+                ?? throw new IOException("Missing private worker resource");
+            return DiskSpace.ExpandedZipBytes(input);
+        }
+        var engine = fresh ? Expanded("engine.zip") : 0;
+        var runtime = OperatingSystem.IsLinux() ? Expanded("runtime.zip") : 0;
+        var manager = command == "uninstall" ? 0 : new FileInfo(PublicApplication).Length;
+        long retained = 0;
+        if (snapshot is not null && hash is not null)
+        {
+            var cached = Path.Combine(root, ".wpilib-manager", hash + ".zip");
+            if (!File.Exists(cached) || Files.Hash(cached) != hash)
+            {
+                retained = new FileInfo(snapshot).Length;
+            }
+        }
+        var data = Path.Combine(root, ".wpilib-engine.dat");
+        var maintenance = File.Exists(data) ? new FileInfo(data).Length : 0;
+        // Keep old files until replacements succeed, allow a staging copy of new
+        // payloads, and account for retained media plus atomic manager/data copies.
+        // Files already staged during verification are reflected in available space.
+        return DiskSpace.Assess([
+            new SpaceRequest(
+                "Installation and retained maintenance",
+                root,
+                checked(newFiles + backupFiles + retained + manager + engine + 2 * maintenance)
+            ),
+            new SpaceRequest(
+                "Private installation worker and archive cache",
+                parent,
+                checked(engine + runtime + archives + 8L * 1024 * 1024)
+            ),
+            new SpaceRequest(
+                "Temporary extraction and online staging",
+                temporary,
+                checked(newFiles + (bundle?.Remote is not null && includeTransfers ? archives : 0))
+            ),
+            new SpaceRequest("Verified online download cache", onlineCache ?? parent, cache),
+        ]);
     }
 
     static JsonObject CatalogResult(
@@ -697,6 +856,10 @@ public static class Installation
                 start.ArgumentList.Add(id);
             }
             start.Environment["QT_QPA_PLATFORM"] = "offscreen";
+            // Match Qt's temporary allocations to the filesystem in the estimate.
+            start.Environment["TMPDIR"] = Path.GetTempPath();
+            start.Environment["TMP"] = Path.GetTempPath();
+            start.Environment["TEMP"] = Path.GetTempPath();
             if (OperatingSystem.IsLinux())
             {
                 // Keep Qt's private libraries separate from Avalonia and host graphics.

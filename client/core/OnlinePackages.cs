@@ -348,45 +348,19 @@ public static class OnlinePackages
         Action<string> log
     )
     {
-        foreach (var (publisher, remote) in bundle.Remote!)
+        foreach (var file in bundle.RequiredFiles(selected))
         {
-            var path = bundle.Repositories[publisher];
-            var payloads = new Dictionary<string, string>();
-            foreach (
-                var node in Files
-                    .Xml(Path.Combine(path, "Updates.xml"))
-                    .Root!.Elements("PackageUpdate")
-            )
-            {
-                var id = node.Element("Name")!.Value;
-                var version = node.Element("Version")!.Value;
-                foreach (
-                    var archive in (node.Element("DownloadableArchives")?.Value ?? "").Split(
-                        ',',
-                        StringSplitOptions.RemoveEmptyEntries
-                    )
-                )
-                {
-                    payloads[id + "/" + version + archive] = id;
-                }
-            }
-            foreach (var (name, record) in remote!["files"]!.AsObject())
-            {
-                if (payloads.TryGetValue(name, out var id) && !selected.Contains(id))
-                {
-                    continue;
-                }
-                log("Verifying/download " + publisher + "/" + name);
-                await VerifiedFile(
-                    Files.Text(remote["url"]),
-                    name,
-                    record!,
-                    cache,
-                    Storage.Under(path, name),
-                    source["allow_loopback_http"]?.GetValue<bool>() == true,
-                    cacheOnly
-                );
-            }
+            var remote = bundle.Remote![file.Publisher]!;
+            log("Verifying/download " + file.Publisher + "/" + file.Name);
+            await VerifiedFile(
+                Files.Text(remote["url"]),
+                file.Name,
+                file.Record,
+                cache,
+                Storage.Under(bundle.Repositories[file.Publisher], file.Name),
+                source["allow_loopback_http"]?.GetValue<bool>() == true,
+                cacheOnly
+            );
         }
     }
 }

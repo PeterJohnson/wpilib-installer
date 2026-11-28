@@ -2,6 +2,13 @@ using System.Text.Json.Nodes;
 
 namespace Wpilib.Installer;
 
+public sealed record RepositoryFile(
+    string Publisher,
+    string Name,
+    JsonNode Record,
+    string? Package
+);
+
 public sealed class Bundle : IDisposable
 {
     public Workspace Workspace { get; }
@@ -10,6 +17,10 @@ public sealed class Bundle : IDisposable
     public JsonObject Packages { get; } = new();
     public SortedDictionary<string, string> Repositories { get; } = new(StringComparer.Ordinal);
     public JsonObject? Remote { get; set; }
+    public List<RepositoryFile> RepositoryFiles { get; } = [];
+
+    public IEnumerable<RepositoryFile> RequiredFiles(IReadOnlySet<string> selected) =>
+        RepositoryFiles.Where(f => f.Package is null || selected.Contains(f.Package));
 
     Bundle(Workspace workspace, JsonObject registry, JsonObject identity)
     {
@@ -165,6 +176,7 @@ public sealed class Bundle : IDisposable
                 "Repository redirects forbidden"
             );
             var seen = new HashSet<string>();
+            var payloadOwners = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var node in xml.Root!.Elements("PackageUpdate"))
             {
                 string Value(string name) => node.Element(name)?.Value ?? "";
@@ -192,13 +204,23 @@ public sealed class Bundle : IDisposable
                         .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 )
                 {
-                    Archive.Require(
-                        files.ContainsKey(id + "/" + Files.Text(p["version"]) + archive),
-                        "Unsigned Qt archive"
-                    );
+                    var name = id + "/" + Files.Text(p["version"]) + archive;
+                    payloadOwners.Add(name, id);
+                    Archive.Require(files.ContainsKey(name), "Unsigned Qt archive");
                 }
             }
             Archive.Require(seen.Count == expected.Count, "Incomplete Qt index");
+            foreach (var (name, record) in files)
+            {
+                result.RepositoryFiles.Add(
+                    new RepositoryFile(
+                        publisher,
+                        name,
+                        record!.DeepClone(),
+                        payloadOwners.GetValueOrDefault(name)
+                    )
+                );
+            }
             result.Repositories.Add(publisher, repo);
             log(
                 "Verified "

@@ -52,6 +52,26 @@ internal sealed class OperationReviewWindow : Window
         var size = plan["payload_sizes_complete"]!.GetValue<bool>()
             ? $"Selected package contents: {payload / (1024.0 * 1024):N1} MiB. Temporary working space is additional."
             : "The catalog does not include complete package sizes.";
+        var storage = plan["storage"]?.AsObject();
+        var storageReady = storage?["sufficient"]?.GetValue<bool>() ?? true;
+        if (storage is not null)
+        {
+            size = string.Join(
+                Environment.NewLine,
+                storage["filesystems"]!
+                    .AsArray()
+                    .Select(volume =>
+                        $"{Files.Text(volume!["path"])}: approximately {DiskSpace.Display(volume["required_bytes"]!.GetValue<long>())} more needed; {DiskSpace.Display(volume["available_bytes"]!.GetValue<long>())} available."
+                    )
+            );
+            size +=
+                Environment.NewLine
+                + (
+                    storageReady
+                        ? "Includes working-space allowances. Free space is checked again before applying changes."
+                        : "Free space or choose another location before applying changes."
+                );
+        }
         acceptance = new CheckBox
         {
             Content = "I have reviewed and accept the selected packages’ licenses.",
@@ -62,10 +82,11 @@ internal sealed class OperationReviewWindow : Window
         {
             Content = removal ? "Remove packages" : "Apply changes",
             IsDefault = true,
-            IsEnabled = removal || accepted,
+            IsEnabled = storageReady && (removal || accepted),
         };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
-        acceptance.IsCheckedChanged += (_, _) => apply.IsEnabled = removal || AcceptLicenses;
+        acceptance.IsCheckedChanged += (_, _) =>
+            apply.IsEnabled = storageReady && (removal || AcceptLicenses);
         apply.Click += (_, _) => Close(true);
         cancel.Click += (_, _) => Close(false);
         Content = new Grid
@@ -218,13 +239,15 @@ internal sealed class OperationReviewWindow : Window
                             new JsonObject
                             {
                                 ["license_count"] = documents.Count,
+                                ["storage_sufficient"] = storageReady,
+                                ["apply_enabled"] = apply.IsEnabled,
                                 ["license_text_loaded"] =
                                     documents.Count == 0
                                     || licenseText.Text == Files.Text(documents[0]!["text"]),
                             }
                         )
                     );
-                    Close(accepted);
+                    Close(accepted && storageReady);
                 },
                 TimeSpan.FromMilliseconds(250)
             );

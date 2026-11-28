@@ -116,6 +116,10 @@ def worker(a):
     assert not root.exists(), 'Preview must not create an installation'
     assert {p['id'] for p in install_plan['changes']} >= {primary}
     assert install_plan['payload_sizes_complete'] and install_plan['selected_payload_bytes'] > 0
+    assert install_plan['storage']['sufficient'] and install_plan['storage']['filesystems']
+    for volume in install_plan['storage']['filesystems']:
+        assert volume['required_bytes'] > volume['additional_bytes'] > 0
+        assert volume['available_bytes'] >= volume['required_bytes']
     rejected = cli('changed-plan-rejected', 'install', '--bundle', candidate, '--package', primary,
                    '--expected-plan', install_plan['plan_id'], '--accept-licenses', ok=False)
     assert 'Review a new plan' in rejected['message'] and not root.exists()
@@ -132,7 +136,8 @@ def worker(a):
     if not real:
         assert all(item['available'] for item in shown_plan['licenses'])
         assert any('Synthetic test payload' in item['text'] for item in shown_plan['licenses'])
-    assert json.loads((work / 'offline-install.review-ui.json').read_text())['license_text_loaded']
+    review_ui = json.loads((work / 'offline-install.review-ui.json').read_text())
+    assert review_ui['license_text_loaded'] and review_ui['storage_sufficient'] and review_ui['apply_enabled']
     assert (work / 'offline-install.review-licenses.png').stat().st_size > 5000
     assert (work / 'offline-install.review.png').stat().st_size > 5000
     assert root.joinpath('.wpilib-manager.json').exists()

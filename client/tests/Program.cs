@@ -319,4 +319,5 @@ finally
 }
 Console.WriteLine("Passed user-file and installation path preflight checks");
 
+DiskSpaceTests.Run();
 await DownloadTests.Run();
