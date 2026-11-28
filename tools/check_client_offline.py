@@ -117,6 +117,11 @@ def worker(a):
     gui('offline-install', 'install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses')
     shown_plan = json.loads((work / 'offline-install.review.json').read_text())
     assert shown_plan['plan_id'] == install_plan['plan_id']
+    if not real:
+        assert all(item['available'] for item in shown_plan['licenses'])
+        assert any('Synthetic test payload' in item['text'] for item in shown_plan['licenses'])
+    assert json.loads((work / 'offline-install.review-ui.json').read_text())['license_text_loaded']
+    assert (work / 'offline-install.review-licenses.png').stat().st_size > 5000
     assert (work / 'offline-install.review.png').stat().st_size > 5000
     assert root.joinpath('.wpilib-manager.json').exists()
     for p in inventory(root):

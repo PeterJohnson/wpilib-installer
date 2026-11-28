@@ -14,6 +14,8 @@ Offline bundles preserve their registry revision and independent indefinite arch
 
 The shared operation layer now exposes verified operation previews and an optional approval fingerprint that rejects changed plans before worker execution. The GUI shows the exact plan before installation, updates, removal and uninstall; cancellation at this review leaves packages untouched.
 
+The review includes a licenses and notices tab populated from authenticated package metadata. License text is plain text, available offline, and bound to the approval fingerprint. The client never fetches individual license documents or renders active markup. Historical bundles without inline text remain installable and explicitly identify missing documents; users must review their supplied license files. Removal requires no license acceptance. See the [package license contract](package-licenses.md).
+
 The GUI supports source/folder/media selection, registry-defined profiles, individual packages, install/update/remove/uninstall and progress output. The public launcher forwards CLI output and retains the complete public application for maintenance. See the [command guide](../client/README.md) and [build instructions](../CONTRIBUTING.md).
 
 ## Acceptance workflows
@@ -31,4 +33,4 @@ CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Wi
 
 ## Release requirements
 
-This is a development client. Remaining SDK platforms/catalog components and RobotPy recipes, license presentation and UX/accessibility, interrupted-operation recovery, complete uninstall/cache cleanup, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
+This is a development client. Remaining SDK platforms/catalog components and RobotPy recipes, complete UX/accessibility, interrupted-operation recovery, complete uninstall/cache cleanup, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.

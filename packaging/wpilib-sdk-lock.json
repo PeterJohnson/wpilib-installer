@@ -6663,6 +6663,773 @@
                 }
               },
               "id": "org.wpilib.jdk",
+              "license_sources": [
+                {
+                  "path": "jdk/NOTICE"
+                },
+                {
+                  "path": "jdk/legal/java.base/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.base/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.base/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.base/aes.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/c-libutl.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/cldr.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/gcc.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/icu.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/public_suffix.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/siphash.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/unicode.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/zlib.md"
+                },
+                {
+                  "path": "jdk/legal/java.compiler/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.compiler/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.compiler/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.datatransfer/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.datatransfer/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.datatransfer/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/colorimaging.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/freetype.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/giflib.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/harfbuzz.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/jpeg.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/lcms.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/libpng.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/mesa3d.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/pipewire.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/xwd.md"
+                },
+                {
+                  "path": "jdk/legal/java.instrument/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.instrument/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.instrument/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.logging/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.logging/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.logging/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.management.rmi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.management.rmi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.management.rmi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.management/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.management/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.management/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.naming/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.naming/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.naming/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.net.http/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.net.http/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.net.http/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.prefs/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.prefs/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.prefs/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.rmi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.rmi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.rmi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.scripting/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.scripting/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.scripting/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.se/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.se/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.se/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.security.jgss/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.security.jgss/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.security.jgss/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.security.sasl/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.security.sasl/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.security.sasl/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/pcsclite.md"
+                },
+                {
+                  "path": "jdk/legal/java.sql.rowset/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.sql.rowset/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.sql.rowset/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.sql/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.sql/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.sql/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.transaction.xa/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.transaction.xa/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/santuario.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.xml/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.xml/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.xml/bcel.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/dom.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/jcup.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/schema10part1.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/schema10part2.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xalan.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xerces.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml10.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml10schema.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml11.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml11schema.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xmlspec.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xmlxsd.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.accessibility/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.accessibility/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.accessibility/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.attach/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.attach/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.attach/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.charsets/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.charsets/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.charsets/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.compiler/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.compiler/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.compiler/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/pkcs11cryptotoken.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/pkcs11wrapper.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.ec/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/dynalink.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.editpad/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.editpad/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.editpad/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler.management/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler.management/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler.management/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.hotspot.agent/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.hotspot.agent/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.hotspot.agent/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.httpserver/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.httpserver/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.httpserver/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/sleef.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.ed/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.ed/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.ed/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.jvmstat/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.jvmstat/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.jvmstat/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/jline.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/commonmark.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/jopt-simple.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.vm.ci/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.vm.ci/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.vm.ci/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jartool/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jartool/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jartool/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/dejavufonts.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/highlightjs.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/jquery.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/jqueryUI.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.jcmd/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jcmd/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jcmd/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jconsole/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jconsole/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jconsole/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdeps/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdeps/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdeps/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdwp.agent/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdwp.agent/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdwp.agent/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jfr/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jfr/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jfr/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jlink/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jlink/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jlink/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jpackage/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jpackage/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jpackage/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jshell/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jshell/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jshell/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jsobject/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jsobject/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jsobject/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jstatd/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jstatd/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jstatd/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/cldr.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/thaidict.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.agent/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.agent/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.agent/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.jfr/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.jfr/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.jfr/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.management/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.management/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.management/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.dns/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.dns/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.dns/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.rmi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.rmi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.rmi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.net/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.net/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.net/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.nio.mapmode/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.nio.mapmode/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.nio.mapmode/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.sctp/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.sctp/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.sctp/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.auth/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.auth/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.auth/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.jgss/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.jgss/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.jgss/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported.desktop/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported.desktop/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported.desktop/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.xml.dom/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.xml.dom/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.xml.dom/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.zipfs/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.zipfs/LICENSE"
+                }
+              ],
               "name": "Java JDK",
               "provenance": {
                 "legacy_asset": {
@@ -6674,11 +7441,11 @@
               },
               "publisher": "distribution",
               "release_date": "2026-09-01",
-              "version": "25.0.4.1001"
+              "version": "25.0.4.1002"
             },
             {
               "dependencies": {
-                "org.wpilib.jdk": "25.0.4.1001"
+                "org.wpilib.jdk": "25.0.4.1002"
               },
               "files": {
                 "gradle/distributions/gradle-9.4.1-bin.zip": {
@@ -10523,6 +11290,301 @@
                 }
               },
               "id": "org.wpilib.gradle",
+              "license_sources": [
+                {
+                  "member": "gradle-9.4.1/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1-bin.zip"
+                },
+                {
+                  "member": "gradle-9.4.1/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1-bin.zip"
+                },
+                {
+                  "path": "gradle/distributions/gradle-9.4.1/LICENSE"
+                },
+                {
+                  "path": "gradle/distributions/gradle-9.4.1/NOTICE"
+                },
+                {
+                  "encoding": "latin-1",
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-1.10.15.jar"
+                },
+                {
+                  "encoding": "latin-1",
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-antlr-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-antlr-1.10.15.jar"
+                },
+                {
+                  "encoding": "latin-1",
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-launcher-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-launcher-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-codec-1.18.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-codec-1.18.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-compress-1.26.1.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-compress-1.26.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-io-2.15.1.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-io-2.15.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-lang3-3.20.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-lang3-3.20.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/failureaccess-1.0.3.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/licenses/antlr4-license.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/licenses/asm-license.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/guava-33.4.6-jre.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpclient-4.5.14.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpclient-4.5.14.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpcore-4.4.14.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpcore-4.4.14.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-annotations-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-annotations-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-core-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-core-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-databind-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-databind-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jdk8-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jdk8-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jsr310-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jsr310-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jcl-over-slf4j-2.0.17.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jsoup-1.15.3.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jul-to-slf4j-2.0.17.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/log4j-over-slf4j-2.0.17.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/objenesis-2.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/objenesis-2.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/ivy-2.5.3.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/ivy-2.5.3.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jna-5.17.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jna-platform-5.17.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/joda-time-2.14.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/joda-time-2.14.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.JZlib.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jsch-0.2.16.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.jBCrypt.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jsch-0.2.16.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jsch-0.2.16.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-builder-support-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-builder-support-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-model-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-model-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-repository-metadata-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-repository-metadata-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-builder-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-builder-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "licenses/extreme.indiana.edu.license.TXT",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "licenses/javolution.license.TXT",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "licenses/thoughtworks.TXT",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-osgi-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-osgi-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-sftp-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-sftp-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/slf4j-api-2.0.17.jar"
+                }
+              ],
               "name": "Gradle distribution",
               "provenance": {
                 "legacy_asset": {
@@ -10534,12 +11596,12 @@
               },
               "publisher": "distribution",
               "release_date": "2026-09-01",
-              "version": "9.4.1.1"
+              "version": "9.4.1.2"
             },
             {
               "dependencies": {
-                "org.wpilib.gradle": "9.4.1.1",
-                "org.wpilib.jdk": "25.0.4.1001"
+                "org.wpilib.gradle": "9.4.1.2",
+                "org.wpilib.jdk": "25.0.4.1002"
               },
               "files": {
                 "licenses/org.wpilib.build/GradleRIO-LICENSE": {
@@ -10874,6 +11936,51 @@
                 }
               },
               "id": "org.wpilib.build",
+              "license_sources": [
+                {
+                  "path": "licenses/org.wpilib.build/GradleRIO-LICENSE"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "maven/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "maven/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/de/undercouch/gradle-download-task/5.6.0/gradle-download-task-5.6.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/de/undercouch/gradle-download-task/5.6.0/gradle-download-task-5.6.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apache/sshd/sshd-common/2.13.2/sshd-common-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/org/apache/sshd/sshd-common/2.13.2/sshd-common-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apache/sshd/sshd-core/2.13.2/sshd-core-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/org/apache/sshd/sshd-core/2.13.2/sshd-core-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apache/sshd/sshd-sftp/2.13.2/sshd-sftp-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/org/apache/sshd/sshd-sftp/2.13.2/sshd-sftp-2.13.2.jar"
+                }
+              ],
               "name": "GradleRIO offline build support",
               "provenance": {
                 "release": "v2027.0.0-alpha-7",
@@ -10891,7 +11998,7 @@
               },
               "publisher": "gradlerio",
               "release_date": "2026-09-01",
-              "version": "2027.0.7.1"
+              "version": "2027.0.7.2"
             },
             {
               "dependencies": {},
@@ -11318,6 +12425,411 @@
                 }
               },
               "id": "org.wpilib.sdk.common",
+              "license_sources": [
+                {
+                  "path": "licenses/org.wpilib.sdk.common/WPILib-LICENSE.md"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/apriltag/apriltag-cpp/2027.0.0-alpha-7/apriltag-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/cscore/cscore-cpp/2027.0.0-alpha-7/cscore-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-7/datalog-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-7/hal-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-7/halsim_ds_socket-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-7/halsim_ds_socket-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-7/halsim_ds_socket-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-7/halsim_ds_socket-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-7/halsim_gui-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-7/halsim_gui-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-7/halsim_gui-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-7/halsim_gui-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-7/halsim_ws_client-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-7/halsim_ws_client-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-7/halsim_ws_client-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-7/halsim_ws_client-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-7/halsim_ws_server-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-7/halsim_ws_server-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-7/halsim_ws_server-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-7/halsim_ws_server-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-7/ntcore-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-7/telemetry-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE",
+                  "path": "maven/org/wpilib/thirdparty/opencv/opencv-cpp/2027-4.13.0-3/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE",
+                  "path": "maven/org/wpilib/thirdparty/opencv/opencv-cpp/2027-4.13.0-3/opencv-cpp-2027-4.13.0-3-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE",
+                  "path": "maven/org/wpilib/thirdparty/opencv/opencv-cpp/2027-4.13.0-3/opencv-cpp-2027-4.13.0-3-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE",
+                  "path": "maven/org/wpilib/thirdparty/opencv/opencv-cpp/2027-4.13.0-3/opencv-cpp-2027-4.13.0-3-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-7/tunables-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-7/wpimath-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-7/wpinet-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-7/wpiutil-cpp-2027.0.0-alpha-7-linuxx86-64debug.zip"
+                }
+              ],
               "name": "WPILib shared native SDK (Systemcore and Linux)",
               "provenance": {
                 "release": "v2027.0.0-alpha-7",
@@ -11335,14 +12847,14 @@
               },
               "publisher": "core",
               "release_date": "2026-09-01",
-              "version": "2027.0.7.1"
+              "version": "2027.0.7.2"
             },
             {
               "dependencies": {
-                "org.wpilib.build": "2027.0.7.1",
-                "org.wpilib.gradle": "9.4.1.1",
-                "org.wpilib.jdk": "25.0.4.1001",
-                "org.wpilib.sdk.common": "2027.0.7.1"
+                "org.wpilib.build": "2027.0.7.2",
+                "org.wpilib.gradle": "9.4.1.2",
+                "org.wpilib.jdk": "25.0.4.1002",
+                "org.wpilib.sdk.common": "2027.0.7.2"
               },
               "files": {
                 "licenses/org.wpilib.java/WPILib-LICENSE.md": {
@@ -12313,6 +13825,143 @@
                 }
               },
               "id": "org.wpilib.java",
+              "license_sources": [
+                {
+                  "path": "licenses/org.wpilib.java/WPILib-LICENSE.md"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-univocity-parsers.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/COPYRIGHT",
+                  "path": "maven/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar"
+                }
+              ],
               "name": "WPILib Java SDK",
               "provenance": {
                 "release": "v2027.0.0-alpha-7",
@@ -12330,7 +13979,7 @@
               },
               "publisher": "core",
               "release_date": "2026-09-01",
-              "version": "2027.0.7.1"
+              "version": "2027.0.7.2"
             }
           ],
           "texts": {
@@ -18825,6 +20474,773 @@
                 }
               },
               "id": "org.wpilib.jdk",
+              "license_sources": [
+                {
+                  "path": "jdk/NOTICE"
+                },
+                {
+                  "path": "jdk/legal/java.base/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.base/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.base/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.base/aes.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/c-libutl.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/cldr.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/gcc.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/icu.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/public_suffix.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/siphash.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/unicode.md"
+                },
+                {
+                  "path": "jdk/legal/java.base/zlib.md"
+                },
+                {
+                  "path": "jdk/legal/java.compiler/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.compiler/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.compiler/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.datatransfer/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.datatransfer/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.datatransfer/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/colorimaging.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/freetype.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/giflib.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/harfbuzz.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/jpeg.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/lcms.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/libpng.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/mesa3d.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/pipewire.md"
+                },
+                {
+                  "path": "jdk/legal/java.desktop/xwd.md"
+                },
+                {
+                  "path": "jdk/legal/java.instrument/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.instrument/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.instrument/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.logging/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.logging/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.logging/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.management.rmi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.management.rmi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.management.rmi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.management/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.management/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.management/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.naming/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.naming/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.naming/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.net.http/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.net.http/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.net.http/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.prefs/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.prefs/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.prefs/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.rmi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.rmi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.rmi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.scripting/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.scripting/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.scripting/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.se/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.se/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.se/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.security.jgss/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.security.jgss/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.security.jgss/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.security.sasl/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.security.sasl/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.security.sasl/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.smartcardio/pcsclite.md"
+                },
+                {
+                  "path": "jdk/legal/java.sql.rowset/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.sql.rowset/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.sql.rowset/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.sql/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.sql/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.sql/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.transaction.xa/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.transaction.xa/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.xml.crypto/santuario.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/java.xml/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/java.xml/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/java.xml/bcel.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/dom.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/jcup.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/schema10part1.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/schema10part2.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xalan.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xerces.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml10.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml10schema.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml11.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xhtml11schema.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xmlspec.md"
+                },
+                {
+                  "path": "jdk/legal/java.xml/xmlxsd.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.accessibility/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.accessibility/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.accessibility/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.attach/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.attach/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.attach/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.charsets/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.charsets/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.charsets/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.compiler/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.compiler/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.compiler/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/pkcs11cryptotoken.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.cryptoki/pkcs11wrapper.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.crypto.ec/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.dynalink/dynalink.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.editpad/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.editpad/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.editpad/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler.management/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler.management/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler.management/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.graal.compiler/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.hotspot.agent/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.hotspot.agent/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.hotspot.agent/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.httpserver/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.httpserver/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.httpserver/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.incubator.vector/sleef.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.ed/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.ed/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.ed/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.jvmstat/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.jvmstat/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.jvmstat/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.le/jline.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.md/commonmark.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.opt/jopt-simple.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.vm.ci/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.vm.ci/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.internal.vm.ci/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jartool/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jartool/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jartool/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/dejavufonts.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/highlightjs.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/jquery.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.javadoc/jqueryUI.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.jcmd/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jcmd/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jcmd/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jconsole/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jconsole/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jconsole/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdeps/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdeps/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdeps/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdwp.agent/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdwp.agent/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jdwp.agent/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jfr/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jfr/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jfr/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jlink/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jlink/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jlink/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jpackage/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jpackage/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jpackage/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jshell/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jshell/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jshell/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jsobject/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jsobject/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jsobject/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.jstatd/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.jstatd/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.jstatd/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/cldr.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.localedata/thaidict.md"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.agent/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.agent/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.agent/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.jfr/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.jfr/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.management.jfr/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.management/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.management/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.management/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.dns/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.dns/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.dns/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.rmi/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.rmi/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.naming.rmi/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.net/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.net/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.net/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.nio.mapmode/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.nio.mapmode/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.nio.mapmode/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.sctp/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.sctp/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.sctp/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.auth/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.auth/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.auth/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.jgss/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.jgss/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.security.jgss/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported.desktop/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported.desktop/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported.desktop/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.unsupported/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.xml.dom/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.xml.dom/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.xml.dom/LICENSE"
+                },
+                {
+                  "path": "jdk/legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO"
+                },
+                {
+                  "path": "jdk/legal/jdk.zipfs/ASSEMBLY_EXCEPTION"
+                },
+                {
+                  "path": "jdk/legal/jdk.zipfs/LICENSE"
+                }
+              ],
               "name": "Java JDK",
               "provenance": {
                 "legacy_asset": {
@@ -18836,11 +21252,11 @@
               },
               "publisher": "distribution",
               "release_date": "2026-09-01",
-              "version": "25.0.4.1001"
+              "version": "25.0.4.1002"
             },
             {
               "dependencies": {
-                "org.wpilib.jdk": "25.0.4.1001"
+                "org.wpilib.jdk": "25.0.4.1002"
               },
               "files": {
                 "gradle/distributions/gradle-9.4.1-bin.zip": {
@@ -22685,6 +25101,301 @@
                 }
               },
               "id": "org.wpilib.gradle",
+              "license_sources": [
+                {
+                  "member": "gradle-9.4.1/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1-bin.zip"
+                },
+                {
+                  "member": "gradle-9.4.1/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1-bin.zip"
+                },
+                {
+                  "path": "gradle/distributions/gradle-9.4.1/LICENSE"
+                },
+                {
+                  "path": "gradle/distributions/gradle-9.4.1/NOTICE"
+                },
+                {
+                  "encoding": "latin-1",
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-1.10.15.jar"
+                },
+                {
+                  "encoding": "latin-1",
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-antlr-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-antlr-1.10.15.jar"
+                },
+                {
+                  "encoding": "latin-1",
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-launcher-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/ant-launcher-1.10.15.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-codec-1.18.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-codec-1.18.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-compress-1.26.1.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-compress-1.26.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-io-2.15.1.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-io-2.15.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-lang3-3.20.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/commons-lang3-3.20.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/failureaccess-1.0.3.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/licenses/antlr4-license.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/licenses/asm-license.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/groovy-4.0.29.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/guava-33.4.6-jre.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpclient-4.5.14.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpclient-4.5.14.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpcore-4.4.14.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/httpcore-4.4.14.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-annotations-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-annotations-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-core-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-core-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-databind-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-databind-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jdk8-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jdk8-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jsr310-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jackson-datatype-jsr310-2.18.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jcl-over-slf4j-2.0.17.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jsoup-1.15.3.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/jul-to-slf4j-2.0.17.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/log4j-over-slf4j-2.0.17.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/objenesis-2.6.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/objenesis-2.6.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/ivy-2.5.3.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/ivy-2.5.3.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jna-5.17.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jna-platform-5.17.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/joda-time-2.14.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/joda-time-2.14.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.JZlib.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jsch-0.2.16.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.jBCrypt.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jsch-0.2.16.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/jsch-0.2.16.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-builder-support-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-builder-support-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-model-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-model-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-repository-metadata-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-repository-metadata-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-builder-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/maven-settings-builder-3.9.5.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "licenses/extreme.indiana.edu.license.TXT",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "licenses/javolution.license.TXT",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "licenses/thoughtworks.TXT",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/plexus-utils-3.5.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-osgi-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-osgi-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-sftp-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/plugins/sshd-sftp-2.15.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "gradle/distributions/gradle-9.4.1/lib/slf4j-api-2.0.17.jar"
+                }
+              ],
               "name": "Gradle distribution",
               "provenance": {
                 "legacy_asset": {
@@ -22696,12 +25407,12 @@
               },
               "publisher": "distribution",
               "release_date": "2026-09-01",
-              "version": "9.4.1.1"
+              "version": "9.4.1.2"
             },
             {
               "dependencies": {
-                "org.wpilib.gradle": "9.4.1.1",
-                "org.wpilib.jdk": "25.0.4.1001"
+                "org.wpilib.gradle": "9.4.1.2",
+                "org.wpilib.jdk": "25.0.4.1002"
               },
               "files": {
                 "licenses/org.wpilib.build/GradleRIO-LICENSE": {
@@ -23036,6 +25747,51 @@
                 }
               },
               "id": "org.wpilib.build",
+              "license_sources": [
+                {
+                  "path": "licenses/org.wpilib.build/GradleRIO-LICENSE"
+                },
+                {
+                  "member": "META-INF/LICENSE.txt",
+                  "path": "maven/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE.txt",
+                  "path": "maven/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/de/undercouch/gradle-download-task/5.6.0/gradle-download-task-5.6.0.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/de/undercouch/gradle-download-task/5.6.0/gradle-download-task-5.6.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apache/sshd/sshd-common/2.13.2/sshd-common-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/org/apache/sshd/sshd-common/2.13.2/sshd-common-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apache/sshd/sshd-core/2.13.2/sshd-core-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/org/apache/sshd/sshd-core/2.13.2/sshd-core-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apache/sshd/sshd-sftp/2.13.2/sshd-sftp-2.13.2.jar"
+                },
+                {
+                  "member": "META-INF/NOTICE",
+                  "path": "maven/org/apache/sshd/sshd-sftp/2.13.2/sshd-sftp-2.13.2.jar"
+                }
+              ],
               "name": "GradleRIO offline build support",
               "provenance": {
                 "release": "v2027.0.0-alpha-8",
@@ -23053,7 +25809,7 @@
               },
               "publisher": "gradlerio",
               "release_date": "2026-10-30",
-              "version": "2027.0.8.1"
+              "version": "2027.0.8.2"
             },
             {
               "dependencies": {},
@@ -23390,6 +26146,331 @@
                 }
               },
               "id": "org.wpilib.sdk.common",
+              "license_sources": [
+                {
+                  "path": "licenses/org.wpilib.sdk.common/WPILib-LICENSE.md"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/datalog/datalog-cpp/2027.0.0-alpha-8/datalog-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/hal/hal-cpp/2027.0.0-alpha-8/hal-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-8/halsim_ds_socket-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-8/halsim_ds_socket-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-8/halsim_ds_socket-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ds_socket/2027.0.0-alpha-8/halsim_ds_socket-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-8/halsim_gui-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-8/halsim_gui-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-8/halsim_gui-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_gui/2027.0.0-alpha-8/halsim_gui-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-8/halsim_ws_client-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-8/halsim_ws_client-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-8/halsim_ws_client-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_client/2027.0.0-alpha-8/halsim_ws_client-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-8/halsim_ws_server-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-8/halsim_ws_server-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-8/halsim_ws_server-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/halsim/halsim_ws_server/2027.0.0-alpha-8/halsim_ws_server-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/ntcore/ntcore-cpp/2027.0.0-alpha-8/ntcore-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/telemetry/telemetry-cpp/2027.0.0-alpha-8/telemetry-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/tunables/tunables-cpp/2027.0.0-alpha-8/tunables-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpimath/wpimath-cpp/2027.0.0-alpha-8/wpimath-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpinet/wpinet-cpp/2027.0.0-alpha-8/wpinet-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcore.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcoredebug.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxx86-64.zip"
+                },
+                {
+                  "member": "LICENSE.md",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                },
+                {
+                  "member": "ThirdPartyNotices.txt",
+                  "path": "maven/org/wpilib/wpiutil/wpiutil-cpp/2027.0.0-alpha-8/wpiutil-cpp-2027.0.0-alpha-8-linuxx86-64debug.zip"
+                }
+              ],
               "name": "WPILib shared native SDK (Systemcore and Linux)",
               "provenance": {
                 "release": "v2027.0.0-alpha-8",
@@ -23407,14 +26488,14 @@
               },
               "publisher": "core",
               "release_date": "2026-10-30",
-              "version": "2027.0.8.1"
+              "version": "2027.0.8.2"
             },
             {
               "dependencies": {
-                "org.wpilib.build": "2027.0.8.1",
-                "org.wpilib.gradle": "9.4.1.1",
-                "org.wpilib.jdk": "25.0.4.1001",
-                "org.wpilib.sdk.common": "2027.0.8.1"
+                "org.wpilib.build": "2027.0.8.2",
+                "org.wpilib.gradle": "9.4.1.2",
+                "org.wpilib.jdk": "25.0.4.1002",
+                "org.wpilib.sdk.common": "2027.0.8.2"
               },
               "files": {
                 "licenses/org.wpilib.java/WPILib-LICENSE.md": {
@@ -24313,6 +27394,143 @@
                 }
               },
               "id": "org.wpilib.java",
+              "license_sources": [
+                {
+                  "path": "licenses/org.wpilib.java/WPILib-LICENSE.md"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-api/5.10.1/junit-jupiter-api-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-engine/5.10.1/junit-jupiter-engine-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-univocity-parsers.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter-params/5.10.1/junit-jupiter-params-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/jupiter/junit-jupiter/5.10.1/junit-jupiter-5.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-commons/1.10.1/junit-platform-commons-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-engine/1.10.1/junit-platform-engine-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1-sources.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE-notice.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE.md",
+                  "path": "maven/org/junit/platform/junit-platform-launcher/1.10.1/junit-platform-launcher-1.10.1.jar"
+                },
+                {
+                  "member": "META-INF/COPYRIGHT",
+                  "path": "maven/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar"
+                },
+                {
+                  "member": "META-INF/LICENSE",
+                  "path": "maven/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar"
+                }
+              ],
               "name": "WPILib Java SDK",
               "provenance": {
                 "release": "v2027.0.0-alpha-8",
@@ -24330,7 +27548,7 @@
               },
               "publisher": "core",
               "release_date": "2026-10-30",
-              "version": "2027.0.8.1"
+              "version": "2027.0.8.2"
             }
           ],
           "texts": {

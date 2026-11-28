@@ -259,6 +259,7 @@ public sealed class Bundle : IDisposable
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, p) in packages)
         {
+            LicenseMetadata.Validate(p!["licenses"]);
             foreach (var (id, minimum) in p!["dependencies"]?.AsObject() ?? new JsonObject())
             {
                 var dependency = packages[id]

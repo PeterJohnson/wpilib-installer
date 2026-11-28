@@ -55,6 +55,9 @@ def validate_packages(packages, allowed):
             raise ValueError(f"Unauthorized or duplicate component: {name}")
         ids.add(name)
         version(p["version"])
+        if "licenses" in p:
+            from .package_licenses import validate as validate_licenses
+            validate_licenses(p["licenses"])
         for dep, minimum in p.get("dependencies", {}).items():
             if not re.fullmatch(r"[a-z][a-z0-9.]+", dep):
                 raise ValueError(f"Invalid dependency ID: {dep}")

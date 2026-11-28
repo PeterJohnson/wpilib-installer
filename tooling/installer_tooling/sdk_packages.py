@@ -17,6 +17,7 @@ import tempfile
 from .common import atomic_json, cached_file, canonical, digest, safe_path, version
 from .dashboard_packages import binary_architectures
 from .payload import entry, inventory, validate_ownership, validate_records
+from .package_licenses import collect as collect_licenses
 from .release_archive import extract
 
 OWNERS = {
@@ -199,6 +200,7 @@ installer. The reviewed lock describes the complete tested compatibility set.
             specs.append({key: package[key] for key in ('id', 'name', 'version', 'dependencies')}
                          | {'description': package['name'], 'payload': package['id'],
                             'release_date': package['release_date'],
+                            'licenses': collect_licenses(payload, package.get('license_sources', [])),
                             'sdk_provenance': {'source': package['provenance'],
                                 'definition_sha256': hashlib.sha256(canonical(package)).hexdigest()}})
         atomic_json(stage / 'spec.json', {'publisher': publisher, 'target': target, 'season': season,

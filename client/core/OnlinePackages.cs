@@ -45,6 +45,10 @@ public static class OnlinePackages
             );
             previous = revision;
             Bundle.Scope(record, registry);
+            foreach (var package in record["packages"]!.AsArray())
+            {
+                LicenseMetadata.Validate(package!["licenses"]);
+            }
             foreach (var (name, file) in record["files"]!.AsObject())
             {
                 Files.Safe(name);

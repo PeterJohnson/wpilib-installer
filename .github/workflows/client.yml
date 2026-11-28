@@ -61,6 +61,8 @@ jobs:
         with:
           dotnet-version: '11.0.100'
       - run: python -m pip install -e .
+      - name: Verify core planning and license contracts
+        run: dotnet run --project client/tests/Tests.csproj -c Release
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-dependencies.sh xvfb libgl1-mesa-dri
       - if: runner.os == 'macOS'

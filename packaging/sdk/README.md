@@ -37,6 +37,10 @@ Native archives retain their original headers, licenses and notices; trimming
 those upstream archives is outside this first recipe. Desktop tools, full C++
 SDK/toolchain, Romi/XRP binaries, VS Code, and user Gradle caches are excluded.
 Third-party JARs/ZIPs retain their embedded notices and associated POMs.
+The lock also explicitly selects license files and archive members for signed
+inline review. Their original bytes stay in the payload; the review copy uses
+UTF-8, with explicit Latin-1 decoding for the Ant notices. Identical texts are
+displayed once per component. These packaging revisions add that metadata.
 
 The [acceptance project](java/build.gradle) uses the pinned GradleRIO plugin and
 its dependency APIs. The lock records its resolved buildscript, compile, runtime,
@@ -48,11 +52,11 @@ The complete dependency closure is checked with an empty Gradle cache and no
 network, using the installed JDK and Gradle.
 
 SDK component versions are explicitly allocated in the lock:
-`2027.0.7.1` and `2027.0.8.1` for these alpha releases. The last field is the
-packaging revision. JDK and Gradle stay at `25.0.4.1001` and `9.4.1.1` respectively
+`2027.0.7.2` and `2027.0.8.2` for these alpha releases. The last field is the
+packaging revision. JDK and Gradle stay at `25.0.4.1002` and `9.4.1.2` respectively
 because their payload inventories and complete component definitions are identical in both releases. The recipe rejects same-version definition changes, including provenance or release-date changes. Run-specific provenance is recorded separately in `provenance.json` in the publisher handoff. Upstream
 versions remain in provenance; repository revisions are separate. Allocate new
-numeric component versions for any payload change. A general beta/RC/stable
+numeric component versions for any payload or signed metadata change. A general beta/RC/stable
 mapping and exact/range/cohort compatibility policy must be finalized before
 production publication; today's client enforces minimum versions only. These
 fixtures validate the matched release pair, not arbitrary future combinations.

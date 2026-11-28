@@ -8,6 +8,7 @@ on:
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'tooling/installer_tooling/sdk_packages.py'
+      - 'tooling/installer_tooling/package_licenses.py'
       - 'tooling/installer_tooling/common.py'
       - 'tooling/installer_tooling/release_archive.py'
       - 'tools/check_sdk_packages.py'
@@ -21,6 +22,7 @@ on:
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'tooling/installer_tooling/sdk_packages.py'
+      - 'tooling/installer_tooling/package_licenses.py'
       - 'tooling/installer_tooling/common.py'
       - 'tooling/installer_tooling/release_archive.py'
       - 'tools/check_sdk_packages.py'
@@ -46,7 +48,7 @@ jobs:
       - run: bash .github/scripts/install-linux-dependencies.sh
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_sdk_packages tests.test_payloads
+        run: python -m unittest tests.test_sdk_packages tests.test_payloads tests.test_package_licenses
       - name: Import the pinned pair and assemble independent publisher bundles
         shell: bash
         run: |

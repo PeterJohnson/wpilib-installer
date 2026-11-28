@@ -7,7 +7,7 @@
       "releases": [
         {
           "tag": "v2026.1.1",
-          "version": "2026.1.1",
+          "version": "2026.1.1.1",
           "assets": {
             "windows-x64": {
               "url": "https://github.com/Gold872/elastic_dashboard/releases/download/v2026.1.1/Elastic-WPILib-Windows.zip",
@@ -39,7 +39,7 @@
         },
         {
           "tag": "v2026.1.2",
-          "version": "2026.1.2",
+          "version": "2026.1.2.1",
           "assets": {
             "windows-x64": {
               "url": "https://github.com/Gold872/elastic_dashboard/releases/download/v2026.1.2/Elastic-WPILib-Windows.zip",
@@ -77,7 +77,7 @@
       "releases": [
         {
           "tag": "v26.0.1",
-          "version": "26.0.1",
+          "version": "26.0.1.1",
           "assets": {
             "windows-x64": {
               "url": "https://github.com/Mechanical-Advantage/AdvantageScope/releases/download/v26.0.1/advantagescope-wpilib-win-x64.zip",
@@ -109,7 +109,7 @@
         },
         {
           "tag": "v26.0.2",
-          "version": "26.0.2",
+          "version": "26.0.2.1",
           "assets": {
             "windows-x64": {
               "url": "https://github.com/Mechanical-Advantage/AdvantageScope/releases/download/v26.0.2/advantagescope-wpilib-win-x64.zip",

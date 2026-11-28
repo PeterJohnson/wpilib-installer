@@ -87,6 +87,9 @@ public static class PlanPreview
             ["operation"] = operation,
             ["plan_id"] = Storage.Hash(Archive.Canonical(binding)),
             ["changes"] = changes,
+            ["licenses"] = operation is "remove" or "uninstall"
+                ? new JsonArray()
+                : LicenseMetadata.ForReview(after, selection),
             ["selected_payload_bytes"] = selectedBytes,
             ["payload_sizes_complete"] = completeSizes,
             ["packages"] = after.DeepClone(),

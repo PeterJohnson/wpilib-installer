@@ -103,9 +103,62 @@ internal sealed class OperationReviewWindow : Window
             },
         };
         var grid = (Grid)Content;
-        var scroll = new ScrollViewer { Content = changes };
-        Grid.SetRow(scroll, 1);
-        grid.Children.Add(scroll);
+        var documents = plan["licenses"]!.AsArray();
+        var documentPicker = new ComboBox
+        {
+            ItemsSource = documents
+                .Select(d => $"{Files.Text(d!["package_name"])} — {Files.Text(d["name"])}")
+                .ToArray(),
+            SelectedIndex = documents.Count > 0 ? 0 : -1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        AutomationProperties.SetName(documentPicker, "License document");
+        var licenseText = new TextBox
+        {
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            Text =
+                documents.Count > 0
+                    ? Files.Text(documents[0]!["text"])
+                    : "No license acceptance is required to remove packages.",
+        };
+        AutomationProperties.SetName(licenseText, "License terms and notices");
+        documentPicker.SelectionChanged += (_, _) =>
+        {
+            if (documentPicker.SelectedIndex >= 0)
+            {
+                licenseText.Text = Files.Text(documents[documentPicker.SelectedIndex]!["text"]);
+                licenseText.CaretIndex = 0;
+            }
+        };
+        var licensePane = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            RowSpacing = 12,
+        };
+        licensePane.Children.Add(documentPicker);
+        Grid.SetRow(licenseText, 1);
+        licensePane.Children.Add(licenseText);
+        var tabs = new TabControl
+        {
+            Items =
+            {
+                new TabItem
+                {
+                    Header = "Package changes",
+                    Content = new ScrollViewer { Content = changes },
+                },
+                new TabItem
+                {
+                    Header = "Licenses and notices",
+                    Content = licensePane,
+                    IsVisible = !removal,
+                },
+            },
+        };
+        Grid.SetRow(tabs, 1);
+        grid.Children.Add(tabs);
         var footer = new StackPanel
         {
             Spacing = 12,
@@ -134,18 +187,42 @@ internal sealed class OperationReviewWindow : Window
             // Native acceptance renders the same review window as an interactive
             // operation, records its bound plan, and approves only explicit test consent.
             DispatcherTimer.RunOnce(
-                () =>
+                async () =>
                 {
-                    var png = Path.ChangeExtension(testReport, "review.png");
-                    using var bitmap = new RenderTargetBitmap(
-                        new PixelSize((int)Bounds.Width, (int)Bounds.Height),
-                        new Vector(96, 96)
-                    );
-                    bitmap.Render(this);
-                    bitmap.Save(png, PngBitmapEncoderOptions.Default);
+                    void Capture(string suffix)
+                    {
+                        using var bitmap = new RenderTargetBitmap(
+                            new PixelSize((int)Bounds.Width, (int)Bounds.Height),
+                            new Vector(96, 96)
+                        );
+                        bitmap.Render(this);
+                        bitmap.Save(
+                            Path.ChangeExtension(testReport, suffix),
+                            PngBitmapEncoderOptions.Default
+                        );
+                    }
+                    Capture("review.png");
+                    if (!removal)
+                    {
+                        tabs.SelectedIndex = 1;
+                        await System.Threading.Tasks.Task.Delay(150);
+                        Capture("review-licenses.png");
+                    }
                     Storage.Write(
                         Path.ChangeExtension(testReport, "review.json"),
                         Archive.Canonical(plan)
+                    );
+                    Storage.Write(
+                        Path.ChangeExtension(testReport, "review-ui.json"),
+                        Archive.Canonical(
+                            new JsonObject
+                            {
+                                ["license_count"] = documents.Count,
+                                ["license_text_loaded"] =
+                                    documents.Count == 0
+                                    || licenseText.Text == Files.Text(documents[0]!["text"]),
+                            }
+                        )
                     );
                     Close(accepted);
                 },

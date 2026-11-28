@@ -26,6 +26,7 @@ def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"
             deps["org.wpilib.runtime"] = minimum_runtime
         packages.append({"id": component, "name": f"{short.title()} (test payload)",
                          "description": "Synthetic prototype data; not the application or SDK",
+                         "licenses": [{"name": "Synthetic fixture notice", "text": "Synthetic test payload only. Not a license for the real application or SDK. Use this fixture only for installer development and testing."}],
                          "version": f"{revision}.0.0", "dependencies": deps,
                          "payload": payload.relative_to(directory).as_posix()})
     spec = directory / f"{publisher}-{revision}.json"

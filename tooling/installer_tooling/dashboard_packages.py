@@ -9,6 +9,7 @@ import tarfile
 
 from .common import atomic_json, cached_file, run, safe_path, version
 from .release_archive import extract
+from .package_licenses import collect as collect_licenses
 from .macos_metadata import restore_script
 
 
@@ -107,7 +108,9 @@ def package_release(lock_path, publisher, target, release, output, cache, *, sea
     atomic_json(record, upstream)
     package = {'id': config['component'], 'name': recipe['name'], 'version': selected['version'],
                'description': f"Official WPILib distribution from {config['repository']} {selected['tag']}",
-               'payload': 'payload', 'upstream': upstream, 'release_date': selected.get('release_date', '2026-11-26')}
+               'payload': 'payload', 'upstream': upstream,
+               'licenses': collect_licenses(payload, [{'path': notice.relative_to(payload).as_posix()}]),
+               'release_date': selected.get('release_date', '2026-11-26')}
     if attributes:
         if not target.startswith('macos-'):
             raise ValueError('macOS metadata appeared in a non-macOS release')
