@@ -298,12 +298,11 @@ def worker(args):
             prefix, browser = ['/usr/bin/python3'], '/usr/bin/chromium'
         else:
             prefix = [sys.executable]
-            candidates = ([Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')] if sys.platform == 'darwin' else
-                          [Path(os.environ.get(base, '')) / suffix for base in ('ProgramFiles', 'ProgramFiles(x86)')
-                           for suffix in ('Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe')])
-            browser = next((str(p) for p in candidates if p.is_file()), None)
-            if browser is None:
-                raise ValueError('Native documentation acceptance requires Chrome or Edge on the test runner')
+            if __package__:
+                from .check_documentation import native_browser
+            else:
+                from check_documentation import native_browser
+            browser = native_browser()
         result = run([*prefix, REPO / 'tools/check_documentation.py', '--root', root,
                       '--browser', browser, '--output', state / name],
                      image='wpilib-documentation-acceptance:12', timeout=900)

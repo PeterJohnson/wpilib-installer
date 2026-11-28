@@ -1,0 +1,16 @@
+{
+  "mac-x64": {
+    "version": "158.0.8127.88",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/mac-x64/chrome-headless-shell-mac-x64.zip",
+    "size": 112314759,
+    "sha256": "dc1ac31965cb2ec7794aed8c66127aceea304ae15353cd56fc4b8bde44091548",
+    "executable": "chrome-headless-shell-mac-x64/chrome-headless-shell"
+  },
+  "mac-arm64": {
+    "version": "158.0.8127.88",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+    "size": 105060087,
+    "sha256": "69320f6869c4defbbdac8b8fa83aef65dc63975e83bbd06899b75dbea5c464b3",
+    "executable": "chrome-headless-shell-mac-arm64/chrome-headless-shell"
+  }
+}

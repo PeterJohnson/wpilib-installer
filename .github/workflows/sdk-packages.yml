@@ -23,6 +23,9 @@ on:
       - 'tests/test_documentation_packages.py'
       - '.github/actions/package-documentation/**'
       - 'tools/check_documentation.py'
+      - 'tools/bootstrap_browser.py'
+      - 'tools/browser-lock.json'
+      - 'tests/test_documentation_browser.py'
       - 'tools/native_process.py'
       - 'tests/test_native_process.py'
       - 'tools/containers/documentation.Dockerfile'
@@ -56,6 +59,9 @@ on:
       - 'tests/test_documentation_packages.py'
       - '.github/actions/package-documentation/**'
       - 'tools/check_documentation.py'
+      - 'tools/bootstrap_browser.py'
+      - 'tools/browser-lock.json'
+      - 'tests/test_documentation_browser.py'
       - 'tools/native_process.py'
       - 'tests/test_native_process.py'
       - 'tools/containers/documentation.Dockerfile'
@@ -108,7 +114,11 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+        run: python -m unittest tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+      - name: Install pinned macOS headless test browser
+        if: runner.os == 'macOS'
+        shell: bash
+        run: python tools/bootstrap_browser.py --github-env "$GITHUB_ENV"
       - name: Verify macOS offline browser IPC before downloading packages
         if: runner.os == 'macOS'
         shell: bash
@@ -119,13 +129,13 @@ jobs:
           child = """
           from pathlib import Path
           from tools.check_sdk_packages import verify_network_isolation
-          from tools.check_documentation import render
+          from tools.check_documentation import native_browser, render
           verify_network_isolation()
           root = Path('build/sdk-browser-preflight')
           root.mkdir(parents=True)
           page = root / 'index.html'
           page.write_text('<html><head><title>Offline browser preflight</title></head><body>Local file</body></html>')
-          render('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', page, root / 'result')
+          render(native_browser(), page, root / 'result')
           """
           subprocess.run(['sandbox-exec', '-p', MACOS_OFFLINE_POLICY, sys.executable, '-c', child], check=True, timeout=120)
           PYTHON
@@ -135,11 +145,11 @@ jobs:
         run: |
           python - <<'PYTHON'
           from pathlib import Path
-          from tools.check_documentation import render
+          from tools.check_documentation import native_browser, render
           # Diagnostic only: this cannot satisfy the offline acceptance gate.
           root = Path('build/sdk-browser-preflight')
           if (root / 'index.html').exists():
-              render('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', root / 'index.html', root / 'unconfined-diagnostic')
+              render(native_browser(), root / 'index.html', root / 'unconfined-diagnostic')
           PYTHON
       - name: Import the pinned pair and assemble independent publisher bundles
         if: inputs.preflight_only != true

@@ -156,7 +156,13 @@ with disposable trust, and exercises its CLI/private Qt worker on four runners:
 Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with outbound
 traffic blocked by the firewall during each client/build operation, and native macOS 15 Intel/Apple Silicon under
 `sandbox-exec`. The macOS sandbox permits loopback binding and communication for Gradle's local
-daemon IPC and Unix-domain sockets for Chromium's profile lock while blocking external networking. Test JVMs use IPv4 sockets to
+daemon IPC and Unix-domain sockets for Chromium's profile lock while blocking external networking.
+macOS CI uses Chrome Headless Shell pinned by version, length and SHA-256 in
+`tools/browser-lock.json`; the full Chrome application on the Intel runner hangs
+even outside the offline sandbox. This browser is test infrastructure, not an
+installer dependency or shipped component. Local checks can select a browser
+with `WPILIB_DOCUMENTATION_BROWSER`; a missing configured browser fails instead
+of falling back. Native browser paths are recorded in the acceptance report. Test JVMs use IPv4 sockets to
 avoid Seatbelt's IPv4-mapped IPv6 matching limitation. The worker checks that
 local IPC works and outbound TCP fails. On macOS, the outbound probe must
 return a sandbox permission error rather than merely time out. Windows restores CI-agent connectivity

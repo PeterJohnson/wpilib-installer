@@ -7,6 +7,8 @@ import argparse
 from collections import Counter
 from html.parser import HTMLParser
 import json
+import os
+import sys
 from pathlib import Path
 import re
 import tempfile
@@ -61,6 +63,24 @@ def audit(root):
     return results
 
 
+
+def native_browser():
+    """Use an explicit CI browser when configured, otherwise a desktop browser."""
+    configured = os.environ.get('WPILIB_DOCUMENTATION_BROWSER')
+    if configured:
+        browser = Path(configured)
+        if not browser.is_file():
+            raise ValueError('Configured documentation browser is missing')
+        return str(browser.resolve())
+    candidates = ([Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')] if sys.platform == 'darwin' else
+                  [Path(os.environ.get(base, '')) / suffix for base in ('ProgramFiles', 'ProgramFiles(x86)')
+                   for suffix in ('Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe')])
+    browser = next((str(path) for path in candidates if path.is_file()), None)
+    if browser is None:
+        raise ValueError('Native documentation acceptance requires a configured browser, Chrome or Edge')
+    return browser
+
+
 def render(browser, page, output, *, math=False):
     # Disposable test profiles must not prompt for a desktop keychain or defaults.
     with tempfile.TemporaryDirectory(prefix='wpilib-doc-browser-') as profile:
@@ -76,7 +96,7 @@ def render(browser, page, output, *, math=False):
         raise ValueError(f'Browser could not display the installed documentation (exit {result.returncode}): {result.stderr[-2000:]}')
     if math and not re.search(r'class="MathJax"[^>]*id="MathJax-Element-\d+-Frame"', result.stdout):
         raise ValueError('C++ equations were not typeset using the local MathJax runtime')
-    return {'page': page.name, 'rendered': True, 'math_typeset': math}
+    return {'page': page.name, 'browser': str(browser), 'rendered': True, 'math_typeset': math}
 
 
 def check(a):
