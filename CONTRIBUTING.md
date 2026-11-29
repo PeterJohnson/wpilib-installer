@@ -100,8 +100,15 @@ action, checks password value/text privacy, and cancels without saving. A succes
 native CI artifact can be retested without rebuilding or running package suites:
 
 ```sh
-gh workflow run client.yml -f windows_accessibility_run=SUCCESSFUL_NATIVE_RUN_ID
+gh workflow run client.yml -f accessibility_run=SUCCESSFUL_NATIVE_RUN_ID -f platform=windows-2022
 ```
+
+For macOS, compile `tools/check_client_ax.swift` with `xcrun swiftc`, then pass the
+same `--app`, `--work` and `--report` paths. The helper must already be authorized
+as an Accessibility client by macOS. It reports a blocked check when authorization
+is absent; it neither prompts nor changes TCC settings. Artifact-based runs can
+select `macos-15` or `macos-15-intel` with the same `accessibility_run` input.
+Linux can select `ubuntu-24.04`, and `all` runs every OS accessibility harness.
 
 The evidence records both the application source revision and the harness revision;
 a reused artifact does not validate later application changes. The normal Windows
