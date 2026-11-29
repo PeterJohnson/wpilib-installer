@@ -44,7 +44,7 @@ class OfflineAcceptanceTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("IFW_PATH"), "Set IFW_PATH to enable native offline acceptance")
 class NativeOfflineAcceptanceTests(unittest.TestCase):
     def test_native_exact_candidate_upgrade_and_initial_publication(self):
-        from tools.check_offline_fixture import fixture
+        from tools.check_offline_fixture import DOCUMENTATION, NATIVE_TOOL, fixture
         with tempfile.TemporaryDirectory(prefix="offline-acceptance-") as tmp:
             root = Path(tmp)
             ifw = Path(os.environ["IFW_PATH"])
@@ -53,6 +53,13 @@ class NativeOfflineAcceptanceTests(unittest.TestCase):
             self.assertEqual(result["upgrade_mode"], "previous-bundle")
             self.assertNotEqual(result["sha256"], result["baseline_sha256"])
             self.assertEqual(result["inventory"]["org.wpilib.elastic"], "2.0.0")
+            self.assertEqual(result["inventory"][DOCUMENTATION], "2.0.0")
+            self.assertEqual(result["inventory"][NATIVE_TOOL], "1.0.0")
+            self.assertEqual(result["package_validation"][DOCUMENTATION]["checks"], ["owned-files", "entry-point"])
+            self.assertEqual(result["package_validation"][NATIVE_TOOL]["checks"], ["owned-files", "native-executable"])
+            self.assertFalse(result["package_validation"][NATIVE_TOOL]["native"]["codesign_verified"])
+            self.assertFalse((root / "fixture/native/upgraded/fixture/documentation/revision-1.txt").exists())
+            self.assertTrue((root / "fixture/native/upgraded/fixture/documentation/revision-2.txt").is_file())
             result = check_candidate(root / "fixture/initial", root / "fixture/demo/registry-source.json",
                                      ifw, root / "initial-check", root / "initial.json")
             self.assertEqual(result["upgrade_mode"], "initial-reinstall")

@@ -86,6 +86,17 @@ Acceptance suite 3 binds the deduplicated archive hashes/lengths as well as both
 ZIP hashes and the signed preparation plan. Older suite reports cannot authorize
 publication under this gate.
 
+Every component must pass owned-file integrity checks. Declared native executables
+must match the target OS and architecture; macOS application bundles additionally
+retain strict, deep code-signature verification. Documentation entry points must
+be owned files contained in the installation. Standalone Mach-O tools do not need
+an `.app` container. These structural checks do not replace functional SDK builds,
+application startup, or offline browser tests in the corresponding catalog suites.
+The cross-platform fixture includes independently selectable documentation and a
+bare native executable, and verifies removal of obsolete documentation on upgrade.
+The executable is a copied test interpreter used only for header validation; it is
+not executed or presented as a standalone runtime package.
+
 The fixture gate installs signed revision 1 offline and upgrades a real component to revision 2 offline. The candidate gate performs these checks using the exact assembled ZIP:
 
 1. Fresh installation of every offered component; verify installed versions and owned files.
