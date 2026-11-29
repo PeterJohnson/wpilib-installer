@@ -41,6 +41,15 @@ summary, so the client can reread the actual system colors. The Linux behavior
 follows the [portal settings specification](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html).
 These changes still require native cross-platform acceptance.
 
+`accessible-names.patch` removes the Linux bridge's fallback from an empty
+accessible name to the control's implementation class name. Orca otherwise
+announces template containers such as `VisualLayerManager` and `StackPanel`
+before the field label. Explicit names, labels, roles, children and actions remain
+available; unnamed layout containers stay unnamed. The external Orca probe rejects
+those internal class names and verifies focused labels and password privacy. This
+is a small Linux-only correction, not a replacement for full reader/keyboard
+acceptance. Remove it when a reviewed upstream version passes the same checks.
+
 Prepare the source with:
 
 ```sh

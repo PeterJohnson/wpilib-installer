@@ -91,8 +91,25 @@ For an existing Wayland session, add `--backend wayland`; the probe removes
 bash .github/scripts/check-wayland-accessibility.sh build/client/download/wpilib-manager build/client-wayland-atspi build/client-wayland-atspi-report.json
 ```
 
-The helper owns and cleans up a headless compositor. Both Linux backends also run
+The helper owns and cleans up its compositor. Both Linux backends also run
 in the clean Desktop VMs using only preinstalled test libraries.
+
+For focused real Orca speech checks, install test-host `orca`, `speech-dispatcher`
+and `x11-utils`, then add `--orca --allow-test-desktop` to the AT-SPI command.
+Only use that opt-in on a disposable display: Orca installs input hooks and the
+probe changes window focus. It refuses to replace an already-running Orca. The
+private speech server uses ALSA's null device; generated utterances are checked
+without playing audio. A private Orca customization only makes its debug log
+line-buffered, leaving its presentation behavior unchanged.
+
+Add `--orca` to the Wayland helper for the same probe. It then runs Weston inside
+an owned Xvfb display to provide an input seat and actual activation; the
+application receives no `DISPLAY` and must still use Wayland. Without that option,
+the helper retains its headless compositor. Clean Desktop tests use the real
+GNOME compositor and preinstalled Orca. These checks cover focused field labels,
+protected password announcements, privacy, and absence of layout class names;
+they do not establish audible output, physical keyboard use, or complete installer
+and maintenance journeys.
 
 Use a fresh work directory. The harness creates a private D-Bus session and XDG
 settings directories, exercises the actual native application's accessible actions,

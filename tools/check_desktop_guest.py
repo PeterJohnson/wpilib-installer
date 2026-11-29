@@ -49,7 +49,7 @@ def main(shared):
               'kernel_cmdline': Path('/proc/cmdline').read_text(),
               'root_mount': next(line for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1] == '/'),
               'network_interfaces': sorted(p.name for p in Path('/sys/class/net').iterdir()),
-              'test_tooling': 'OS Python and preinstalled GI/AT-SPI test libraries; no guest packages installed; lifecycle client PATH empty'}
+              'test_tooling': 'OS Python, preinstalled GI/AT-SPI, Orca and silent speech-dispatcher; no guest packages installed; lifecycle client PATH empty'}
     work = Path.home()/'wpilib-acceptance'; work.mkdir()
     (shared/'base-packages.txt').write_text(subprocess.check_output(['/usr/bin/dpkg-query','-W'],text=True))
     assert result['network_interfaces'] == ['lo'], result
@@ -103,11 +103,15 @@ def main(shared):
         probe_report = shared / (backend + '-atspi-report.json')
         with (shared / (backend + '-atspi.log')).open('w') as probe_log:
             probe = subprocess.run(['/usr/bin/python3', str(shared / 'check_client_atspi.py'),
-                                    '--backend', backend, '--app', str(app),
+                                    '--backend', backend, '--orca', '--allow-test-desktop', '--app', str(app),
                                     '--work', str(case / 'atspi'), '--report', str(probe_report)],
                                    env=probe_env, stdout=probe_log, stderr=subprocess.STDOUT, timeout=300)
         if (case / 'atspi/application.log').exists():
             shutil.copy2(case / 'atspi/application.log', shared / (backend + '-atspi-application.log'))
+        for name in ('orca-debug.log', 'orca-process.log', 'speech-process.log'):
+            source = case / 'atspi' / name
+            if source.exists():
+                shutil.copy2(source, shared / (backend + '-' + name))
         assert probe.returncode == 0, (backend, 'external AT-SPI probe failed')
         accessibility = json.loads(probe_report.read_text())
         assert accessibility['status'] == 'passed' and accessibility['backend'] == backend, accessibility

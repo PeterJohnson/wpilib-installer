@@ -19,6 +19,10 @@
     {
       "path": "contrast-preference.patch",
       "sha256": "94f50c4923168dfdefe05a49190a170efe44dd3f32ffbfb0fe9ba17877afec15"
+    },
+    {
+      "path": "accessible-names.patch",
+      "sha256": "db9fbc2485ec7264d6317527836f8bf1827ed3f20e0912d9859bacbd471d2a7e"
     }
   ]
 }

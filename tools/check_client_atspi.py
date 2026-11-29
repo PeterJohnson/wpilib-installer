@@ -2,9 +2,11 @@
 
 Run under Xvfb or a desktop display with /usr/bin/python3 (python3-gi and
 gir1.2-atspi-2.0). A private D-Bus session and XDG directories isolate settings.
-This checks the OS bridge, not screen-reader speech or physical keyboard use.
+By default this checks the OS bridge. --orca adds real speech-generation checks
+on a disposable desktop; neither mode establishes physical-keyboard usability.
 """
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -92,7 +94,12 @@ def worker(args):
     env = {**os.environ, 'WPILIB_NETWORK_CONFIG': str(config),
            'WPILIB_PROXY_USER': 'atspi-fixture', 'WPILIB_PROXY_PASSWORD': secret}
     process = None
+    resources = ExitStack()
     try:
+        observer = None
+        if args.orca:
+            from orca_speech_probe import OrcaSpeechProbe
+            observer = resources.enter_context(OrcaSpeechProbe(args, env, report))
         with (args.work / 'application.log').open('w') as log:
             process = subprocess.Popen([str(args.app), '--root', str(args.work / 'installation')],
                                        env=env, stdout=log, stderr=log, start_new_session=True)
@@ -105,6 +112,8 @@ def worker(args):
                 checks.append('named-editable-installation-folder')
                 button = wait_for(lambda: named(app, 'Network settings…', Atspi.Role.PUSH_BUTTON),
                                   'network settings action')
+                if observer:
+                    observer.focus(folder, 'WPILib Manager', 'Installation folder', via=button)
                 invoke(button)
                 dialog = wait_for(lambda: named(app, 'Network settings', Atspi.Role.FRAME),
                                   'network settings dialog')
@@ -122,6 +131,8 @@ def worker(args):
                     text = node.get_text_iface()
                     assert text is None or secret not in Atspi.Text.get_text(text, 0, -1), 'Password text leaked'
                 checks.append('password-not-readable-through-os-bridge')
+                if observer:
+                    observer.focus(password, 'Network settings', 'Proxy password for this session')
                 cancel = named(dialog, 'Cancel', Atspi.Role.PUSH_BUTTON)
                 assert cancel is not None
                 invoke(cancel)
@@ -143,7 +154,12 @@ def worker(args):
                          else None, 'reopened dialog dismissal')
                 assert config.read_bytes() == original, 'Repeated Cancel saved settings'
                 checks.append('reopened-dialog-registers-without-stale-roots')
+                if observer:
+                    observer.focus(button, 'WPILib Manager', 'Network settings')
+                    observer.verify(secret)
             finally:
+                # Stop the reader while the application still answers queries.
+                resources.close()
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGTERM)
                 try:
@@ -157,6 +173,7 @@ def worker(args):
         report['error'] = str(error)
         raise
     finally:
+        resources.close()
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report))
@@ -169,6 +186,9 @@ def main():
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--backend', choices=('x11', 'wayland'), default='x11')
     parser.add_argument('--timeout', type=float, default=30)
+    parser.add_argument('--orca', action='store_true', help='Also inspect real Orca speech generation with silent audio')
+    parser.add_argument('--allow-test-desktop', action='store_true',
+                        help='Allow screen-reader hooks and window focus on this disposable desktop')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.app, args.work, args.report = args.app.resolve(), args.work.resolve(), args.report.resolve()
@@ -176,6 +196,8 @@ def main():
         parser.error('Requires Linux, an existing native app, and a positive timeout')
     if args.backend == 'wayland' and not os.environ.get('WAYLAND_DISPLAY'):
         parser.error('Wayland checks require an existing WAYLAND_DISPLAY and compositor')
+    if args.orca and not args.allow_test_desktop:
+        parser.error('--orca requires --allow-test-desktop on a disposable display')
     if args.worker:
         worker(args)
         return
@@ -193,6 +215,8 @@ def main():
     command = ['dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()),
                '--worker', '--app', str(args.app), '--work', str(args.work),
                '--report', str(args.report), '--timeout', str(args.timeout), '--backend', args.backend]
+    if args.orca:
+        command.extend(['--orca', '--allow-test-desktop'])
     # D-Bus isolation alone is insufficient: at-spi-bus-launcher also owns a
     # socket under XDG_RUNTIME_DIR. Do not collide with the actual desktop bus
     # or a preceding backend test. Keep Unix socket paths short and private.

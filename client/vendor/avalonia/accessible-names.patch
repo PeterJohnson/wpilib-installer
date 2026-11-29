@@ -1,0 +1,15 @@
+--- a/src/Avalonia.FreeDesktop.AtSpi/AtSpiNode.cs
++++ b/src/Avalonia.FreeDesktop.AtSpi/AtSpiNode.cs
+@@ -137,8 +137,10 @@
+             if (!string.IsNullOrWhiteSpace(name))
+                 return name;
+ 
+-            var visualTypeName = peer.GetClassName();
+-            return string.IsNullOrWhiteSpace(visualTypeName) ? string.Empty : visualTypeName;
++            // A class name describes implementation, not a user-facing label.
++            // Orca announces named ancestor panels when a child gets focus, so
++            // using layout types here repeats template details before each field.
++            return string.Empty;
+         }
+ 
+         /// <summary>

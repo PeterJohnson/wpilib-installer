@@ -29,7 +29,7 @@ jobs:
       - name: Verify core planning and license contracts
         run: dotnet run --project client/tests/Tests.csproj -c Release
       - if: runner.os == 'Linux'
-        run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core
+        run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core orca speech-dispatcher x11-utils
       - if: runner.os == 'macOS'
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
@@ -41,10 +41,10 @@ jobs:
         run: python tools/build_client.py --source build/online-fixture/online-source.json --ifw .tools/ifw --assets build/online-fixture/assets --output build/online-fixture/download
       - name: Native Linux accessibility bridge
         if: runner.os == 'Linux'
-        run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --app build/online-fixture/download/wpilib-manager --work build/online-fixture/atspi --report build/online-fixture/atspi-report.json
+        run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --orca --allow-test-desktop --app build/online-fixture/download/wpilib-manager --work build/online-fixture/atspi --report build/online-fixture/atspi-report.json
       - name: Native Wayland accessibility bridge
         if: runner.os == 'Linux'
-        run: bash .github/scripts/check-wayland-accessibility.sh build/online-fixture/download/wpilib-manager build/online-fixture/wayland-atspi build/online-fixture/wayland-atspi-report.json --contrast
+        run: bash .github/scripts/check-wayland-accessibility.sh build/online-fixture/download/wpilib-manager build/online-fixture/wayland-atspi build/online-fixture/wayland-atspi-report.json --contrast --orca
       - name: Native macOS accessibility bridge
         if: runner.os == 'macOS'
         run: |
@@ -161,10 +161,10 @@ jobs:
             build/online-fixture/wayland-atspi-contrast/*.png
             build/online-fixture/wayland-atspi-contrast/*.log
             build/online-fixture/atspi-report.json
-            build/online-fixture/atspi/application.log
+            build/online-fixture/atspi/*.log
             build/online-fixture/wayland-atspi-report.json
             build/online-fixture/wayland-atspi-report.weston.log
-            build/online-fixture/wayland-atspi/application.log
+            build/online-fixture/wayland-atspi/*.log
             build/online-fixture/offline/*.json
             build/online-fixture/offline/*.log
             build/online-fixture/offline/*.png

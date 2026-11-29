@@ -21,6 +21,13 @@ revision. Passing a managed fixture is not evidence for a packaged native client
 | Language and layout | Shipped English text is complete; format arguments survive translation; expanded text, populated dialogs and minimum-size layouts remain usable. | Catalog validation, UI text contracts, expanded-text reports and screenshot inspection. |
 | Self-contained delivery | The public application and retained manager support the same flows without an installed development runtime. | Four-platform NativeAOT matrix, headless containers and clean Ubuntu Desktop VMs. |
 
+The Linux Orca probe additionally exercises real generated speech for the
+installation folder, network action and protected password field on both display
+backends. Its silent audio sink and external accessible focus/actions do not
+establish audible output or keyboard navigation. It rejects the implementation
+class names previously announced by the Linux bridge. Record native and stock
+Desktop results separately from managed development results.
+
 These checks intentionally overlap, but do not replace the acceptance still needed
 below. In particular, an accessibility tree with correct roles does not prove that
 a person can use the installer with a screen reader.

@@ -197,3 +197,24 @@ CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Wi
 ## Release requirements
 
 This is a development client. Remaining catalog components, native application acceptance and RobotPy recipes, complete UX/accessibility, interrupted-operation recovery, complete manager removal, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
+
+### Focused Linux screen-reader acceptance
+
+The client carries a pinned Linux accessibility-name correction: unnamed layout
+containers no longer acquire implementation class names as user-facing labels.
+A real Orca probe verifies focused field and password-role announcements, rejects
+layout class names, and checks that the session password never reaches the reader
+log. The previous native build fails that new check; the corrected managed X11
+and native X11/Wayland checks pass locally. The native build also passes all 45
+offline lifecycle checks in a network-disabled container. The cross-platform and stock Desktop
+checkpoint is pending. This probe uses external AT-SPI focus/actions and a private
+null audio sink; complete screen-reader and physical-keyboard journeys remain
+required by the [UX acceptance gate](client-ux-acceptance.md).
+
+The preceding high-contrast native run passed Linux and both macOS architectures;
+its Windows palette/UIA checks passed, but the new live-settings harness aborted
+in `LocalFree` after a repeated Windows scheme query. A Windows-only diagnostic
+run reproduced heap corruption in that harness call. The short-lived test now
+copies scheme strings and retains native buffers until process exit, with
+original settings still restored in `finally`. The installer itself does not make
+that allocation/free call. Windows acceptance remains pending the corrected run.
