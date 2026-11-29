@@ -34,6 +34,7 @@ from installer_tooling import native_tool_packages, documentation_packages
 from installer_tooling.release_composition import compose
 from installer_tooling.dashboard_packages import verify_app
 from installer_tooling.windows_dependencies import verify_private_runtime
+from installer_tooling.windows_ci_firewall import windows_ci_firewall
 from installer_tooling.tuf_repository import demo_trust
 
 REPO = Path(__file__).resolve().parents[1]
@@ -218,7 +219,10 @@ def worker(args):
             command = [*container, image, *map(str, command)]
         # Keep the Windows agent connected between operations; each manager/JVM
         # and all its children still run with all external traffic blocked.
-        context = windows_firewall([], all_outbound=True) if os.name == 'nt' else nullcontext()
+        context = nullcontext()
+        if os.name == 'nt':
+            context = (windows_ci_firewall() if os.environ.get('GITHUB_ACTIONS') == 'true'
+                       else windows_firewall([], all_outbound=True))
         try:
             with context:
                 if os.name == 'nt':
@@ -421,7 +425,7 @@ def app_path(root):
 
 def check(args):
     if sys.platform == 'linux' or os.name == 'nt':
-        args.isolation = 'per-operation-all-outbound-firewall' if os.name == 'nt' else 'docker-network-none'
+        args.isolation = 'per-operation-test-application-firewall' if os.name == 'nt' else 'docker-network-none'
         worker(args)
         return
     command = [sys.executable, str(Path(__file__).resolve()), 'worker', '--work', str(args.work.resolve()),

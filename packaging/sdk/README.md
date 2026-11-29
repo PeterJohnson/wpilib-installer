@@ -153,8 +153,8 @@ acceptance harness uses fresh keys and three disposable repositories.
 The [SDK workflow](../../.github/workflows/sdk-packages.yml) prepares both real
 releases, tests the producer tar handoff, builds the C#/Avalonia native application
 with disposable trust, and exercises its CLI/private Qt worker on four runners:
-Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with outbound
-traffic blocked by the firewall during each client/build operation, and native macOS 15 Intel/Apple Silicon under
+Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with test-application outbound
+traffic denied by the firewall during each client/build operation, and native macOS 15 Intel/Apple Silicon under
 `sandbox-exec`. The macOS sandbox permits loopback binding and communication for Gradle's local
 daemon IPC and Unix-domain sockets for Chromium's profile lock while blocking external networking.
 macOS CI uses Chrome Headless Shell pinned by version, length and SHA-256 in
@@ -165,9 +165,15 @@ with `WPILIB_DOCUMENTATION_BROWSER`; a missing configured browser fails instead
 of falling back. Native browser paths are recorded in the acceptance report. Test JVMs use IPv4 sockets to
 avoid Seatbelt's IPv4-mapped IPv6 matching limitation. The worker checks that
 local IPC works and outbound TCP fails. On macOS, the outbound probe must
-return a sandbox permission error rather than merely time out. Windows restores CI-agent connectivity
-between operations; no manager or Java build command runs outside the firewall
-restriction. Manager/build commands have a five-minute bound; the documentation
+return a sandbox permission error rather than merely time out. Windows CI uses a default-deny policy after temporarily disabling pre-existing
+outbound allow rules. Only the running GitHub agent executables and the OS DNS
+service can communicate; test applications and newly spawned child executables
+remain denied. This preserves CI heartbeats during long audits. The original
+rules and profile defaults are restored after every operation, including errors.
+A native preflight verifies child-process denial, exact policy restoration and
+offline browser rendering before downloading packages. Outside GitHub CI, the
+Windows check retains the whole-host outbound block. No manager or Java build
+command runs outside the firewall restriction. Manager/build commands have a five-minute bound; the documentation
 link and browser audit has a fifteen-minute bound. A timeout terminates
 its process tree, retains file-backed diagnostic output and fails acceptance;
 Docker containers are also removed explicitly after a timed-out Docker client.

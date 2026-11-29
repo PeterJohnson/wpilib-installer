@@ -26,6 +26,8 @@ on:
       - 'tools/bootstrap_browser.py'
       - 'tools/browser-lock.json'
       - 'tests/test_documentation_browser.py'
+      - 'tests/test_windows_ci_firewall.py'
+      - 'tooling/installer_tooling/windows_ci_firewall.py'
       - 'tools/native_process.py'
       - 'tests/test_native_process.py'
       - 'tools/containers/documentation.Dockerfile'
@@ -62,6 +64,8 @@ on:
       - 'tools/bootstrap_browser.py'
       - 'tools/browser-lock.json'
       - 'tests/test_documentation_browser.py'
+      - 'tests/test_windows_ci_firewall.py'
+      - 'tooling/installer_tooling/windows_ci_firewall.py'
       - 'tools/native_process.py'
       - 'tests/test_native_process.py'
       - 'tools/containers/documentation.Dockerfile'
@@ -114,7 +118,7 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+        run: python -m unittest tests.test_windows_ci_firewall tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
       - name: Install pinned macOS headless test browser
         if: runner.os == 'macOS'
         shell: bash
@@ -150,6 +154,26 @@ jobs:
           root = Path('build/sdk-browser-preflight')
           if (root / 'index.html').exists():
               render(native_browser(), root / 'index.html', root / 'unconfined-diagnostic')
+          PYTHON
+      - name: Verify Windows offline browser and restored connectivity before downloading packages
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+          import socket
+          from installer_tooling.windows_ci_firewall import windows_ci_firewall
+          from tools.check_sdk_packages import verify_network_isolation
+          from tools.check_documentation import native_browser, render
+          root = Path('build/sdk-browser-preflight')
+          root.mkdir(parents=True)
+          page = root / 'index.html'
+          page.write_text('<html><head><title>Offline browser preflight</title></head><body>Local file</body></html>')
+          with windows_ci_firewall():
+              verify_network_isolation()
+              render(native_browser(), page, root / 'result')
+          with socket.create_connection(('github.com', 443), timeout=10):
+              pass
           PYTHON
       - name: Import the pinned pair and assemble independent publisher bundles
         if: inputs.preflight_only != true
