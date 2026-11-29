@@ -17,8 +17,9 @@ class DevUiTests(unittest.TestCase):
                 command, env, report = launch_arguments(args)
             self.assertNotIn('WPILIB_MANAGER_APPLICATION', env)
             self.assertNotIn('--ui-test-command', command)
-            self.assertEqual(command[:2], ['--root', str(Path(tmp) / 'installation')])
-            self.assertEqual(report, Path(tmp) / 'startup.json')
+            # macOS /var aliases and Windows short temp paths normalize at launch.
+            self.assertEqual(command[:2], ['--root', str(Path(tmp).resolve() / 'installation')])
+            self.assertEqual(report, Path(tmp).resolve() / 'startup.json')
 
     def test_fixture_review_uses_explicit_manager_and_cannot_auto_accept(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -29,7 +30,7 @@ class DevUiTests(unittest.TestCase):
                               '--bundle', str(root / 'bundle.zip'), '--report', str(root / 'ui.json'),
                               '--ui-command', 'verify,install', '--package', 'org.example.sdk'])
             command, env, _ = launch_arguments(args)
-            self.assertEqual(env['WPILIB_MANAGER_APPLICATION'], str(root / 'manager'))
+            self.assertEqual(env['WPILIB_MANAGER_APPLICATION'], str((root / 'manager').resolve()))
             self.assertIn('verify,install', command)
             self.assertNotIn('--accept-licenses', command)
             self.assertFalse((root / 'installation').exists())
