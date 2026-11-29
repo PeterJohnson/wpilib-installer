@@ -10,7 +10,7 @@ Each destination represents one platform/season/channel. The job selects the lat
 <public_url>/
   index.html                         # the only mutable download entry point
   bundles/<zip-sha256>/
-    <bundle-id>.zip                   # complete offline package set
+    <bundle-id>.zip                   # hosted packages, metadata and external-archive identities
     bundle.json                      # signed details and pinned registry
     index.html                       # permanent page for this bundle
 ```
@@ -18,6 +18,13 @@ Each destination represents one platform/season/channel. The job selects the lat
 Preparation verifies the ZIP's signatures, exact member set, file hashes, dependency compatibility, and pinned registry. Native validation must then pass for the exact candidate and previous successful ZIP before publication uploads/promotes all three immutable files and verifies the origin's checksums/lengths. It checks anonymous public URLs: ZIP length through HEAD, exact metadata/page bytes through GET, and inline HTML rendering.
 
 Only then does it replace the root `index.html`. This single write selects the new bundle. The page uses static HTML without executable JavaScript or external assets. It shows the platform, package versions, ZIP checksum/size, registry revision, offline authorization (no expiration date for v2), compatibility holdbacks, permanent links, and a link to the previous successful bundle.
+
+Packages whose archives must come directly from upstream use bundle schema 4 and
+download-publication schema 2. Their bytes are omitted from the ZIP and both storage
+backends. The signed page lists each additional direct URL, browser filename,
+length and SHA-256. Users transfer those intact files alongside the bundle ZIP and
+installer; selected packages require their matching sidecars or verified caches.
+Ordinary bundles without external archives retain their existing format.
 
 There is no independently mutable public `latest.json`: separate page and pointer writes could disagree after a failure. The root page embeds an inert signed publication record that CI verifies before advancing it. The permanent `bundle.json` supplies machine-readable details. Local `assemble` still creates its existing local draft `latest.json`; it is not uploaded as a public head.
 
@@ -62,6 +69,23 @@ The workflow requires **all** `platform-checks` jobs and **all** selected `valid
 
 Runner labels are explicit, and the checker verifies the actual host OS/architecture against the signed target. The separate fixture matrix exercises Windows, Linux, and both macOS architectures on every publication run, even when only one destination is selected. [GitHub runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
+Before entering OS isolation, the candidate checker authenticates both bundle
+records and obtains their required upstream archives through the registry-approved
+direct URLs, rejecting redirects and mismatched lengths/hashes. It deduplicates
+identical objects across candidate and baseline. Downloads live in a private
+system temporary directory, outside the candidate artifact, `build/native`, and
+shared Actions cache; they are removed after the worker finishes or fails. No
+upstream archive is uploaded by this workflow. Failure to obtain either bundle's
+required files blocks publication and leaves the live page unchanged.
+
+Inside isolation, the worker verifies the exact sidecar set again. Every operation
+starts with an empty archive cache, imports the supplied files through the same
+bounded verification used for local media, and stages private repositories for Qt.
+The required sidecars therefore cannot be hidden by a prewarmed installer cache.
+Acceptance suite 3 binds the deduplicated archive hashes/lengths as well as both
+ZIP hashes and the signed preparation plan. Older suite reports cannot authorize
+publication under this gate.
+
 The fixture gate installs signed revision 1 offline and upgrades a real component to revision 2 offline. The candidate gate performs these checks using the exact assembled ZIP:
 
 1. Fresh installation of every offered component; verify installed versions and owned files.
@@ -74,7 +98,7 @@ For a genuinely first publication, there is no previous public ZIP: the candidat
 
 The checker fails if the isolation command fails or outbound TCP remains usable. Windows Firewall must be enabled, and adding/removing its scoped rules requires administrator rights. These rules protect Python and Qt; they do not confine arbitrary child tools introduced by future setup recipes. Linux/macOS restrictions apply to the worker's process tree. These are disposable-runner tests, not an end-user firewall configuration. [Windows program-scoped firewall rules](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule).
 
-Native jobs receive no signing or storage secrets. Preparation signs a plan binding candidate/baseline records, destination, and the original live-page hash, but writes nothing remotely. The report binds the plan digest, exact ZIP hashes, target, and suite version. Publication requires a passing matching report, verifies the archived contents again, and checks that online authorization has not expired. Reports are evidence from the trusted same-run Actions jobs, not separately signed remote attestations; protect workflow/config changes and the publication environment accordingly.
+Native jobs receive no signing or storage secrets. Preparation signs a plan binding candidate/baseline records, destination, and the original live-page hash, but writes nothing remotely. The report binds the plan digest, exact ZIP hashes, required upstream archive hashes/lengths, target, and suite version. Publication requires a passing matching report, verifies the archived contents again, and checks that online authorization has not expired. Reports are evidence from the trusted same-run Actions jobs, not separately signed remote attestations; protect workflow/config changes and the publication environment accordingly.
 
 The publishing job reacquires the destination lock and compares the current page hash with the signed preparation snapshot before uploading. If another run published during native validation, this run fails without changing public files; a later reconciliation prepares and tests against the new baseline. The final write still uses S3 conditional updates or the Artifactory designated writer. No package selection or assembly runs after acceptance.
 
@@ -102,5 +126,5 @@ Configure Artifactory/proxy caching to revalidate the root page and preserve imm
 - A failed final write before commit leaves the old page. A lost acknowledgement after commit is recovered by reading the origin: the exact intended page is recognized as success. If read-back is unavailable, the outcome is indeterminate. Inspect it before retrying; the job never performs an unconditional rollback over a potentially newer publication. Any committed candidate points to a verified complete bundle and retains the previous bundle link.
 - Unchanged selections verify existing files/routing without reuploading the ZIP or replacing the page. Retries reuse identical immutable bytes; conflicting bytes fail.
 - Registry and common publisher revisions cannot decrease; changed contents at the same revision are rejected. An older candidate therefore preserves the last successful selection. Deliberate policy resets require a reviewed migration or new destination.
-- New schema-3 bundles use `wpilib-archive-v2` with explicit indefinite authorization. They remain installable without renewal or internet access, using the matching trusted installer/bootstrap; online TUF expiry and rollback checks remain strict when reconnecting. Existing v1 bundles retain their bounded expiry and need the [one-time migration](tuf.md#earlier-bounded-bundles). No automatic deletion is implemented; future retention must protect current/previous selections and permanent-link lifetime commitments.
+- New schema-3 and schema-4 bundles use `wpilib-archive-v2` with explicit indefinite authorization. They remain installable without renewal or internet access, using the matching trusted installer/bootstrap; online TUF expiry and rollback checks remain strict when reconnecting. Existing v1 bundles retain their bounded expiry and need the [one-time migration](tuf.md#earlier-bounded-bundles). No automatic deletion is implemented; future retention must protect current/previous selections and permanent-link lifetime commitments.
 - Tests cover assembly/transfer failures, corruption, public routing, final-write failures, lost acknowledgements, concurrency, retry, multipart completion/abort, missing or mismatched acceptance reports, modified candidates, and stale baselines. Linux native gates passed locally; Windows/macOS gates require GitHub-hosted execution. Live credentials and deployment-specific browser acceptance remain operational setup.

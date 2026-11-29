@@ -206,6 +206,103 @@ class ExternalAssetTests(unittest.TestCase):
             snapshot.file(name, cache)
         self.assertEqual(self.requests, [])
 
+    def test_publication_sidecars_are_private_verified_and_removed_after_failure(self):
+        from installer_tooling.offline_acceptance import prepared_sidecars, verify_sidecars
+        requirement = {'publisher': 'editor', 'package': 'org.example.editor',
+            'file': 'org.example.editor/1.0.0upstream.zip',
+            **{key: self.descriptor[key] for key in ('url', 'download_name', 'size', 'sha256')}}
+        record = {'registry_record': {'signed': {'registry': self.registry}},
+                  'publication': {'signed': {'external_downloads': [requirement]}}}
+        plan = {'current': record, 'previous': copy.deepcopy(record)}
+        self.requests.clear()
+        with self.assertRaisesRegex(RuntimeError, 'worker failed'):
+            with prepared_sidecars(plan) as assets:
+                self.assertEqual(len(assets), 1)  # Same bytes in both bundles need one download.
+                verify_sidecars(plan, assets)
+                self.assertFalse(assets[0].is_relative_to(self.root))
+                with self.assertRaisesRegex(ValueError, 'exact candidate'):
+                    verify_sidecars(plan, [])
+                with self.assertRaisesRegex(ValueError, 'exact candidate'):
+                    verify_sidecars(plan, [*assets, *assets])
+                assets[0].write_bytes(b'corrupt')
+                with self.assertRaisesRegex(ValueError, 'digest/length'):
+                    verify_sidecars(plan, assets)
+                raise RuntimeError('worker failed')
+        self.assertFalse(assets[0].parent.exists())
+        self.assertEqual(self.requests, ['/original%20distribution.zip?download=1'])
+
+    @unittest.skipUnless(os.environ.get('IFW_PATH'), 'Set IFW_PATH to Qt IFW 4.11')
+    def test_exact_offline_publication_gate_acquires_sidecars_and_keeps_last_success(self):
+        from installer_tooling.bundle_publication import prepare_bundle, publish_candidate, read_page
+        from installer_tooling.external_assets import acquire
+        from installer_tooling.offline_acceptance import check_candidate, verify_acceptance
+        from installer_tooling.registry_updates import publish_registry
+        ifw = Path(os.environ['IFW_PATH'])
+        self.registry['profiles'] = {'editor': ['org.example.editor']}
+        source = {'kind': 'registry-source', 'schema': 1, 'registry_id': 'sidecar-publication-gate',
+            **{key: self.registry[key] for key in ('target', 'season', 'channel')},
+            'public_key': keygen(self.root / 'authority.pem'), 'url': (self.root / 'feed/registry.json').as_uri()}
+        publish_registry(self.registry, source, self.root / 'authority.pem', 1, self.root / 'feed')
+        source_path = self.root / 'source.json'
+        atomic_json(source_path, source)
+        destination, private = MemoryStore(), []
+        public_url = 'https://downloads.example.invalid/' + host_target()
+
+        def remember(source, record, cache, **kwargs):
+            private.append(Path(cache))
+            return acquire(source, record, cache, **kwargs)
+
+        def baseline(_url, name, _record, _cache):
+            path = self.root / 'baseline-download.zip'
+            path.write_bytes(destination.objects[name].data)
+            return path
+
+        for revision in (1, 2):
+            if revision == 2:
+                _upstream, record, records = test_data_archives.DataArchiveTests.fixture(self, 'upstream/candidate', revision=2)
+                self.spec['revision'] = revision
+                self.spec['packages'][0].update(version='2.0.0', file_records=records,
+                    external_archive={key: record[key] for key in ('prefix', 'size', 'sha256')} |
+                    {'url': self.origin + '/candidate/' + quote(record['path']), 'download_name': 'editor-2.zip'})
+                atomic_json(self.handoff / 'spec.json', self.spec)
+            publish(self.handoff / 'spec.json', self.store, self.key, self.registry, ifw)
+            candidate = self.root / f'candidate-{revision}'
+            with patch('installer_tooling.bundle_publication.cached_file', side_effect=baseline):
+                plan = prepare_bundle(source, destination, self.root / 'bundle.pem', self.root / 'assembly-cache',
+                                      candidate, public_url, initialize=revision == 1)
+            before = dict(destination.objects)
+            self.requests.clear()
+            with patch('installer_tooling.external_assets.acquire', side_effect=remember):
+                report = check_candidate(candidate, source_path, ifw, self.root / f'native-{revision}',
+                                         self.root / f'acceptance-{revision}.json')
+            self.assertEqual(len(report['external_archives']), revision)
+            self.assertEqual(report['suite'], 3)
+            self.assertEqual(report['inventory']['org.example.editor'], f'{revision}.0.0')
+            self.assertEqual(len(self.requests), revision)  # Acquisition only, never inside the isolated worker.
+            self.assertTrue(all(not path.exists() for path in private))
+            for bad in (report | {'external_archives': []}, report | {'suite': 2}):
+                with self.assertRaisesRegex(ValueError, 'acceptance report'):
+                    verify_acceptance(bad, candidate, plan)
+            self.assertEqual(destination.objects, before)
+            publish_candidate(source, destination, candidate, report, public_url, public_check=lambda *_: None)
+            self.assertTrue(all(value.data != (self.input / 'original distribution.zip').read_bytes()
+                                for value in destination.objects.values()))
+            self.assertEqual(read_page(destination.objects['index.html'].data, source)['current'], plan['current'])
+
+        successful = dict(destination.objects)
+        # A corrupt or disappeared upstream source cannot produce a new passing
+        # report, reuse a stale report, or mutate the previous public download.
+        broken = self.input / 'candidate/original distribution.zip'
+        broken.write_bytes(b'corrupt upstream')
+        failed_report = self.root / 'failed-acceptance.json'
+        atomic_json(failed_report, report)
+        with patch('installer_tooling.external_assets.acquire', side_effect=remember):
+            with self.assertRaises(ValueError):
+                check_candidate(candidate, source_path, ifw, self.root / 'failed-native', failed_report)
+        self.assertFalse(failed_report.exists())
+        self.assertTrue(all(not path.exists() for path in private))
+        self.assertEqual(destination.objects, successful)
+
     @unittest.skipUnless(os.environ.get('IFW_PATH'), 'Set IFW_PATH to Qt IFW 4.11')
     def test_sidecar_bundle_omits_upstream_bytes_and_binds_its_download_list(self):
         ifw = os.environ['IFW_PATH']

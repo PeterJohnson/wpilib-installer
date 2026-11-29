@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import uuid
 import zipfile
 
@@ -19,7 +20,7 @@ from .reference_client import launch
 from .registry_updates import resolve
 from .repository import package_map
 
-SUITE = 2
+SUITE = 3
 CHECKS = ["fresh-install", "profiles", "baseline-install", "offline-upgrade", "older-bundle-no-downgrade"]
 RUNNERS = {"linux-x64": "ubuntu-24.04", "windows-x64": "windows-2022",
            "macos-x64": "macos-15-intel", "macos-arm64": "macos-15"}
@@ -39,6 +40,57 @@ def runner_for(target):
     return RUNNERS[target]
 
 
+def external_requirements(plan):
+    """Exact upstream objects needed by both authenticated candidate and baseline."""
+    from .external_assets import validate_file, validate_source
+    required = {}
+    for role in ('current', 'previous'):
+        if plan[role] is None:
+            continue
+        registry = plan[role]['registry_record']['signed']['registry']
+        for value in plan[role]['publication']['signed'].get('external_downloads', []):
+            source = {key: value[key] for key in ('url', 'download_name')}
+            record = {key: value[key] for key in ('size', 'sha256')}
+            validate_source(source, registry['repositories'][value['publisher']])
+            validate_file(record)
+            prior = required.get(record['sha256'])
+            if prior is not None and prior['record'] != record:
+                raise ValueError('Conflicting external archive lengths')
+            required.setdefault(record['sha256'], {'source': source, 'record': record})
+    return required
+
+
+@contextmanager
+def prepared_sidecars(plan):
+    """Fetch only before isolation; never place upstream bytes in CI artifacts/cache.
+
+    The caller has authenticated the exact candidate and previous download page.
+    A private temporary directory survives just long enough for the isolated worker
+    to import the files, and is removed on both success and failure.
+    """
+    from .external_assets import acquire
+    required = external_requirements(plan)
+    if not required:
+        yield ()
+        return
+    with tempfile.TemporaryDirectory(prefix='wpilib-offline-sidecars-') as tmp:
+        assets = tuple(acquire(value['source'], value['record'], Path(tmp), online=True)
+                       for value in required.values())
+        yield assets
+
+
+def verify_sidecars(plan, assets):
+    required = external_requirements(plan)
+    paths = {Path(path).name: Path(path) for path in assets}
+    if len(paths) != len(assets) or set(paths) != set(required):
+        raise ValueError('Offline acceptance sidecars differ from the exact candidate and baseline')
+    for sha256, value in required.items():
+        path, record = paths[sha256], value['record']
+        if (path.is_symlink() or not path.is_file() or path.stat().st_size != record['size']
+                or digest(path) != sha256):
+            raise ValueError('Offline acceptance sidecar failed digest/length verification')
+
+
 def report_identity(directory, plan):
     current = plan["current"]["publication"]["signed"]
     previous = plan["previous"]
@@ -46,7 +98,8 @@ def report_identity(directory, plan):
             "candidate_sha256": digest(Path(directory) / "candidate.json"),
             "sha256": current["sha256"], "target": current["target"],
             "baseline_sha256": previous["publication"]["signed"]["sha256"] if previous else current["sha256"],
-            "upgrade_mode": "previous-bundle" if previous else "initial-reinstall"}
+            "upgrade_mode": "previous-bundle" if previous else "initial-reinstall",
+            "external_archives": [value['record'] for _, value in sorted(external_requirements(plan).items())]}
 
 
 def verify_acceptance(report, directory, plan):
@@ -82,7 +135,7 @@ def installed_files(root, packages):
     return result
 
 
-def exercise(directory, source, engine, work, report_path, isolation):
+def exercise(directory, source, engine, work, report_path, isolation, assets=()):
     """Runs only inside the OS network restriction, with independent empty caches."""
     from .bundle_publication import load_candidate
     plan = load_candidate(directory, source)
@@ -97,6 +150,7 @@ def exercise(directory, source, engine, work, report_path, isolation):
         pass
     else:
         raise ValueError("Offline network restriction did not block outbound TCP")
+    verify_sidecars(plan, assets)
     work = Path(work)
     media = work / "media"
     for role in ("current", "previous"):
@@ -122,7 +176,7 @@ def exercise(directory, source, engine, work, report_path, isolation):
         log = work / f"operation-{counter}-{command}.log"
         try:
             output = launch(engine_path, snapshots, cache, offline=True, root=root, command=command,
-                            packages=packages, profile=profile, profiles=view.registry.get("profiles"), headless=True)
+                            packages=packages, profile=profile, profiles=view.registry.get("profiles"), headless=True, assets=assets)
             log.write_text(output, encoding="utf-8")
         except Exception as exc:
             log.write_text(str(exc), encoding="utf-8")
@@ -221,33 +275,36 @@ def check_candidate(directory, source_path, ifw, work, report_path):
     if plan["current"]["publication"]["signed"]["target"] != host_target():
         raise ValueError("Native acceptance target does not match this host")
     work.mkdir(parents=True)
-    suffix = ".exe" if os.name == "nt" else ".app" if sys.platform == "darwin" else ""
-    engine = build_installer(ifw, work / ("installer" + suffix))
-    args = [sys.executable, "-m", "installer_tooling.offline_acceptance", "worker", "--candidate", directory,
-            "--source", source_path, "--engine", engine, "--work", work, "--report", report_path]
-    if sys.platform == "linux":
-        # GitHub's Ubuntu AppArmor profile can prohibit unprivileged namespaces.
-        prefix = (["sudo", "-n", "unshare", "-n", "--", "setpriv", "--reuid", str(os.getuid()),
-                   "--regid", str(os.getgid()), "--init-groups", "env",
-                   # setup-python may need its tool-cache shared library directory.
-                   *(f"{name}={os.environ[name]}" for name in ("LD_LIBRARY_PATH", "PYTHONPATH") if name in os.environ)]
-                  if os.environ.get("GITHUB_ACTIONS") == "true"
-                  else ["unshare", "-Urn", "--"])
-        run([*prefix, *args, "--isolation", "network-namespace"], timeout=3600)
-    elif sys.platform == "darwin":
-        run(["sandbox-exec", "-p", "(version 1) (allow default) (deny network*)", *args,
-             "--isolation", "sandbox-exec"], timeout=3600)
-    elif os.name == "nt":
-        profiles = plan["current"]["registry_record"]["signed"]["registry"].get("profiles", {})
-        programs = [Path(sys.executable), executable(engine),
-                    *(work / root / "maintenancetool.exe" for root in ["fresh", "upgraded", *(f"profile-{i}" for i in range(len(profiles)))])]
-        with windows_firewall(programs):
-            run([*args, "--isolation", "program-firewall"], timeout=3600)
-    else:
-        raise ValueError("No native offline isolation for this host")
-    result = json.loads(report_path.read_text())
-    verify_acceptance(result, directory, plan)
-    return result
+    with prepared_sidecars(plan) as assets:
+        suffix = ".exe" if os.name == "nt" else ".app" if sys.platform == "darwin" else ""
+        engine = build_installer(ifw, work / ("installer" + suffix))
+        args = [sys.executable, "-m", "installer_tooling.offline_acceptance", "worker", "--candidate", directory,
+                "--source", source_path, "--engine", engine, "--work", work, "--report", report_path]
+        for asset in assets:
+            args += ["--asset", asset]
+        if sys.platform == "linux":
+            # GitHub's Ubuntu AppArmor profile can prohibit unprivileged namespaces.
+            prefix = (["sudo", "-n", "unshare", "-n", "--", "setpriv", "--reuid", str(os.getuid()),
+                       "--regid", str(os.getgid()), "--init-groups", "env",
+                       # setup-python may need its tool-cache shared library directory.
+                       *(f"{name}={os.environ[name]}" for name in ("LD_LIBRARY_PATH", "PYTHONPATH") if name in os.environ)]
+                      if os.environ.get("GITHUB_ACTIONS") == "true"
+                      else ["unshare", "-Urn", "--"])
+            run([*prefix, *args, "--isolation", "network-namespace"], timeout=3600)
+        elif sys.platform == "darwin":
+            run(["sandbox-exec", "-p", "(version 1) (allow default) (deny network*)", *args,
+                 "--isolation", "sandbox-exec"], timeout=3600)
+        elif os.name == "nt":
+            profiles = plan["current"]["registry_record"]["signed"]["registry"].get("profiles", {})
+            programs = [Path(sys.executable), executable(engine),
+                        *(work / root / "maintenancetool.exe" for root in ["fresh", "upgraded", *(f"profile-{i}" for i in range(len(profiles)))])]
+            with windows_firewall(programs):
+                run([*args, "--isolation", "program-firewall"], timeout=3600)
+        else:
+            raise ValueError("No native offline isolation for this host")
+        result = json.loads(report_path.read_text())
+        verify_acceptance(result, directory, plan)
+        return result
 
 
 def main():
@@ -258,15 +315,18 @@ def main():
     parser.add_argument("--ifw", type=Path)
     parser.add_argument("--engine", type=Path)
     parser.add_argument("--isolation")
+    parser.add_argument("--asset", type=Path, action="append", default=[])
     args = parser.parse_args()
     if args.command == "check":
+        if args.asset:
+            parser.error("check acquires authenticated upstream assets automatically; --asset is worker-only")
         if args.ifw is None:
             parser.error("check requires --ifw")
         check_candidate(args.candidate, args.source, args.ifw, args.work, args.report)
     else:
         if args.engine is None or not args.isolation:
             parser.error("worker requires --engine and --isolation")
-        exercise(args.candidate, json.loads(args.source.read_text()), args.engine, args.work, args.report, args.isolation)
+        exercise(args.candidate, json.loads(args.source.read_text()), args.engine, args.work, args.report, args.isolation, args.asset)
 
 
 if __name__ == "__main__":

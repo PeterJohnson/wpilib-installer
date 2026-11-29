@@ -168,7 +168,9 @@ jobs:
         with:
           name: offline-candidate-${{ matrix.name }}
           path: build/candidate
-      - name: Install and upgrade the exact candidate offline on its native host
+      # The checker acquires declared upstream sidecars into private system temp
+      # storage before network isolation. Do not add that storage to artifacts/cache.
+      - name: Acquire verified sidecars and test the exact candidate offline
         shell: bash
         env:
           REGISTRY_SOURCE: ${{ matrix.source }}

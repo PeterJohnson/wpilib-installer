@@ -62,8 +62,7 @@ local import path before advertising this as a complete editor installation.
 The importer must verify the exact archive and preserve its license and notices;
 a missing sidecar must produce an explicit prerequisite, never an unexpected
 network fetch during offline installation. The shared protocol and native import
-path are implemented below; the real editor recipe, publication gate and extension
-integration still need work. Replacing Microsoft VS Code with a source-derived editor is
+path are implemented below; the real editor recipe and extension integration still need work. Replacing Microsoft VS Code with a source-derived editor is
 a separate compatibility decision, including the licenses of its language extensions.
 
 The shared publisher/composition path now supports an optional `data_archive` on a
@@ -119,12 +118,15 @@ initiates an offline fetch; removal requires no original archive. Native client
 acceptance covers isolated offline installation/upgrades, retained maintenance,
 redirect rejection and offline-to-online updates on all four CI targets.
 
-The separate automated publication gate still needs pre-acquisition of upstream
-sidecars before its isolated worker runs; an external bundle with an empty cache
-cannot pass that gate yet. Do not enable the editor recipe in the production
-registry until this gate and the real editor/layout checks are complete. Older
-clients reject release schema 2 and bundle schema 4. No Microsoft editor binary is
-rehosted by these changes.
+The automated publication gate acquires exact candidate and baseline sidecars into
+private temporary storage before isolating the native worker. It verifies them
+again inside isolation and imports them into independent empty caches for each
+operation. Acceptance suite 3 binds all required archive hashes/lengths. Acquisition,
+verification or installation failure preserves the last successful public bundle;
+no upstream archive enters shared CI caches or uploaded artifacts. Do not enable
+the editor recipe in the production registry until the real editor/layout checks
+are complete. Older clients reject release schema 2 and bundle schema 4. No Microsoft
+editor binary is rehosted by these changes.
 
 The external-asset contract must bind each archive's repository filename, HTTPS
 source, browser download name, length and SHA-256 to the authenticated publisher
