@@ -43,6 +43,12 @@ class OrcaSpeechProbe:
     def __init__(self, args, env, report):
         self.args = args
         self.env = dict(env)
+        self.application_has_x11_display = bool(env.get('DISPLAY'))
+        # Orca 46 still uses XKB through Xwayland on a Wayland desktop. Give
+        # only the reader its display; the application's environment stays
+        # unchanged and the Wayland probe still cannot fall back to X11.
+        if args.orca_display:
+            self.env['DISPLAY'] = args.orca_display
         self.report = report
         self.resources = ExitStack()
         self.processes = []
@@ -122,6 +128,8 @@ class OrcaSpeechProbe:
             self.report['screen_reader'] = {
                 'name': 'Orca', 'version': version, 'output': 'generated speech with null audio',
                 'input': 'external AT-SPI focus and actions', 'observations': self.observations,
+                'application_has_x11_display': self.application_has_x11_display,
+                'reader_has_x11_display': bool(self.env.get('DISPLAY')),
             }
             return self
         except BaseException:

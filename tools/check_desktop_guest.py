@@ -100,6 +100,10 @@ def main(shared):
         probe_env = child_env.copy()
         probe_env.pop('LD_DEBUG', None)
         probe_env['PATH'] = '/usr/bin:/bin'
+        # Orca 46 needs the desktop's Xwayland display for modifier setup.
+        # The probe removes this from the native Wayland application's env.
+        if backend == 'wayland' and 'DISPLAY' in env:
+            probe_env['DISPLAY'] = env['DISPLAY']
         probe_report = shared / (backend + '-atspi-report.json')
         with (shared / (backend + '-atspi.log')).open('w') as probe_log:
             probe = subprocess.run(['/usr/bin/python3', str(shared / 'check_client_atspi.py'),

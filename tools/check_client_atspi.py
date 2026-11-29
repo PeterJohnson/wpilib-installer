@@ -189,6 +189,7 @@ def main():
     parser.add_argument('--orca', action='store_true', help='Also inspect real Orca speech generation with silent audio')
     parser.add_argument('--allow-test-desktop', action='store_true',
                         help='Allow screen-reader hooks and window focus on this disposable desktop')
+    parser.add_argument('--orca-display', help=argparse.SUPPRESS)
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.app, args.work, args.report = args.app.resolve(), args.work.resolve(), args.report.resolve()
@@ -204,6 +205,7 @@ def main():
     args.work.mkdir(parents=True, exist_ok=False)
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(('WPILIB_', 'PYTHON'))}
+    orca_display = args.orca_display or env.get('DISPLAY')
     # Never allow a Wayland probe to pass by falling back to X11.
     env.pop('DISPLAY' if args.backend == 'wayland' else 'WAYLAND_DISPLAY', None)
     for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
@@ -217,6 +219,8 @@ def main():
                '--report', str(args.report), '--timeout', str(args.timeout), '--backend', args.backend]
     if args.orca:
         command.extend(['--orca', '--allow-test-desktop'])
+        if orca_display:
+            command.extend(['--orca-display', orca_display])
     # D-Bus isolation alone is insufficient: at-spi-bus-launcher also owns a
     # socket under XDG_RUNTIME_DIR. Do not collide with the actual desktop bus
     # or a preceding backend test. Keep Unix socket paths short and private.

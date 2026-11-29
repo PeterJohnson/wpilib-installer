@@ -1,7 +1,8 @@
 """Test live Windows contrast settings on an explicitly disposable desktop.
 
 Uses SPI_GETHIGHCONTRAST/SPI_SETHIGHCONTRAST, never registry edits. The original
-flags and scheme are restored in finally. CI must opt in to desktop changes.
+flags and effective system colors are restored in finally. A previously unset
+default scheme can be initialized by Windows; the report records that change. CI must opt in to desktop changes.
 https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-highcontrastw
 """
 import argparse
@@ -24,6 +25,11 @@ def check(args):
     user32 = ctypes.WinDLL('user32', use_last_error=True)
     user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
     user32.SystemParametersInfoW.restype = wintypes.BOOL
+    user32.GetSysColor.argtypes = [ctypes.c_int]
+    user32.GetSysColor.restype = wintypes.DWORD
+
+    def colors():
+        return {str(index): user32.GetSysColor(index) for index in (5, 8, 13, 14, 17)}
 
     def read():
         print('Reading Windows high-contrast settings', flush=True)
@@ -55,9 +61,11 @@ def check(args):
     work.mkdir(parents=True, exist_ok=False)
     report.parent.mkdir(parents=True, exist_ok=True)
     original_flags, original_scheme = read()
+    original_colors = colors()
     with app.open('rb') as stream:
         app_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
-    result = {'schema': 1, 'application_sha256': app_hash, 'checks': [], 'settings_restored': False}
+    result = {'schema': 1, 'application_sha256': app_hash, 'checks': [], 'effective_settings_restored': False,
+              'original_scheme': original_scheme, 'original_colors': original_colors}
     process = None
     ui = work / 'ui.json'
 
@@ -85,9 +93,14 @@ def check(args):
                 ('High Contrast Black', 'contrast-dark', 'high-contrast-dark', ('black', '#ff000000'), ('white', '#ffffffff')),
                 ('High Contrast White', 'contrast-light', 'high-contrast-light', ('white', '#ffffffff'), ('black', '#ff000000')),
             ]:
+                # Windows can update the saved name without applying a new
+                # palette while the high-contrast bit stays on. Toggle off
+                # first, then activate the requested scheme.
+                apply(normal_flags, scheme)
                 apply(normal_flags | 1, scheme)
                 flags, actual_scheme = read()
                 assert flags & 1 and actual_scheme == scheme, (flags, actual_scheme)
+                print(f'Active system colors: {colors()}', flush=True)
                 frame = wait_file(ui.with_suffix('.' + phase + '.json'))
                 assert frame['ui_contrast'] == expected and frame['native_window'], frame
                 assert frame['ui_background'].lower() in background, frame
@@ -117,8 +130,20 @@ def check(args):
             try:
                 apply(original_flags, original_scheme)
                 restored = read()
-                assert restored == (original_flags, original_scheme), restored
-                result['settings_restored'] = True
+                restored_colors = colors()
+                result['restored_scheme'] = restored[1]
+                result['restored_colors'] = restored_colors
+                # An empty original scheme means Windows has not initialized
+                # its default contrast choice. SPI cannot clear it afterward.
+                # Require exact restoration when a choice existed, and always
+                # verify the flags and effective palette on this disposable CI
+                # desktop. Record the initialized name rather than hiding it.
+                assert restored[0] == original_flags, restored
+                assert not original_scheme or restored[1] == original_scheme, restored
+                assert restored_colors == original_colors, restored_colors
+                result['default_scheme_initialized'] = not original_scheme and bool(restored[1])
+                result['effective_settings_restored'] = True
+                result['default_scheme_restored'] = restored[1] == original_scheme
             except Exception as error:
                 result['status'] = 'failed'
                 result['restoration_error'] = str(error)

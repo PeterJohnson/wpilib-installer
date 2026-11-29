@@ -58,7 +58,8 @@ fi
 if [ "$backend" = x11 ]; then
     /usr/bin/python3 tools/orca_speech_probe.py --allow-test-desktop 'Weston Compositor - screen0'
 fi
-unset DISPLAY
+# The probe preserves DISPLAY only for Orca 46's XKB setup. It removes it
+# from the application environment, and the contrast probe does the same.
 /usr/bin/python3 tools/check_client_atspi.py --backend wayland \
     --app "$application" --work "$work" --report "$report" "${orca[@]}"
 

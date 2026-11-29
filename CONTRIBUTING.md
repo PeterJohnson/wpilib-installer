@@ -202,7 +202,9 @@ settings for both palettes on a delivered application. Supply `--app`, `--bundle
 a fresh `--work`, and `--report`. Windows CI additionally runs
 `tools/check_client_windows_contrast.py --allow-desktop-settings` on its disposable
 runner; that test changes actual contrast settings, checks an already-open native
-window, and restores the original flags and scheme in `finally`. Do not use that
+window, and restores the original flags and effective colors in `finally`. If
+Windows initializes a previously unset default contrast scheme, the report records
+that name; an existing scheme must be restored exactly. Do not use that
 opt-in on a desktop whose settings must remain untouched. The Linux Wayland helper
 accepts `--contrast` as a fourth argument to add live portal transitions.
 
