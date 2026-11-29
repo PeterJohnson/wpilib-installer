@@ -31,8 +31,12 @@ def macos_ci_firewall():
     if not re.search(r'^anchor "com\.apple/\*"', pfctl('-sr').stdout, re.MULTILINE):
         raise ValueError('The active PF ruleset lacks the Apple wildcard anchor')
     anchor = 'com.apple/wpilib-offline-' + uuid.uuid4().hex
-    rules = ('pass out quick on lo0 all\n'
-             f'block return out quick proto {{ tcp udp }} all user {os.geteuid()} group {group}\n')
+    # Leave loopback out of the rules entirely. Creating PF state for local
+    # traffic can interfere with the packet's second traversal on macOS.
+    rules = ''.join(
+        f'block return out quick on ! lo0 {family} proto {{ tcp udp }} '
+        f'from any to ! {loopback} user {os.geteuid()} group {group}\n'
+        for family, loopback in (('inet', '127.0.0.0/8'), ('inet6', '::1')))
     token = None
     try:
         pfctl('-a', anchor, '-f', '-', input=rules)

@@ -91,7 +91,12 @@ def check(a):
             else:
                 super().do_GET()
 
-    server = ThreadingHTTPServer(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store')))
+    class Server(ThreadingHTTPServer):
+        # Publisher and payload transfers are concurrent. Allow queued loopback
+        # connections while macOS schedules handler threads during short bursts.
+        request_queue_size = 64
+
+    server = Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store')))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
 
     def report():

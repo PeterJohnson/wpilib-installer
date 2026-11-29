@@ -33,8 +33,9 @@ class MacOSFirewallTests(unittest.TestCase):
                 self.assertEqual(prefix[:5], ['sudo', '-n', '-E', sys.executable, '-c'])
                 self.assertIn('os.setgroups([1]); os.setgid(1); os.setuid(501); os.execvpe', prefix[5])
                 rules = control.call_args_list[1].kwargs['input']
-                self.assertIn('pass out quick on lo0 all', rules)
-                self.assertIn('proto { tcp udp } all user 501 group 1', rules)
+                self.assertIn('on ! lo0 inet proto { tcp udp } from any to ! 127.0.0.0/8 user 501 group 1', rules)
+                self.assertIn('on ! lo0 inet6 proto { tcp udp } from any to ! ::1 user 501 group 1', rules)
+                self.assertNotIn('pass ', rules)
                 raise RuntimeError('child failed')
         calls = control.call_args_list
         self.assertEqual(calls[-2].args[2:], ('-F', 'rules'))

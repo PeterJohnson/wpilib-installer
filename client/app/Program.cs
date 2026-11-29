@@ -611,6 +611,7 @@ internal sealed class ManagerWindow : Window
         catch (Exception e)
         {
             InvalidateCatalog();
+            Console.Error.WriteLine(e);
             error = e.Message;
             status.Text = "Unable to complete: " + error;
             // Keep the full error available when the persistent status needs to
