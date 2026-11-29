@@ -43,10 +43,27 @@ Do not blindly re-run the legacy installer's setup steps. Inventory them and ass
 The pinned Linux alpha-7/alpha-8 legacy payloads contain the WPILib, C++, Java language,
 Java debugger and Java dependency VSIX files. Their `installUtils/vscodeConfig.json`
 identifies VS Code `1.134.0` as a separate download, including its platform lengths
-and SHA-256 digests. The editor recipe must include that locked download in a
-complete offline bundle; the VSIX files alone are not the editor runtime. The two
+and SHA-256 digests. The VSIX files alone are not the editor runtime. The two
 releases share the editor and Java extensions, while the WPILib and C++ extensions
 change. Preserve those independent version identities when constructing upgrade tests.
+
+The pinned Linux editor's `resources/app/LICENSE.rtf` contains the same restriction
+on sharing/publishing the product as Microsoft's [VS Code binary license](https://code.visualstudio.com/license)
+(section 5). The source repository's MIT license is not the binary distribution's
+license. Do not assume that the distribution publisher may rehost/repack this
+archive or put it in a publicly hosted offline ZIP. A separately established
+redistribution authorization would need to be recorded before doing so.
+
+The development design should preserve direct acquisition from Microsoft's locked
+URL. The browser download page can list the matching editor archive beside the
+WPILib bundle, with its exact version, length and digest; users transfer both files
+to the offline machine. Implement authenticated external-asset descriptors and a
+local import path before advertising this as a complete editor installation.
+The importer must verify the exact archive and preserve its license and notices;
+a missing sidecar must produce an explicit prerequisite, never an unexpected
+network fetch during offline installation. This external-asset path is still
+implementation work. Replacing Microsoft VS Code with a source-derived editor is
+a separate compatibility decision, including the licenses of its language extensions.
 
 The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
 from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a
