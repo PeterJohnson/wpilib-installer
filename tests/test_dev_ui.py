@@ -65,6 +65,11 @@ class DevUiTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         check_report(report)
             report.write_text(json.dumps(value))
+            compact = report.with_suffix('.compact.json')
+            compact.write_text(json.dumps({**value, 'package_labels': {'sdk': 'SDK'}, 'profile_visible': False}))
+            with self.assertRaisesRegex(ValueError, 'Use-case selection is hidden'):
+                check_report(report)
+            compact.write_text(json.dumps(value))
             screenshot.unlink()
             with self.assertRaises(ValueError):
                 check_report(report)

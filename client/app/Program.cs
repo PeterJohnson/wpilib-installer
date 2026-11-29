@@ -141,6 +141,18 @@ internal sealed class ManagerWindow : Window
     };
     readonly Expander details = new() { Header = "Show details", IsExpanded = false };
     readonly StackPanel inputs = new() { Spacing = 12 };
+    readonly Expander sourceDetails = new()
+    {
+        Header = "Source and installation folder",
+        IsExpanded = true,
+    };
+    readonly TextBlock sourceSummary = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        MaxLines = 2,
+        IsVisible = false,
+    };
     readonly HashSet<string> selected;
     JsonObject? result;
     string? error;
@@ -255,13 +267,14 @@ internal sealed class ManagerWindow : Window
             };
             actions.Children.Add(button);
         }
-        inputs.Children.Add(new TextBlock { Text = "Installation folder" });
-        inputs.Children.Add(Row(folder, browseFolder));
-        inputs.Children.Add(new TextBlock { Text = "Package source" });
-        inputs.Children.Add(source);
-        inputs.Children.Add(new TextBlock { Text = "Offline bundle ZIP" });
-        inputs.Children.Add(Row(media, browseBundle));
-        inputs.Children.Add(
+        var sourceInputs = new StackPanel { Spacing = 12 };
+        sourceInputs.Children.Add(new TextBlock { Text = "Installation folder" });
+        sourceInputs.Children.Add(Row(folder, browseFolder));
+        sourceInputs.Children.Add(new TextBlock { Text = "Package source" });
+        sourceInputs.Children.Add(source);
+        sourceInputs.Children.Add(new TextBlock { Text = "Offline bundle ZIP" });
+        sourceInputs.Children.Add(Row(media, browseBundle));
+        sourceInputs.Children.Add(
             new Expander
             {
                 Header = "Additional upstream downloads",
@@ -284,6 +297,21 @@ internal sealed class ManagerWindow : Window
                 },
             }
         );
+        sourceDetails.Content = sourceInputs;
+        sourceDetails.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == Expander.IsExpandedProperty)
+            {
+                sourceSummary.IsVisible = !sourceDetails.IsExpanded;
+            }
+        };
+        Avalonia.Automation.AutomationProperties.SetName(
+            sourceSummary,
+            "Package source and installation folder"
+        );
+        inputs.Children.Add(sourceDetails);
+        inputs.Children.Add(sourceSummary);
+        UpdateSourceSummary();
         inputs.Children.Add(new TextBlock { Text = "Use case" });
         inputs.Children.Add(profile);
         inputs.Children.Add(selectionSummary);
@@ -601,7 +629,13 @@ internal sealed class ManagerWindow : Window
             status.Text = "Operation completed successfully.";
             if (result["packages"] is JsonObject packages)
             {
+                bool firstCatalog = catalog is null;
                 catalog = packages;
+                UpdateSourceSummary();
+                if (firstCatalog)
+                {
+                    sourceDetails.IsExpanded = false;
+                }
                 var downloads = result["external_downloads"]?.AsArray() ?? new JsonArray();
                 upstreamDownloads.IsVisible = downloads.Count > 0;
                 upstreamDownloads.Text = string.Join(
@@ -735,13 +769,27 @@ internal sealed class ManagerWindow : Window
                 ? "No local archives selected. Verified cached archives can also be used."
                 : string.Join(Environment.NewLine, assets.Select(Path.GetFileName));
 
+    void UpdateSourceSummary()
+    {
+        var sourceName = source.SelectedItem?.ToString() ?? "Last installation source";
+        var summary = sourceName + " • " + folder.Text;
+        if (source.SelectedIndex == 1 && !string.IsNullOrEmpty(media.Text))
+        {
+            summary += Environment.NewLine + Path.GetFileName(media.Text);
+        }
+        sourceSummary.Text = summary;
+        ToolTip.SetTip(sourceSummary, summary);
+    }
+
     void InvalidateCatalog()
     {
+        UpdateSourceSummary();
         if (catalog is null)
         {
             return;
         }
         catalog = null;
+        sourceDetails.IsExpanded = true;
         upstreamDownloads.Text = "";
         upstreamDownloads.IsVisible = false;
         selection = null;
@@ -843,6 +891,9 @@ internal sealed class ManagerWindow : Window
             ["result"] = result?.DeepClone(),
             ["error"] = error,
             ["status_text"] = status.Text,
+            ["source_details_expanded"] = sourceDetails.IsExpanded,
+            ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
+            ["profile_visible"] = WithinClient(profile),
             ["status_visible"] = WithinClient(status),
             ["cancel_visible"] = cancelOperation.IsVisible && WithinClient(cancelOperation),
             ["cancel_enabled"] = cancelOperation.IsEnabled,
