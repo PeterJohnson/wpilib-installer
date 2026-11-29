@@ -38,7 +38,7 @@ def compose(spec_paths, output, expected_components):
                 raise ValueError('Recipe payload escapes its release directory')
             records = inventory(payload)
             packages.append(dict(package, file_records=records, owned_files=sorted(records)))
-            sources.append(payload)
+            sources.append((payload, path.parent))
     validate_packages(packages, expected)
     if {p['id'] for p in packages} != expected:
         raise ValueError('Recipe outputs do not contain the complete expected publisher catalog')
@@ -47,12 +47,17 @@ def compose(spec_paths, output, expected_components):
         stage = Path(tmp) / 'release'
         stage.mkdir()
         composed = []
-        for package, payload in zip(packages, sources):
+        for package, (payload, source_base) in zip(packages, sources):
             destination = stage / package['id']
             shutil.copytree(payload, destination, symlinks=True)
             if inventory(destination) != package['file_records']:
                 raise ValueError('Recipe payload changed during composition')
             package = dict(package, payload=package['id'])
+            if 'data_archive' in package:
+                from .data_archives import stage as stage_archive
+                copied = stage_archive(package['data_archive'], source_base,
+                                       package['file_records'], stage / 'archives' / package['id'])
+                package['data_archive'] = dict(package['data_archive'], path=copied.relative_to(stage).as_posix())
             package.pop('file_records')
             package.pop('owned_files')
             composed.append(package)

@@ -65,11 +65,30 @@ network fetch during offline installation. This external-asset path is still
 implementation work. Replacing Microsoft VS Code with a source-derived editor is
 a separate compatibility decision, including the licenses of its language extensions.
 
-Qt IFW can consume the original ZIP/tar.gz as its data archive without recompression.
-A generated component script can scope its extraction to a package-owned directory;
-Qt still records the extracted files for removal. Use that mechanism for the external
-asset path, preserving the signed upstream archive digest through acquisition and
-installation. It avoids introducing a second extraction/install engine in the client.
+The shared publisher/composition path now supports an optional `data_archive` on a
+package alongside its ordinary `payload` directory. The record contains `path`
+(relative to `spec.json`), `prefix` (a literal install-relative directory), `size`,
+and `sha256`. For example, an archive rooted at `VSCode-linux-x64/` with prefix
+`editor` must exactly match a normalized payload rooted at
+`editor/VSCode-linux-x64/`. ZIP and tar.gz inputs retain their original bytes.
+
+Publication copies and hashes the input, safely extracts it for comparison with
+all declared payload records, and rejects differences in names, content, executable
+modes or contained symlinks. A generated Qt component script extracts the original
+archive under the prefix; Qt owns installation, replacement and removal. After
+`repogen`, publication checks that the archive digest and length still match.
+Composition and `release.tar` preserve the archive and rewrite only its local
+handoff path. Inputs requiring extended-attribute restoration are not supported by
+this unchanged-archive mode yet; the existing normalized macOS recipes remain the
+path for those packages. Native tests exercise both formats, version replacement,
+obsolete-file removal, failed-publication preservation and uninstall.
+
+This establishes the extraction mechanism for the external-asset path without a
+second client installation engine. **Current publication still hosts every archive
+and current offline assembly includes its bytes.** Do not enable Microsoft VS Code
+with this mode until the external acquisition/sidecar contract below is implemented
+or separate redistribution authorization is recorded. No editor recipe is enabled
+by this packaging change.
 
 The external-asset contract must bind each archive's repository filename, HTTPS
 source, browser download name, length and SHA-256 to the authenticated publisher

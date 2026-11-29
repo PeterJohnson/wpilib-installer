@@ -103,6 +103,7 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
         for package in spec["packages"]:
             p = dict(package)
             payload = spec_path.parent / p.pop("payload")
+            p.pop("data_archive", None)  # Local handoff paths are never release metadata.
             if not payload.is_dir():
                 raise ValueError(f"Missing payload directory: {payload}")
             p["file_records"] = payload_inventory(payload)
@@ -121,24 +122,36 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
             p["owned_files"] = sorted(p["file_records"])
             metadata.append(p)
         validate_packages(metadata, registry["repositories"][publisher]["components"])
+        preserved_archives = {}
         for package, p in zip(spec["packages"], metadata):
             package_dir = packages_dir / p["id"]
             (package_dir / "meta").mkdir(parents=True)
-            shutil.copytree(spec_path.parent / package["payload"], package_dir / "data", symlinks=True)
+            if "data_archive" in package:
+                from .data_archives import stage
+                archive = stage(package["data_archive"], spec_path.parent, p["file_records"], package_dir / "data")
+                preserved_archives[p["id"] + "/" + p["version"] + archive.name] = package["data_archive"]
+            else:
+                shutil.copytree(spec_path.parent / package["payload"], package_dir / "data", symlinks=True)
             xml = ET.Element("Package")
             for tag, value in {"DisplayName": p["name"], "Description": p.get("description", p["name"]),
                                "Version": p["version"], "ReleaseDate": p.get("release_date", "2026-11-26"), "Default": "false"}.items():
                 ET.SubElement(xml, tag).text = value
+            script = "function Component() {}\n"
+            if "data_archive" in package:
+                prefix = package["data_archive"]["prefix"]
+                script += ('Component.prototype.createOperationsForArchive = function(archive) {\n'
+                           '    component.addOperation("Extract", archive, ' + json.dumps("@TargetDir@/" + prefix) + ');\n'
+                           '};\n')
             if p.get("macos_xattr_script"):
                 # Qt owns the files and their uninstall/rollback operations. The
                 # extra operation restores attributes attached to those files;
                 # deleting the owned files also deletes their attributes.
                 path = "@TargetDir@/" + str(safe_path(p["macos_xattr_script"]))
-                script = ('function Component() {}\n'
-                          'Component.prototype.createOperations = function() {\n'
+                script += ('Component.prototype.createOperations = function() {\n'
                           '    component.createOperations();\n'
                           '    component.addOperation("Execute", "/bin/sh", ' + json.dumps(path) + ', "@TargetDir@");\n'
                           '};\n')
+            if "data_archive" in package or p.get("macos_xattr_script"):
                 (package_dir / "meta" / "install.js").write_text(script, encoding="utf-8")
                 ET.SubElement(xml, "Script").text = "install.js"
             deps = p.get("dependencies", {})
@@ -152,6 +165,9 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
         run([tool(ifw, "repogen"), "--archive-format", archive_format, "-p", packages_dir, repo], timeout=900)
         files = {f.relative_to(repo).as_posix(): {"sha256": digest(f), "size": f.stat().st_size}
                  for f in sorted(repo.rglob("*")) if f.is_file()}
+        for name, record in preserved_archives.items():
+            if files.get(name) != {field: record[field] for field in ("sha256", "size")}:
+                raise ValueError("Qt changed the locked data archive during publication")
         manifest = {"schema": 1, "publisher": publisher, "target": target,
                     "season": spec["season"], "channel": spec["channel"], "revision": revision,
                     "packages": metadata, "files": files}
