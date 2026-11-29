@@ -5,10 +5,11 @@ from the pinned 2027 alpha-7/alpha-8 legacy releases or matching producer Maven
 outputs. It covers Linux x64, Windows x64, Intel macOS and Apple Silicon. The
 recipe emits a **core publisher fragment**, not a complete core release.
 
-This component is not enabled in a production registry or in the installed-client
-SDK acceptance workflow. Its compiler dependency remains inactive until the
-[Linux debugger runtime gap](../toolchains/README.md#runtime-acceptance-still-required)
-and native compiler installation/lifecycle checks are resolved.
+This component is not enabled in a production registry. The installed-client
+SDK workflow now includes its native build and lifecycle gate. The corrected
+[Linux debugger recipe](../toolchains/README.md) supplies the compiler dependency
+without a host Python runtime; production activation requires the complete
+native acceptance matrix to pass.
 
 ## Ownership and dependencies
 
@@ -20,13 +21,18 @@ requires the pinned Gradle and JDK. The Systemcore compiler/sysroot remains an
 independent `toolchains` publisher component. There are no roboRIO artifacts;
 Romi and XRP remain separate catalog work.
 
-| C++ package | GradleRIO package | Shared SDK | Systemcore toolchain |
-| --- | --- | --- | --- |
-| `2027.0.7.1` | `2027.0.7.3` | `2027.0.7.2` | `14.3.0.1` |
-| `2027.0.8.1` | `2027.0.8.3` | `2027.0.8.2` | `14.3.0.1` |
+| Platform | C++ package | GradleRIO package | Shared SDK | Systemcore toolchain |
+| --- | --- | --- | --- | --- |
+| Linux | `2027.0.7.2` | `2027.0.7.3` | `2027.0.7.2` | `14.3.0.2` |
+| Linux | `2027.0.8.2` | `2027.0.8.3` | `2027.0.8.2` | `14.3.0.2` |
+| Windows/macOS | `2027.0.7.1` | `2027.0.7.3` | `2027.0.7.2` | `14.3.0.1` |
+| Windows/macOS | `2027.0.8.1` | `2027.0.8.3` | `2027.0.8.2` | `14.3.0.1` |
 
 These initial contracts use exact versions. Both legacy releases contain the
-same compiler; they cannot establish a compiler upgrade test. Broader compiler
+same compiler. Linux acceptance separately installs the original `14.3.0.1`
+compiler from an older authenticated registry and upgrades it to `14.3.0.2`
+before adding the full SDK. The two library cohorts then share the corrected
+compiler. Windows/macOS do not claim a compiler upgrade when only libraries change. Broader compiler
 compatibility ranges require an explicit ABI policy and acceptance evidence.
 The SDK lock preserves each Maven archive byte-for-byte, including upstream
 notices, and adds the pinned allwpilib license and third-party notice text under
@@ -86,7 +92,8 @@ need native verification for this C++ slice.
 
 Before activation, require native Windows/macOS/Linux builds and runtime tests
 from an installed package set, baseline-to-candidate upgrades, retained-cache
-maintenance after deleting original media, and uninstall. The existing Java,
-tool and documentation workflow does not substitute for this C++ gate. Controller
+maintenance after deleting original media, and uninstall. The expanded SDK workflow exercises these C++ operations alongside Java, tools
+and documentation. Linux debugger acceptance uses an emulated remote AArch64
+target; Windows/macOS check native debugger startup and relocation. Controller
 binary generation does not establish deployment or execution on physical
 Systemcore hardware.

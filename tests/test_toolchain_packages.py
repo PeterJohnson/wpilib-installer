@@ -13,6 +13,7 @@ from unittest.mock import patch
 import zipfile
 
 from installer_tooling.common import digest
+from installer_tooling.gdb_rebuild import GDB, SOURCE_BUNDLE, BUILD_INFO
 from installer_tooling.payload import inventory
 from installer_tooling.toolchain_notices import SEPARATOR
 from installer_tooling.toolchain_packages import (
@@ -168,6 +169,90 @@ class ToolchainPackageTests(unittest.TestCase):
         self.assertFalse((output / 'unrelated').exists())
         with tarfile.open(output / FIREWALL_ARCHIVE) as tar:
             self.assertEqual(tar.getnames(), definition['archived_files'])
+
+
+    def debugger_fixture(self):
+        self.files[GDB] = b'original debugger'
+        self.raw[GDB] = {'type':'file', 'size':len(self.files[GDB]),
+                         'sha256':hashlib.sha256(self.files[GDB]).hexdigest(),
+                         'executable':os.name != 'nt'}
+        self.write_archive(self.archive)
+        self.definition['archive'] = self.pin(self.archive)
+        # Preserve the original version alongside the new recipe.
+        replacement = copy.deepcopy(self.definition)
+        replacement['package']['version'] = '14.3.0.2'
+        payload = self.root / 'debugger'
+        for name, content in ((GDB, b'corrected debugger'), (SOURCE_BUNDLE, b'corresponding sources'),
+                              (BUILD_INFO, b'build provenance')):
+            path = payload / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            path.chmod(0o755 if name == GDB else 0o644)
+        replacement['debugger_files'] = inventory(payload)
+        self.lock['releases']['v2'] = {'source':{'commit':'a'*40, 'tag':'v1'},
+                                      'targets':{'linux-x64':replacement}}
+        self.save()
+        return payload, replacement
+
+    def test_locked_debugger_producer_and_legacy_paths_match(self):
+        payload, replacement = self.debugger_fixture()
+        outer = self.root / 'legacy.tar.gz'
+        with tarfile.open(outer, 'w:gz') as stream:
+            member = tarfile.TarInfo('artifacts.tar.gz')
+            member.size = self.archive.stat().st_size
+            with self.archive.open('rb') as source:
+                stream.addfile(member, source)
+        replacement['legacy_sources']['legacy'] = {'archive':self.pin(outer), 'artifacts_member':'artifacts.tar.gz'}
+        self.save()
+        with patch('installer_tooling.sdk_packages.cached_file', side_effect=AssertionError('network used')):
+            producer = normalize(self.lock_path, 'v2', 'linux-x64', self.root / 'producer', self.cache,
+                                 offline=True, debugger_inputs=payload)
+            legacy = normalize(self.lock_path, 'v2', 'linux-x64', self.root / 'legacy', self.cache,
+                               offline=True, debugger_inputs=payload, legacy_release='legacy')
+            spec = package_inputs(self.lock_path, 'v2', 'linux-x64', producer, self.root / 'release', revision=2)
+        self.assertEqual(inventory(producer), inventory(legacy))
+        self.assertEqual((producer / GDB).read_bytes(), b'corrected debugger')
+        self.assertEqual((producer / self.compiler).read_bytes(), self.files[self.compiler])
+        package = json.loads(spec.read_text())['packages'][0]
+        self.assertEqual(package['version'], '14.3.0.2')
+        self.assertEqual(package['upstream']['tag'], 'v1')
+        self.assertEqual(package['upstream']['debugger_files'], inventory(payload))
+        original = release_definition(self.lock_path, 'v1', 'linux-x64')[2]['package']
+        self.assertEqual(original['version'], '14.3.0.1')
+        self.assertEqual(original['files'][GDB], self.raw[GDB])
+
+    def test_debugger_inputs_are_required_exactly_and_reverified(self):
+        payload, _ = self.debugger_fixture()
+        for tag, supplied in (('v2', None), ('v1', payload)):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'exactly when'):
+                normalize(self.lock_path, tag, 'linux-x64', self.root / 'rejected', self.cache,
+                          offline=True, debugger_inputs=supplied)
+        (payload / GDB).write_bytes(b'changed debugger')
+        with self.assertRaisesRegex(ValueError, 'locked replacement'):
+            normalize(self.lock_path, 'v2', 'linux-x64', self.root / 'rejected', self.cache,
+                      offline=True, debugger_inputs=payload)
+        self.assertFalse((self.root / 'rejected').exists())
+
+    def test_debugger_cannot_hide_corrupt_upstream_or_replace_compiler(self):
+        payload, replacement = self.debugger_fixture()
+        self.write_archive(self.archive, changed=GDB)
+        replacement['archive'] = self.pin(self.archive)
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'member content differs'):
+            normalize(self.lock_path, 'v2', 'linux-x64', self.root / 'rejected', self.cache,
+                      offline=True, debugger_inputs=payload)
+        self.assertFalse((self.root / 'rejected').exists())
+        replacement['debugger_files'][self.compiler] = replacement['debugger_files'].pop(GDB)
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'Invalid locked Linux debugger'):
+            release_definition(self.lock_path, 'v2', 'linux-x64')
+
+    def test_debugger_revision_cannot_redefine_original_version(self):
+        _, replacement = self.debugger_fixture()
+        replacement['package']['version'] = '14.3.0.1'
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'Same-version'):
+            release_definition(self.lock_path, 'v2', 'linux-x64')
 
 
 if __name__ == '__main__':

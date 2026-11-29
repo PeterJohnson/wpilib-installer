@@ -13,6 +13,21 @@ on:
         default: false
   pull_request:
     paths:
+      - 'packaging/cpp/**'
+      - 'packaging/toolchains/**'
+      - 'packaging/wpilib-cpp-lock.json'
+      - 'packaging/wpilib-toolchain-lock.json'
+      - 'tooling/installer_tooling/cpp_packages.py'
+      - 'tooling/installer_tooling/toolchain_packages.py'
+      - 'tooling/installer_tooling/gdb_rebuild.py'
+      - 'tools/sdk_cpp_acceptance.py'
+      - 'tools/check_linux_debugger.py'
+      - 'tools/containers/cpp-build.Dockerfile'
+      - 'tools/containers/gdb-runtime.Dockerfile'
+      - 'tests/test_cpp_packages.py'
+      - 'tests/test_toolchain_packages.py'
+      - 'tests/test_gdb_rebuild.py'
+      - '.github/workflows/linux-debugger.yml'
       - 'client/**'
       - 'tools/build_client.py'
       - 'packaging/sdk/**'
@@ -51,6 +66,21 @@ on:
       - '.github/workflows/sdk-packages.yml'
   push:
     paths:
+      - 'packaging/cpp/**'
+      - 'packaging/toolchains/**'
+      - 'packaging/wpilib-cpp-lock.json'
+      - 'packaging/wpilib-toolchain-lock.json'
+      - 'tooling/installer_tooling/cpp_packages.py'
+      - 'tooling/installer_tooling/toolchain_packages.py'
+      - 'tooling/installer_tooling/gdb_rebuild.py'
+      - 'tools/sdk_cpp_acceptance.py'
+      - 'tools/check_linux_debugger.py'
+      - 'tools/containers/cpp-build.Dockerfile'
+      - 'tools/containers/gdb-runtime.Dockerfile'
+      - 'tests/test_cpp_packages.py'
+      - 'tests/test_toolchain_packages.py'
+      - 'tests/test_gdb_rebuild.py'
+      - '.github/workflows/linux-debugger.yml'
       - 'client/**'
       - 'tools/build_client.py'
       - 'packaging/sdk/**'
@@ -90,7 +120,12 @@ on:
 permissions:
   contents: read
 jobs:
-  native-java:
+  linux-debugger:
+    if: inputs.preflight_only != true && (!inputs.runner || inputs.runner == 'all' || inputs.runner == 'ubuntu-24.04')
+    uses: ./.github/workflows/linux-debugger.yml
+  native-sdk:
+    needs: linux-debugger
+    if: always() && !cancelled() && (needs.linux-debugger.result == 'success' || needs.linux-debugger.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -118,7 +153,7 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_windows_ci_firewall tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies
+        run: python -m unittest tests.test_windows_ci_firewall tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies tests.test_cpp_packages tests.test_toolchain_packages tests.test_gdb_rebuild
       - name: Install pinned macOS headless test browser
         if: runner.os == 'macOS'
         shell: bash
@@ -175,12 +210,32 @@ jobs:
           with socket.create_connection(('github.com', 443), timeout=10):
               pass
           PYTHON
+      - name: Receive the verified Linux debugger source-build artifact
+        if: runner.os == 'Linux' && inputs.preflight_only != true
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-gdb-candidate
+          path: build/gdb-candidate
+      - name: Extract the executable-preserving debugger handoff
+        if: runner.os == 'Linux' && inputs.preflight_only != true
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import json
+          from pathlib import Path
+          from installer_tooling.release_archive import extract
+          from installer_tooling.payload import inventory
+          extract('build/gdb-candidate/debugger.tar', 'build/gdb-inputs')
+          assert inventory('build/gdb-inputs') == json.loads(Path('build/gdb-candidate/inventory.json').read_text())
+          PYTHON
       - name: Import the pinned pair and assemble independent publisher bundles
         if: inputs.preflight_only != true
         shell: bash
         run: |
           mkdir -p build
-          python -u tools/check_sdk_packages.py prepare --tools-lock packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
+          args=(--tools-lock packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json --cpp-lock packaging/wpilib-cpp-lock.json)
+          if [ "$RUNNER_OS" = Linux ]; then args+=(--debugger-inputs build/gdb-inputs); fi
+          python -u tools/check_sdk_packages.py prepare "${args[@]}" --work build/sdk-check --cache build/sdk-downloads --discard-downloads 2>&1 | tee build/sdk-prepare.log
       - name: Build self-contained manager with disposable SDK trust
         if: inputs.preflight_only != true
         shell: bash
@@ -189,6 +244,8 @@ jobs:
       - if: runner.os == 'Linux' && inputs.preflight_only != true
         run: |
           docker pull ubuntu:26.04
+          docker build -f tools/containers/cpp-build.Dockerfile -t wpilib-cpp-build:26.04 .
+          docker build -f tools/containers/gdb-runtime.Dockerfile -t wpilib-gdb-runtime:26.04 .
           docker build -f tools/containers/native-tools.Dockerfile -t wpilib-native-tools-runtime:26.04 .
           docker build -f tools/containers/documentation.Dockerfile -t wpilib-documentation-acceptance:12 .
       - name: Require offline installation, real SDK builds, upgrades and retained maintenance
@@ -202,7 +259,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: java-sdk-${{ matrix.os }}-results
+          name: sdk-${{ matrix.os }}-results
           retention-days: 14
           path: |
             build/sdk-browser-preflight/**
@@ -212,6 +269,10 @@ jobs:
             build/sdk-check/sdk-report.json
             build/sdk-check/native/*.log
             build/sdk-check/native/*/closure.json
+            build/sdk-check/native/*/*.log
+            build/sdk-check/native/*/cpp-report.json
+            build/sdk-check/native/*/runtime-report.json
+            build/sdk-check/native/*/native-layout.json
             build/sdk-check/native/*tool*windows/**
             build/sdk-check/native/*documentation-browser/**
             build/sdk-check/native/documentation-only-browser/**

@@ -15,6 +15,7 @@ import zipfile
 
 from .common import atomic_json, canonical, digest, safe_path, version
 from .dashboard_packages import binary_architectures
+from .gdb_rebuild import GDB, SOURCE_BUNDLE, BUILD_INFO
 from .package_licenses import read_source, validate as validate_licenses
 from .payload import inventory, validate_ownership, validate_records
 from .sdk_packages import TARGETS, extract_artifacts, release_tar, verified_archive
@@ -49,7 +50,18 @@ def release_definition(lock_path, release, target):
         if any(not n.startswith('systemcore/share/licenses/') and n != FIREWALL_ARCHIVE for n in additions):
             raise ValueError('Unexpected toolchain normalization output')
         validate_ownership([*selected, *additions])
-        package['files'] = selected | additions
+        debugger = definition.get('debugger_files', {})
+        if debugger:
+            validate_records(debugger)
+            if (target != 'linux-x64' or set(debugger) != {GDB, SOURCE_BUNDLE, BUILD_INFO}
+                    or GDB not in selected or set(debugger) & set(selected) != {GDB}
+                    or set(debugger) & set(additions)
+                    or any(record['type'] != 'file' for record in debugger.values())
+                    or debugger[GDB]['executable'] != raw[GDB]['executable']
+                    or debugger[SOURCE_BUNDLE]['executable'] or debugger[BUILD_INFO]['executable']):
+                raise ValueError('Invalid locked Linux debugger replacement')
+            validate_ownership([*(name for name in selected if name != GDB), *additions, *debugger])
+        package['files'] = selected | additions | debugger
         validate_records(package['files'])
         if (package['id'] != COMPONENT or package['dependencies'] != {}
                 or package['executable'] not in selected):
@@ -164,8 +176,13 @@ def _normalize_archive(archive, definition, target, destination, *, legacy=False
                         tar.addfile(info, stream)
 
 
-def normalize(lock_path, release, target, output, cache, *, archive=None, offline=False, legacy_release=None):
+def normalize(lock_path, release, target, output, cache, *, archive=None, offline=False, legacy_release=None, debugger_inputs=None):
     lock, upstream, definition = release_definition(lock_path, release, target)
+    debugger = definition.get('debugger_files', {})
+    if bool(debugger) != (debugger_inputs is not None):
+        raise ValueError('Supply debugger inputs exactly when the selected recipe requires them')
+    if debugger and inventory(debugger_inputs) != debugger:
+        raise ValueError('Debugger inputs differ from the locked replacement')
     output = Path(output).resolve()
     if output.exists():
         raise ValueError('Normalized toolchain directory must be new')
@@ -190,6 +207,13 @@ def normalize(lock_path, release, target, output, cache, *, archive=None, offlin
                 raise ValueError('Toolchain payload conflicts with required notices')
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(notices / name, dest)
+        # Validate the complete original archive before replacing its debugger;
+        # a correct replacement must never hide corrupt upstream compiler bytes.
+        for name in debugger:
+            dest = tree / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.unlink(missing_ok=True)
+            shutil.copy2(Path(debugger_inputs) / name, dest)
         if inventory(tree) != definition['package']['files']:
             raise ValueError('Normalized toolchain differs from the installed-layout lock')
         tree.rename(output)
@@ -229,9 +253,11 @@ def package_inputs(lock_path, release, target, inputs, output, *, revision, seas
         licenses = prepare_notices(lock['notices'], Path(tmp) / 'notices', notice_cache, offline=True)
         spec = {k: package[k] for k in ('id', 'name', 'version', 'dependencies', 'release_date')}
         spec.update(description=package['name'], payload=COMPONENT, licenses=licenses,
-                    upstream={**upstream['source'], 'tag': release, 'asset': definition['archive'],
+                    upstream={**upstream['source'], 'tag': upstream['source'].get('tag', release), 'asset': definition['archive'],
                               'executable': package['executable']},
                     recipe_sha256=hashlib.sha256(canonical(package)).hexdigest())
+        if definition.get('debugger_files'):
+            spec['upstream']['debugger_files'] = definition['debugger_files']
         atomic_json(stage / 'spec.json', {'publisher':'toolchains', 'target':target, 'season':season,
                     'channel':channel, 'revision':revision, 'archive_format':'tar.gz', 'packages':[spec]})
         atomic_json(stage / 'provenance.json', {'release':release, 'source':upstream['source'],
@@ -249,6 +275,7 @@ def main():
     parser.add_argument('--target', choices=TARGETS, required=True)
     parser.add_argument('--inputs', type=Path)
     parser.add_argument('--archive', type=Path)
+    parser.add_argument('--debugger-inputs', type=Path, help='Exact locked Linux debugger replacement payload')
     parser.add_argument('--cache', type=Path, default=Path('build/upstream-cache'))
     parser.add_argument('--offline', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
@@ -272,7 +299,8 @@ def main():
         if args.action == 'normalize' and args.legacy_release:
             parser.error('--legacy-release requires import-legacy')
         print(normalize(args.lock, args.release, args.target, args.output, args.cache,
-                        archive=args.archive, offline=args.offline, legacy_release=args.legacy_release))
+                        archive=args.archive, offline=args.offline, legacy_release=args.legacy_release,
+                        debugger_inputs=args.debugger_inputs))
 
 
 if __name__ == '__main__':

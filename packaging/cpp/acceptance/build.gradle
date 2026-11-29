@@ -71,3 +71,17 @@ tasks.register('cppClosure') {
         file('closure.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(rows))
     }
 }
+
+// Obtain the platform names from GradleRIO itself; macOS and Windows must not
+// inherit Linux task names from the test controller.
+tasks.register('cppAcceptance') {
+    dependsOn "installWpilibUserProgram${wpi.platforms.desktop.capitalize()}DebugExecutable"
+    dependsOn "installWpilibUserProgram${wpi.platforms.desktop.capitalize()}ReleaseExecutable"
+    dependsOn "linkWpilibUserProgram${wpi.platforms.systemcore.capitalize()}DebugExecutable"
+    dependsOn "linkWpilibUserProgram${wpi.platforms.systemcore.capitalize()}ReleaseExecutable"
+    doLast {
+        file('native-layout.json').text = groovy.json.JsonOutput.toJson([
+            desktop: wpi.platforms.desktop, systemcore: wpi.platforms.systemcore
+        ])
+    }
+}

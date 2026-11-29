@@ -4,8 +4,10 @@ The implemented slice is **Java development for Systemcore on Linux x64, Windows
 macOS Intel and macOS Apple Silicon**, using
 WPILib **2027.0.0-alpha-7 → 2027.0.0-alpha-8**. These are development feeds,
 not a complete production catalog. The checked-in lock deliberately rejects
-targets outside that matrix. C++ development, editor integration, additional
-vendor dependencies, and physical Systemcore deployment remain work to do.
+targets outside that matrix. The [C++ recipe](../cpp/README.md) and
+[Systemcore compiler recipe](../toolchains/README.md) extend the shared SDK through
+the same native acceptance workflow. Editor integration, additional vendor
+dependencies, and physical Systemcore deployment remain work to do.
 The pinned alpha SDK requires Ubuntu 26.04, Windows 11 or macOS 15; its baseline
 is separate from the manager's broader runtime support.
 
@@ -173,7 +175,8 @@ rules and profile defaults are restored after every operation, including errors.
 A native preflight verifies child-process denial, exact policy restoration and
 offline browser rendering before downloading packages. Outside GitHub CI, the
 Windows check retains the whole-host outbound block. No manager or Java build
-command runs outside the firewall restriction. Manager/build commands have a five-minute bound; the documentation
+command runs outside the firewall restriction. Manager/Java build commands have a five-minute bound; C++ builds have a
+ten-minute bound; the documentation
 link and browser audit has a fifteen-minute bound. A timeout terminates
 its process tree, retains file-backed diagnostic output and fails acceptance;
 Docker containers are also removed explicitly after a timed-out Docker client.
@@ -183,8 +186,10 @@ cannot satisfy the SDK acceptance gate. A failed macOS browser preflight also
 runs an explicitly unconfined diagnostic; that diagnostic never counts as an
 offline pass.
 
-The workflow deletes each verified input archive after import to limit runner
-disk usage. `--discard-downloads` is only for a disposable CI download cache. Locally, with Docker and Qt IFW available:
+The workflow deletes each verified input archive after import and its publisher
+assembly cache after bundling to limit runner disk usage. Fixture repositories
+are removed before the first offline install, preventing file-URL origins from
+masking an incomplete bundle. `--discard-downloads` is only for a disposable CI download cache. Locally, with Docker and Qt IFW available:
 
 ```sh
 python tools/check_sdk_packages.py prepare --work build/sdk-check
@@ -223,8 +228,44 @@ publisher. It tests their independent installation, upgrades and retained-cache
 lifecycle, including native tool windows and offline documentation rendering.
 The SDK-only command above remains available; add `--tools-lock
 packaging/wpilib-tools-lock.json --docs-lock packaging/wpilib-docs-lock.json` to
-`prepare` to match the complete 24-check workflow. On Linux, also build the
+`prepare` for their independent-installation, upgrade and maintenance checks. On Linux, also build the
 `tools/containers/native-tools.Dockerfile` and
 `tools/containers/documentation.Dockerfile` images as
 `wpilib-native-tools-runtime:26.04` and `wpilib-documentation-acceptance:12`
 before running `check`.
+
+
+## C++ and compiler acceptance
+
+The default native workflow also passes `--cpp-lock packaging/wpilib-cpp-lock.json`.
+It assembles the independent `toolchains` publisher alongside the distribution,
+GradleRIO and complete core publishers. Profiles include C++ without the Java
+SDK API and combined Java/C++ development; C++ still uses the shared JDK/Gradle
+build infrastructure. Every resolved C++ Maven artifact must match an owned,
+locked file.
+
+On Linux, the workflow first calls the debugger source/runtime gate, receives
+its TAR handoff, and verifies it against the exact compiler `14.3.0.2` lock.
+Local preparation additionally needs `--debugger-inputs build/gdb-release/payload`
+from the [source recipe](../toolchains/linux-gdb/README.md). Build
+`tools/containers/cpp-build.Dockerfile` as `wpilib-cpp-build:26.04` and
+`tools/containers/gdb-runtime.Dockerfile` as `wpilib-gdb-runtime:26.04` before
+running `check`.
+
+C++ acceptance builds desktop and Systemcore debug/release executables in fresh
+projects and Gradle caches. Both desktop variants execute real native HAL and
+command-scheduler tests; Linux runtime execution uses a base container without
+the development compiler. Compiler startup/relocation is checked natively, and
+Linux also exercises remote CLI and GDB/MI debugging against an emulated
+AArch64 target. A separate Linux compiler-only installation upgrades the original
+`14.3.0.1` payload to `14.3.0.2` while moving from an older authenticated registry
+to the full SDK registry. Windows/macOS retain the same compiler across the two
+library releases and do not claim a compiler upgrade.
+
+The flow repeats native builds after library upgrades and after removing/reinstalling
+C++ and its compiler from the retained cache, with original installer, media and
+publisher origins unavailable. It checks dependency-removal rejection and final
+uninstall while preserving user files. Successful C++ phases retain logs, resolved
+coordinates, binary hashes and architecture results, then remove disposable build
+outputs/caches to keep the native matrix within runner disk capacity. Reports are
+acceptance evidence, not production activation or physical-controller coverage.

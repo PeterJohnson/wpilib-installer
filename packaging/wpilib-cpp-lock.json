@@ -428,7 +428,7 @@
                 "exact": "2027.0.7.2"
               },
               "org.wpilib.toolchain.systemcore": {
-                "exact": "14.3.0.1"
+                "exact": "14.3.0.2"
               }
             },
             "files": {
@@ -1236,12 +1236,12 @@
             },
             "publisher": "core",
             "release_date": "2026-09-01",
-            "version": "2027.0.7.1"
+            "version": "2027.0.7.2"
           },
           "tested_dependencies": {
             "org.wpilib.build": "2027.0.7.3",
             "org.wpilib.sdk.common": "2027.0.7.2",
-            "org.wpilib.toolchain.systemcore": "14.3.0.1"
+            "org.wpilib.toolchain.systemcore": "14.3.0.2"
           },
           "texts": {
             "licenses/org.wpilib.cpp/LICENSE.md": "Copyright (c) 2009-2026 FIRST and other WPILib contributors\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n   * Redistributions of source code must retain the above copyright\n     notice, this list of conditions and the following disclaimer.\n   * Redistributions in binary form must reproduce the above copyright\n     notice, this list of conditions and the following disclaimer in the\n     documentation and/or other materials provided with the distribution.\n   * Neither the name of FIRST, WPILib, nor the names of other WPILib\n     contributors may be used to endorse or promote products derived from\n     this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY FIRST AND OTHER WPILIB CONTRIBUTORS \"AS IS\" AND\nANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED\nWARRANTIES OF MERCHANTABILITY NONINFRINGEMENT AND FITNESS FOR A PARTICULAR\nPURPOSE ARE DISCLAIMED. IN NO EVENT SHALL FIRST OR CONTRIBUTORS BE LIABLE FOR\nANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES\n(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\nLOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND\nON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS\nSOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
@@ -5316,7 +5316,7 @@
                 "exact": "2027.0.8.2"
               },
               "org.wpilib.toolchain.systemcore": {
-                "exact": "14.3.0.1"
+                "exact": "14.3.0.2"
               }
             },
             "files": {
@@ -6062,12 +6062,12 @@
             },
             "publisher": "core",
             "release_date": "2026-10-30",
-            "version": "2027.0.8.1"
+            "version": "2027.0.8.2"
           },
           "tested_dependencies": {
             "org.wpilib.build": "2027.0.8.3",
             "org.wpilib.sdk.common": "2027.0.8.2",
-            "org.wpilib.toolchain.systemcore": "14.3.0.1"
+            "org.wpilib.toolchain.systemcore": "14.3.0.2"
           },
           "texts": {
             "licenses/org.wpilib.cpp/LICENSE.md": "Copyright (c) 2009-2026 FIRST and other WPILib contributors\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n   * Redistributions of source code must retain the above copyright\n     notice, this list of conditions and the following disclaimer.\n   * Redistributions in binary form must reproduce the above copyright\n     notice, this list of conditions and the following disclaimer in the\n     documentation and/or other materials provided with the distribution.\n   * Neither the name of FIRST, WPILib, nor the names of other WPILib\n     contributors may be used to endorse or promote products derived from\n     this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY FIRST AND OTHER WPILIB CONTRIBUTORS \"AS IS\" AND\nANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED\nWARRANTIES OF MERCHANTABILITY NONINFRINGEMENT AND FITNESS FOR A PARTICULAR\nPURPOSE ARE DISCLAIMED. IN NO EVENT SHALL FIRST OR CONTRIBUTORS BE LIABLE FOR\nANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES\n(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\nLOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND\nON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS\nSOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",

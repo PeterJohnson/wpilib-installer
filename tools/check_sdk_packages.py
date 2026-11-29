@@ -4,6 +4,7 @@ Linux checks use Ubuntu 26.04 containers; macOS/Windows checks use native OS
 network isolation. The installer itself has broader support than this alpha SDK.
 """
 import argparse
+import copy
 import errno
 import json
 import os
@@ -18,21 +19,23 @@ from contextlib import nullcontext
 
 if __package__:
     from .native_process import run_bounded
+    from .sdk_cpp_acceptance import build_cpp, check_debugger
 else:
     from native_process import run_bounded
+    from sdk_cpp_acceptance import build_cpp, check_debugger
 
 from installer_tooling.archival import INDEFINITE_POLICY
 from installer_tooling.bundle import assemble
-from installer_tooling.common import atomic_json, keygen
+from installer_tooling.common import atomic_json, keygen, digest
 from installer_tooling.offline_acceptance import host_target, windows_firewall
 from installer_tooling.payload import inventory, verify_installed
 from installer_tooling.qt_engine import inventory as installed_packages
 from installer_tooling.registry_updates import publish_registry, refresh
 from installer_tooling.repository import publish
 from installer_tooling.sdk_packages import import_legacy, package_inputs, release_definition, release_tar
-from installer_tooling import native_tool_packages, documentation_packages
+from installer_tooling import native_tool_packages, documentation_packages, cpp_packages, toolchain_packages
 from installer_tooling.release_composition import compose
-from installer_tooling.dashboard_packages import verify_app
+from installer_tooling.dashboard_packages import verify_app, binary_architectures
 from installer_tooling.windows_dependencies import verify_private_runtime
 from installer_tooling.windows_ci_firewall import windows_ci_firewall
 from installer_tooling.tuf_repository import demo_trust
@@ -61,11 +64,31 @@ def prepare(args):
     tool_definition = native_tool_packages.release_definition(args.tools_lock, releases[0], target)[1] if args.tools_lock else None
     docs_definition = documentation_packages.release_definition(args.docs_lock, releases[0]) if args.docs_lock else None
     catalog = definition['packages'] + (tool_definition['packages'] if tool_definition else []) + (docs_definition['packages'] if docs_definition else [])
+    compiler_release = 'v2027-1-gdb2' if target == 'linux-x64' else 'v2027-1'
+    cpp_definition = cpp_packages.release_definition(args.cpp_lock, releases[0], target)[1] if args.cpp_lock else None
+    compiler_definition = None
+    if args.debugger_inputs is not None and (not cpp_definition or target != 'linux-x64'):
+        raise ValueError('Debugger inputs apply only to Linux C++ acceptance')
+    if cpp_definition and target == 'linux-x64' and args.debugger_inputs is None:
+        raise ValueError('Linux C++ acceptance requires the locked debugger payload')
+    if cpp_definition:
+        compiler_definition = toolchain_packages.release_definition(args.toolchain_lock, compiler_release, target)[2]
+        if target == 'linux-x64' and inventory(args.debugger_inputs) != compiler_definition['debugger_files']:
+            raise ValueError('Debugger acceptance inputs differ from the compiler lock')
+        catalog += [cpp_definition['package'], dict(compiler_definition['package'], publisher='toolchains')]
     keys, store = work / 'keys', work / 'store'
     registry = {'schema': 1, 'target': target, 'season': '2027', 'channel': 'sdk-development',
                 'online_trust': 'tuf', 'archive_policy': dict(INDEFINITE_POLICY),
                 'repositories': {}, 'repository_order': ['distribution', 'gradlerio', 'core'],
                 'profiles': {'java': ['org.wpilib.java']}, 'bundle_public_key': keygen(keys / 'bundle.pem')}
+    if cpp_definition:
+        registry['repository_order'].append('toolchains')
+        registry['profiles'].update({'cpp': ['org.wpilib.cpp'],
+                                     'java-and-cpp': ['org.wpilib.java', 'org.wpilib.cpp'],
+                                     'compiler': ['org.wpilib.toolchain.systemcore']})
+        atomic_json(work / 'cpp-lock.json', json.loads(args.cpp_lock.read_text()))
+        atomic_json(work / 'toolchain-lock.json', json.loads(args.toolchain_lock.read_text()))
+        atomic_json(work / 'compiler-recipe.json', {'release':compiler_release})
     for publisher in registry['repository_order']:
         url = (store / target / publisher).as_uri()
         registry['repositories'][publisher] = {
@@ -85,22 +108,71 @@ def prepare(args):
               'url': (store / target / 'registry/registry.json').as_uri()}
     source['tuf'] = demo_trust(keys / 'registry-tuf', 'sdk-registry', (store / target / 'registry/tuf').as_uri())
     atomic_json(work / 'registry-source.json', source)
-    publish_registry(registry, source, keys / 'registry.pem', 1, store / target / 'registry')
-    view = refresh(source, work / 'cache')
+    def publish_handoff(spec, label, publication_registry):
+        # Use the same executable-preserving producer transfer as release CI.
+        out = spec.parent
+        handoff = release_tar(spec, work / 'handoffs' / label / 'release.tar')
+        from installer_tooling.release_archive import extract
+        unpacked = work / 'unpacked' / label
+        extract(handoff, unpacked)
+        if inventory(out) != inventory(unpacked):
+            raise AssertionError('Publisher handoff changed payload bytes or modes')
+        publisher = json.loads(spec.read_text())['publisher']
+        publish(unpacked / 'spec.json', store, keys / f'{publisher}.pem', publication_registry, args.ifw)
+        shutil.rmtree(unpacked)
+        shutil.rmtree(out)
+        handoff.unlink()
+
     bundles = {}
+    compiler_inputs = None
+    registry_revision = 1
+    if cpp_definition:
+        # Exercise the real Linux compiler repair as a package-only upgrade.
+        # Its old bundle has an earlier authenticated registry revision; the full
+        # SDK registry then adds publishers/components without changing the app.
+        if target == 'linux-x64':
+            previous = copy.deepcopy(registry)
+            previous['repositories'] = {'toolchains': previous['repositories']['toolchains']}
+            previous['repository_order'] = ['toolchains']
+            previous['profiles'] = {'compiler': ['org.wpilib.toolchain.systemcore']}
+            publish_registry(previous, source, keys / 'registry.pem', 1, store / target / 'registry')
+            old_view = refresh(source, work / 'cache')
+            old_inputs = toolchain_packages.normalize(args.toolchain_lock, 'v2027-1', target,
+                                                       work / 'old-compiler-inputs', args.cache, offline=args.offline)
+            old_spec = toolchain_packages.package_inputs(args.toolchain_lock, 'v2027-1', target,
+                                                         old_inputs, work / 'old-compiler-release', revision=1)
+            publish_handoff(old_spec, 'old-compiler', previous)
+            shutil.rmtree(old_inputs)
+            bundles['old-compiler'] = str(assemble(previous, work / 'bundle-old-compiler', keys / 'bundle.pem',
+                                                  work / 'cache', registry_record=old_view.record,
+                                                  registry_evidence=old_view.tuf_evidence))
+            registry_revision = 2
+        compiler_inputs = toolchain_packages.normalize(args.toolchain_lock, compiler_release, target,
+                                                       work / 'compiler-inputs', args.cache, offline=args.offline,
+                                                       debugger_inputs=args.debugger_inputs if target == 'linux-x64' else None)
+    publish_registry(registry, source, keys / 'registry.pem', registry_revision, store / target / 'registry')
+    view = refresh(source, work / 'cache')
     for revision, (release, supplied) in enumerate(zip(releases, [args.baseline_inputs, args.candidate_inputs]), 1):
         print(f'Preparing {release}', flush=True)
         inputs = supplied or import_legacy(args.lock, release, target, work / f'inputs-{revision}',
                                            args.cache, offline=args.offline)
+        publication_revision = revision + registry_revision - 1
+        cpp_spec = None
+        if cpp_definition:
+            cpp_inputs = cpp_packages.import_legacy(args.cpp_lock, release, target, work / f'cpp-inputs-{revision}',
+                                                    args.cache, offline=args.offline)
+            cpp_spec = cpp_packages.package_inputs(args.cpp_lock, release, target, cpp_inputs,
+                                                   work / f'cpp-release-{revision}', revision=publication_revision)
+            shutil.rmtree(cpp_inputs)
         tools_spec = None
         if tool_definition:
             tool_inputs = native_tool_packages.import_legacy(args.tools_lock, release, target, work / f'tool-inputs-{revision}', args.cache, offline=args.offline)
-            tools_spec = native_tool_packages.package_inputs(args.tools_lock, release, target, tool_inputs, work / f'tool-release-{revision}', revision=revision)
+            tools_spec = native_tool_packages.package_inputs(args.tools_lock, release, target, tool_inputs, work / f'tool-release-{revision}', revision=publication_revision)
             shutil.rmtree(tool_inputs)
         docs_spec = None
         if docs_definition:
             docs_inputs = documentation_packages.import_legacy(args.docs_lock, release, work / f'docs-inputs-{revision}', args.cache, offline=args.offline)
-            docs_spec = documentation_packages.package_inputs(args.docs_lock, release, target, docs_inputs, work / f'docs-release-{revision}', revision=revision)
+            docs_spec = documentation_packages.package_inputs(args.docs_lock, release, target, docs_inputs, work / f'docs-release-{revision}', revision=publication_revision)
             shutil.rmtree(docs_inputs)
             if args.discard_downloads:
                 imported_docs = documentation_packages.release_definition(args.docs_lock, release)
@@ -110,9 +182,13 @@ def prepare(args):
             (args.cache / imported['archive']['sha256']).unlink(missing_ok=True)
         for publisher in registry['repository_order']:
             out = work / f'release-{revision}' / publisher
-            spec = package_inputs(args.lock, release, target, inputs, out,
-                                  publisher=publisher, revision=revision)
-            fragments = [value for value in (tools_spec, docs_spec) if value is not None]
+            if publisher == 'toolchains':
+                spec = toolchain_packages.package_inputs(args.toolchain_lock, compiler_release, target,
+                                                         compiler_inputs, out, revision=publication_revision)
+            else:
+                spec = package_inputs(args.lock, release, target, inputs, out,
+                                      publisher=publisher, revision=publication_revision)
+            fragments = [value for value in (tools_spec, docs_spec, cpp_spec) if value is not None]
             if publisher == 'core' and fragments:
                 composed = work / f'composed-{revision}'
                 spec = compose([spec, *fragments], composed, registry['repositories']['core']['components'])
@@ -120,23 +196,18 @@ def prepare(args):
                 out = composed
                 for fragment in fragments:
                     shutil.rmtree(fragment.parent)
-            # Exercise the exact producer workflow handoff, including symlinks.
-            handoff = release_tar(spec, work / f'handoff-{revision}' / publisher / 'release.tar')
-            from installer_tooling.release_archive import extract
-            unpacked = work / f'unpacked-{revision}' / publisher
-            extract(handoff, unpacked)
-            if inventory(out) != inventory(unpacked):
-                raise AssertionError('Publisher handoff changed payload bytes or modes')
-            publish(unpacked / 'spec.json', store, keys / f'{publisher}.pem', registry, args.ifw)
-            shutil.rmtree(unpacked)
-            shutil.rmtree(out)
-            handoff.unlink()
+            publish_handoff(spec, f'{revision}-{publisher}', registry)
         if supplied is None:
             shutil.rmtree(inputs)  # The immutable repositories now own the verified bytes.
         bundle = assemble(registry, work / f'bundle-{revision}', keys / 'bundle.pem', work / 'cache',
                           registry_record=view.record, registry_evidence=view.tuf_evidence)
         bundles['baseline' if revision == 1 else 'candidate'] = str(bundle)
+    if compiler_inputs:
+        shutil.rmtree(compiler_inputs)
     atomic_json(work / 'bundles.json', bundles)
+    # These are publisher-side download/verification copies. Client acceptance
+    # starts with the bundle and its own empty cache, never this assembly cache.
+    shutil.rmtree(work / 'cache')
     print(work / 'registry-source.json', flush=True)
 
 
@@ -188,7 +259,14 @@ def worker(args):
     media.mkdir()
     bundles = json.loads((work / 'bundles.json').read_text())
     for name, path in bundles.items():
-        shutil.copyfile(path, media / (name + '.zip'))
+        destination = media / (name + '.zip')
+        try:
+            os.link(path, destination)
+        except OSError:
+            shutil.copyfile(path, destination)
+    # Make file:// fixture origins unavailable before the first offline install,
+    # just as HTTPS origins are unreachable on a disconnected USB installation.
+    shutil.rmtree(work / 'store')
     download = state / 'download'
     if sys.platform == 'darwin':
         shutil.copytree(args.app.resolve().parents[2], download / 'WPILib Manager.app')
@@ -264,13 +342,28 @@ def worker(args):
     for index, docs in enumerate(docs_definitions):
         definitions[index]['packages'].extend(docs['packages'])
 
+    cpp_lock = work / 'cpp-lock.json'
+    cpp_definitions = []
+    compiler_definition = None
+    compiler_lock = work / 'toolchain-lock.json'
+    if cpp_lock.exists():
+        compiler_release = json.loads((work / 'compiler-recipe.json').read_text())['release']
+        compiler_definition = toolchain_packages.release_definition(compiler_lock, compiler_release, target)[2]
+        cpp_definitions = [cpp_packages.release_definition(cpp_lock, tag, target)[1] for tag in releases]
+        for index, cpp in enumerate(cpp_definitions):
+            definitions[index]['packages'].extend([cpp['package'], compiler_definition['package']])
+
     def installed(index):
         packages = definitions[index]['packages']
         assert installed_packages(root) == {p['id']: p['version'] for p in packages}
         for package in packages:
             verify_installed(root, {'owned_files': list(package['files']), 'file_records': package['files']})
             if 'executable' in package:
-                verify_app(root, {'upstream': {'executable': package['executable']}}, target)
+                if package['id'] == toolchain_packages.COMPONENT:
+                    system, architectures = binary_architectures(root / package['executable'])
+                    assert system == target.split('-')[0] and target.split('-')[1] in architectures
+                else:
+                    verify_app(root, {'upstream': {'executable': package['executable']}}, target)
                 if os.name == 'nt':
                     verify_private_runtime(root / package['executable'])
 
@@ -350,6 +443,38 @@ def worker(args):
         checks.append({'name': name, 'passed': True})
         print('Passed ' + name, flush=True)
 
+    def cpp_project(name, index):
+        if not cpp_definitions:
+            return
+        print('Running ' + name, flush=True)
+        report = build_cpp(root, state / name, target, releases[index], definitions[index], run)
+        checks.append({'name':name, 'passed':True, 'cpp':report})
+        print('Passed ' + name, flush=True)
+
+    def debugger(name):
+        if compiler_definition is None:
+            return
+        print('Running ' + name, flush=True)
+        report = check_debugger(root, state / name, target, run)
+        checks.append({'name':name, 'passed':True, 'debugger':report})
+        print('Passed ' + name, flush=True)
+
+    if 'old-compiler' in bundles:
+        old = toolchain_packages.release_definition(compiler_lock, 'v2027-1', target)[2]['package']
+        cli('old-compiler-offline-install', 'install', '--bundle', media / 'old-compiler.zip',
+            '--profile', 'compiler', '--accept-licenses')
+        assert installed_packages(root) == {old['id']:old['version']}
+        verify_installed(root, {'owned_files':list(old['files']), 'file_records':old['files']})
+        cli('compiler-only-offline-upgrade', 'update', '--bundle', media / 'baseline.zip',
+            '--package', toolchain_packages.COMPONENT, '--accept-licenses')
+        current = compiler_definition['package']
+        assert installed_packages(root) == {current['id']:current['version']}
+        verify_installed(root, {'owned_files':list(current['files']), 'file_records':current['files']})
+        debugger('upgraded-compiler-debugger')
+        cli('remove-repaired-compiler', 'remove', '--package', toolchain_packages.COMPONENT, '--accept-licenses')
+        assert installed_packages(root) == {}
+        assert all(not (root / name).exists() for name in current['files'])
+
     if docs_definitions:
         cli('independent-documentation-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'documentation', '--accept-licenses')
         assert installed_packages(root) == {p['id']: p['version'] for p in docs_definitions[0]['packages']}
@@ -360,7 +485,18 @@ def worker(args):
         assert installed_packages(root) == {p['id']: p['version'] for p in tool_definitions[0]['packages'] + (docs_definitions[0]['packages'] if docs_definitions else [])}
         assert not (root / 'jdk').exists() and not (root / 'maven').exists()
         tool_windows('tools-only-windows', 0)
-    cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'java', '--accept-licenses')
+    if cpp_definitions:
+        cli('independent-cpp-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'cpp', '--accept-licenses')
+        expected = [p for p in definitions[0]['packages'] if p['id'] != 'org.wpilib.java']
+        assert installed_packages(root) == {p['id']:p['version'] for p in expected}
+        java_package = next(p for p in definitions[0]['packages'] if p['id'] == 'org.wpilib.java')
+        assert all(not (root / name).exists() for name in java_package['files'])
+        for package in expected:
+            verify_installed(root, {'owned_files':list(package['files']), 'file_records':package['files']})
+        cpp_project('cpp-only-baseline-build', 0)
+        debugger('cpp-only-debugger')
+    profile = 'java-and-cpp' if cpp_definitions else 'java'
+    cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', profile, '--accept-licenses')
     installed(0)
     compile_project('baseline-build', releases[0])
     # The unselected Java package still requires the previous SDK/GradleRIO pair.
@@ -377,13 +513,15 @@ def worker(args):
     assert removed and all(not (root / f).exists() for f in removed)
     checks.append({'name': 'obsolete-release-files-removed', 'passed': True, 'files': len(removed)})
     compile_project('upgraded-build', releases[1])
+    cpp_project('upgraded-cpp-build', 1)
+    debugger('upgraded-sdk-debugger')
     tool_windows('upgraded-tool-windows', 1)
     documentation('upgraded-documentation-browser', 1)
     shutil.rmtree(download)
     shutil.rmtree(media)
-    # Neither the passed USB files nor the underlying fixture repositories remain
-    # available: maintenance must use only the installed verified cache.
-    shutil.rmtree(work / 'store')
+    # Both names of each media archive disappear. Fixture origins were removed
+    # before installation; maintenance now has only the installed verified cache.
+    assert not (work / 'store').exists()
     for path in bundles.values():
         Path(path).unlink()
     application = app_path(root)
@@ -410,6 +548,19 @@ def worker(args):
         cli('reinstall-documentation-from-cache', 'install', '--profile', 'documentation', '--accept-licenses')
         installed(1)
         documentation('retained-documentation-browser', 1)
+    if cpp_definitions:
+        blocked = cli('compiler-dependency-removal-blocked', 'remove', '--package', toolchain_packages.COMPONENT,
+                      '--accept-licenses', ok=False)
+        assert blocked.get('message', '').startswith('Cannot remove dependency of installed package ')
+        cli('remove-cpp', 'remove', '--package', cpp_packages.COMPONENT, '--accept-licenses')
+        cli('remove-compiler', 'remove', '--package', toolchain_packages.COMPONENT, '--accept-licenses')
+        removed_packages = [cpp_definitions[1]['package'], compiler_definition['package']]
+        assert all(p['id'] not in installed_packages(root) for p in removed_packages)
+        assert all(not (root / name).exists() for p in removed_packages for name in p['files'])
+        cli('reinstall-cpp-from-cache', 'install', '--profile', 'cpp', '--accept-licenses')
+        installed(1)
+        cpp_project('retained-cpp-build', 1)
+        debugger('retained-compiler-debugger')
     (root / 'user-project.txt').write_text('not package owned')
     cli('uninstall', 'uninstall', '--accept-licenses')
     assert (root / 'user-project.txt').read_text() == 'not package owned'
@@ -438,7 +589,7 @@ def check(args):
     else:
         raise ValueError('Unsupported native SDK acceptance host')
     with context:
-        subprocess.run(command, check=True, timeout=3600)
+        subprocess.run(command, check=True, timeout=5400)
 
 
 def main():
@@ -447,6 +598,9 @@ def main():
     parser.add_argument('--lock', type=Path, default=REPO / 'packaging/wpilib-sdk-lock.json')
     parser.add_argument('--tools-lock', type=Path, help='Compose all five native tools into the same core publisher and test their lifecycle')
     parser.add_argument('--docs-lock', type=Path, help='Compose the two API documentation packages and test offline rendering through maintenance')
+    parser.add_argument('--cpp-lock', type=Path, help='Include C++ libraries and the Systemcore compiler in native acceptance')
+    parser.add_argument('--toolchain-lock', type=Path, default=REPO / 'packaging/wpilib-toolchain-lock.json')
+    parser.add_argument('--debugger-inputs', type=Path, help='Locked Linux debugger payload from the source build')
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--ifw', type=Path, default=REPO / '.tools/ifw')
     parser.add_argument('--cache', type=Path, default=REPO / 'build/upstream-cache')

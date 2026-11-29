@@ -10,8 +10,11 @@ Gradle and the WPILib libraries; it owns `systemcore/`.
 The recipe is implemented; native compiler installation/upgrade checks and
 integration into complete toolchains publisher releases remain work. It is not
 an enabled production component or a complete C++ SDK. Version `14.3.0.1` names
-the GCC 14.3.0 payload and first installer recipe revision. Both legacy alpha
-releases carry the same compiler, so they do not constitute a compiler upgrade.
+the GCC 14.3.0 payload and first installer recipe revision. Linux recipe
+`v2027-1-gdb2` produces version `14.3.0.2`, replacing only GDB and adding its
+corresponding sources and build metadata. The original `v2027-1` definition
+remains intact for upgrade acceptance. Windows and both macOS targets retain
+`14.3.0.1`; both legacy alpha releases carry that same compiler.
 
 ## Runtime acceptance still required
 
@@ -23,8 +26,10 @@ the archive and that clean container, and `gdb --version` fails there. The
 GDB’s supported `--without-python` configure option, matching the existing
 Windows/macOS feature baseline. Its isolated build and real CLI/GDB-MI remote
 target acceptance run in a dedicated workflow. The resulting candidate includes
-corresponding sources; it must be pinned under a new compiler package version
-and pass installed-client lifecycle checks before enabling this component.
+corresponding sources. Its exact three-file inventory is pinned in `14.3.0.2`;
+normalization verifies the complete original archive before applying this
+restricted replacement. Installed-client lifecycle acceptance is still required
+before production activation.
 All 46 Windows executables currently import only
 inbox DLLs; native startup and debugger operation still need acceptance on each
 platform. Neither observation is a substitute for installed-client lifecycle
@@ -39,6 +44,25 @@ python -m installer_tooling.toolchain_packages package \
   --release v2027-1 --target linux-x64 --inputs build/compiler-inputs \
   --revision 1 --output build/compiler-recipe
 ```
+
+For the corrected Linux compiler, build the [debugger source recipe](linux-gdb/README.md)
+(or receive its executable-preserving CI handoff) and pass its payload explicitly:
+
+```sh
+python -m installer_tooling.toolchain_packages normalize \
+  --release v2027-1-gdb2 --target linux-x64 \
+  --debugger-inputs build/gdb-release/payload --output build/compiler-inputs-gdb2
+python -m installer_tooling.toolchain_packages package \
+  --release v2027-1-gdb2 --target linux-x64 --inputs build/compiler-inputs-gdb2 \
+  --revision 2 --output build/compiler-release-gdb2
+```
+
+The three replacement records pin bytes, lengths and executable modes. Missing,
+extra or modified inputs fail; a debugger cannot replace the compiler or mask a
+corrupt original archive. Rebuilding with a different builder can change bytes;
+the recipe rejects those bytes until a new reviewed package version is allocated.
+No expiring CI artifact URL is used as an upstream release identity. Producer and
+legacy paths both require the same explicit locked debugger payload.
 
 For a legacy installer, replace `normalize` with `import-legacy` and add
 `--legacy-release v2027.0.0-alpha-8`. Use `--archive PATH --offline` with a local
