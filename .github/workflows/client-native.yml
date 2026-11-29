@@ -19,6 +19,10 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
+      - name: Verify Windows contrast settings before building
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: python tools/check_client_windows_contrast.py --settings-only --allow-desktop-settings --work build/windows-contrast-preflight --report build/windows-contrast-preflight-report.json
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100'
@@ -132,6 +136,7 @@ jobs:
           name: test-client-evidence-${{ inputs.runner }}
           retention-days: 14
           path: |
+            build/windows-contrast-preflight-report.json
             build/online-fixture/sidecar-*-report.json
             build/online-fixture/sidecar-offline/*.json
             build/online-fixture/sidecar-offline/*.png

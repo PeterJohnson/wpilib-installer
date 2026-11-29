@@ -57,17 +57,53 @@ def check(args):
             raise ctypes.WinError(ctypes.get_last_error())
         print('Applied Windows contrast settings', flush=True)
 
-    app, work, report = args.app.resolve(), args.work.resolve(), args.report.resolve()
+    app = args.app.resolve() if args.app else None
+    work, report = args.work.resolve(), args.report.resolve()
     work.mkdir(parents=True, exist_ok=False)
     report.parent.mkdir(parents=True, exist_ok=True)
     original_flags, original_scheme = read()
     original_colors = colors()
-    with app.open('rb') as stream:
-        app_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
+    if original_flags & 1:
+        raise RuntimeError('Use a disposable desktop that starts in normal contrast mode')
+    app_hash = None
+    if app is not None:
+        with app.open('rb') as stream:
+            app_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
     result = {'schema': 1, 'application_sha256': app_hash, 'checks': [], 'effective_settings_restored': False,
               'original_scheme': original_scheme, 'original_colors': original_colors}
     process = None
     ui = work / 'ui.json'
+    normal_flags = original_flags & ~0x1001
+
+    def wait_colors(expected, description):
+        # SPI returns before the theme service finishes updating system colors.
+        # Confirm a stable palette before issuing another transition or checking
+        # restoration; back-to-back toggles can otherwise overwrite each other.
+        deadline = time.monotonic() + 25
+        stable_since = None
+        while time.monotonic() < deadline:
+            current = colors()
+            if all(current[key] == value for key, value in expected.items()):
+                stable_since = stable_since or time.monotonic()
+                if time.monotonic() - stable_since >= 0.3:
+                    print(f'{description}: {current}', flush=True)
+                    return
+            else:
+                stable_since = None
+            time.sleep(0.1)
+        raise AssertionError(f'Timed out waiting for {description}: {colors()}')
+
+    def normal():
+        apply(normal_flags, original_scheme)
+        wait_colors(original_colors, 'normal system palette')
+
+    def activate_scheme(scheme, dark):
+        normal()
+        apply(normal_flags | 1, scheme)
+        wait_colors({'5': 0 if dark else 0xffffff, '8': 0xffffff if dark else 0}, scheme)
+        flags, actual_scheme = read()
+        assert flags & 1 and actual_scheme == scheme, (flags, actual_scheme)
+
 
     def wait_file(path):
         deadline = time.monotonic() + 60
@@ -81,8 +117,16 @@ def check(args):
 
     try:
         # HCF_OPTION_NOTHEMECHANGE must be clear while toggling contrast mode.
-        normal_flags = original_flags & ~0x1001
-        apply(normal_flags, original_scheme)
+        normal()
+        if args.settings_only:
+            for scheme, dark in [('High Contrast Black', True), ('High Contrast White', False)]:
+                activate_scheme(scheme, dark)
+                result['checks'].append(scheme)
+            normal()
+            result['checks'].append('normal-system-palette')
+            result['status'] = 'passed'
+            print('Windows settings preflight passed', flush=True)
+            return
         env = {key: value for key, value in os.environ.items() if not key.startswith(('WPILIB_', 'PYTHON'))}
         with (work / 'application.log').open('w') as log:
             process = subprocess.Popen([str(app), '--root', str(work / 'installation'),
@@ -93,21 +137,14 @@ def check(args):
                 ('High Contrast Black', 'contrast-dark', 'high-contrast-dark', ('black', '#ff000000'), ('white', '#ffffffff')),
                 ('High Contrast White', 'contrast-light', 'high-contrast-light', ('white', '#ffffffff'), ('black', '#ff000000')),
             ]:
-                # Windows can update the saved name without applying a new
-                # palette while the high-contrast bit stays on. Toggle off
-                # first, then activate the requested scheme.
-                apply(normal_flags, scheme)
-                apply(normal_flags | 1, scheme)
-                flags, actual_scheme = read()
-                assert flags & 1 and actual_scheme == scheme, (flags, actual_scheme)
-                print(f'Active system colors: {colors()}', flush=True)
+                activate_scheme(scheme, phase == 'contrast-dark')
                 frame = wait_file(ui.with_suffix('.' + phase + '.json'))
                 assert frame['ui_contrast'] == expected and frame['native_window'], frame
                 assert frame['ui_background'].lower() in background, frame
                 assert frame['ui_foreground'].lower() in foreground, frame
                 assert Path(frame['screenshot']).is_file(), frame
                 result['checks'].append(phase)
-            apply(normal_flags, original_scheme)
+            normal()
             frame = wait_file(ui.with_suffix('.contrast-normal.json'))
             assert frame['ui_contrast'] == 'normal', frame
             assert process.wait(timeout=30) == 0
@@ -129,6 +166,7 @@ def check(args):
         finally:
             try:
                 apply(original_flags, original_scheme)
+                wait_colors(original_colors, 'restored system palette')
                 restored = read()
                 restored_colors = colors()
                 result['restored_scheme'] = restored[1]
@@ -155,11 +193,15 @@ def check(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('app', 'work', 'report'):
+    parser.add_argument('--app', type=Path)
+    parser.add_argument('--settings-only', action='store_true', help='Check Windows transitions before building an application')
+    for name in ('work', 'report'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--allow-desktop-settings', action='store_true',
                         help='Explicitly allow temporary contrast changes on this disposable desktop')
     args = parser.parse_args()
     if os.name != 'nt' or not args.allow_desktop_settings:
         parser.error('Requires Windows and explicit --allow-desktop-settings on a disposable desktop')
+    if not args.settings_only and args.app is None:
+        parser.error('--app is required unless --settings-only is selected')
     check(args)

@@ -199,7 +199,7 @@ uses private settings, cache and runtime directories. It does not change desktop
 preferences or select a palette through the application's override switch.
 `tools/check_client_palettes.py` captures populated license reviews and network
 settings for both palettes on a delivered application. Supply `--app`, `--bundle`,
-a fresh `--work`, and `--report`. Windows CI additionally runs
+a fresh `--work`, and `--report`. Windows CI first runs its `--settings-only` preflight before building, then runs
 `tools/check_client_windows_contrast.py --allow-desktop-settings` on its disposable
 runner; that test changes actual contrast settings, checks an already-open native
 window, and restores the original flags and effective colors in `finally`. If
