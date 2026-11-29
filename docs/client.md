@@ -45,6 +45,23 @@ These are conservative estimates of remaining allocations after metadata/media v
 
 After the first successful catalog check, the GUI collapses source settings into a visible source/folder summary so use-case selection stays within the minimum-size window. The source section remains expandable, and changing its values reopens it and clears the old catalog. The GUI supports source/folder/media selection, registry-defined profiles, individual packages, install/update/remove/uninstall and progress output. After an operation, package labels and update counts reflect the resulting inventory and the authenticated catalog used for that operation. Changing the source, bundle or installation folder clears the old selection until packages are checked again. Both removal commands refresh an existing catalog view using local inventory without requiring repository access. Existing installations open in a local installed-package view; the Installed packages action reloads it after changing folders. This view displays installed versions without claiming that they are the latest available versions. Source checks provide the separate available-package/update view. Choosing a profile fills the explicit package choices. Users can customize it without losing the other selections; required dependencies are visibly checked and cannot be independently deselected. Removing the last consumer releases its automatic dependencies from the selection. The final verified review still controls the exact operation. The public launcher forwards CLI output and retains the complete public application for maintenance. See the [command guide](../client/README.md) and [build instructions](../CONTRIBUTING.md).
 
+## Keyboard and accessible status
+
+The main window starts with focus in the installation folder, moves to Cancel
+while preparing an operation, and restores an available control afterward.
+Escape requests cancellation during preparation/downloads; it cannot interrupt Qt
+mutation. Review dialogs initially focus Cancel. Control+Tab (or
+Control+Shift+Tab) switches between package changes and licenses; the changes list
+is keyboard-scrollable. Dynamic status/source/selection text remains available in
+full through automation names even when its visual text is clipped. Status and
+selection updates use polite live regions.
+
+Managed and native UI reports exercise routed Tab/Shift+Tab events and actual
+control automation peers, with required controls checked in both directions.
+These tests cover framework navigation and labeling, not screen-reader speech,
+OS accessibility bridges, physical keyboard layouts or high-contrast behavior.
+Those platform acceptance items remain release work.
+
 ## Acceptance workflows
 
 - `client.yml` builds all four NativeAOT targets with warnings as errors and runs offline lifecycle, online/cache, TUF, archival and external-sidecar checks. Linux adds networkless headless containers and fresh Ubuntu Desktop VM checks.

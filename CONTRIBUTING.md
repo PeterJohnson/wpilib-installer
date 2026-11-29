@@ -33,7 +33,11 @@ then exits. Reports and PNGs go to `build/dev-ui/`. On headless Linux, prefix th
 command with `xvfb-run -a` (and unset `WAYLAND_DISPLAY` if it names an unavailable
 Wayland session). The runner returns a failure for reported UI errors, missing
 native windows, clipped status/actions or missing screenshots. Inspect the PNGs
-for visual problems beyond those checks.
+for visual problems beyond those checks. The final expanded-details report also
+walks routed Tab/Shift+Tab through enabled fields/actions and checks that the
+accessible status exposes its current text. Dialog reports cover review controls,
+Control+Tab license switching, proxy fields and cache cleanup. These are framework
+keyboard/automation checks, not physical-keyboard or OS screen-reader acceptance.
 
 For populated screens and operation reviews, prepare the fixture/native application
 once using the commands in the next section, then reuse those inputs:
@@ -60,8 +64,9 @@ compiles without opening a window. After a successful build with the same settin
 switching between startup-only and fixture mode.
 
 To inspect cancellation with the same fixture, use `--report` with
-`--cancel-on 'Verifying offline bundle'`. The runner invokes the actual Cancel
-button at that operation message and captures the available/requested states.
+`--cancel-on 'Verifying offline bundle'`. The runner routes Escape through the
+native window at that operation message and captures the available/requested states. Escape and the Cancel button share the
+same preparation/apply boundary.
 To retain a populated catalog, use `--ui-command verify,install` with
 `--cancel-on 'Verifying offline bundle metadata'` and select a package.
 

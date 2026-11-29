@@ -92,7 +92,7 @@ internal sealed class CacheCleanupReviewWindow : Window
                 TextWrapping = TextWrapping.Wrap,
             }
         );
-        var scroll = new ScrollViewer { Content = content };
+        var scroll = new ScrollViewer { Content = content, Focusable = true };
         AutomationProperties.SetName(scroll, "Cache files and offline reinstall consequences");
         Grid.SetRow(scroll, 1);
         grid.Children.Add(scroll);
@@ -152,6 +152,10 @@ internal sealed class CacheCleanupReviewWindow : Window
                         Archive.Canonical(
                             new JsonObject
                             {
+                                ["keyboard_accessibility"] = UiAccessibility.Audit(
+                                    this,
+                                    new Control[] { scroll, acceptance, cancel, apply }
+                                ),
                                 ["apply_enabled"] = apply.IsEnabled,
                                 ["confirmed"] = acceptance.IsChecked == true,
                                 ["file_count"] = files.Count,

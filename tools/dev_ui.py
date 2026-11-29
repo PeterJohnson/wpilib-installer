@@ -106,6 +106,10 @@ def check_report(report, cancel_on=None):
             raise ValueError(f'UI controls are clipped: {path}')
         if phase == 'compact' and value.get('package_labels') and not value.get('profile_visible'):
             raise ValueError(f'Use-case selection is hidden below source settings: {path}')
+        if value.get('accessible_status') != value.get('status_text'):
+            raise ValueError(f'Accessible status does not expose its current text: {path}')
+        if phase == 'compact-details' and not value.get('keyboard_accessibility'):
+            raise ValueError(f'Keyboard traversal was not checked: {path}')
         require_file(Path(value['screenshot']))
         if phase == 'final' and cancel_on and not value.get('cancellation_test_triggered'):
             raise ValueError('Cancellation checkpoint was not reached: ' + cancel_on)

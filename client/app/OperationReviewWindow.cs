@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -91,6 +93,7 @@ internal sealed class OperationReviewWindow : Window
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
+        changes.Children.Add(new TextBlock { Text = size, TextWrapping = TextWrapping.Wrap });
         acceptance = new CheckBox
         {
             Content = "I have reviewed and accept the selected packages’ licenses.",
@@ -130,6 +133,8 @@ internal sealed class OperationReviewWindow : Window
                         {
                             Text = Files.Text(plan["installation"]),
                             TextWrapping = TextWrapping.Wrap,
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            MaxLines = 2,
                         },
                         new TextBlock
                         {
@@ -180,15 +185,13 @@ internal sealed class OperationReviewWindow : Window
         licensePane.Children.Add(documentPicker);
         Grid.SetRow(licenseText, 1);
         licensePane.Children.Add(licenseText);
+        var changesScroll = new ScrollViewer { Content = changes, Focusable = true };
+        AutomationProperties.SetName(changesScroll, "Package changes");
         var tabs = new TabControl
         {
             Items =
             {
-                new TabItem
-                {
-                    Header = "Package changes",
-                    Content = new ScrollViewer { Content = changes },
-                },
+                new TabItem { Header = "Package changes", Content = changesScroll },
                 new TabItem
                 {
                     Header = "Licenses and notices",
@@ -197,6 +200,30 @@ internal sealed class OperationReviewWindow : Window
                 },
             },
         };
+        AutomationProperties.SetName(tabs, "Package changes and licenses");
+        AutomationProperties.SetHelpText(
+            tabs,
+            "Control+Tab switches review tabs; Escape cancels without applying changes."
+        );
+        AddHandler(
+            KeyDownEvent,
+            (_, args) =>
+            {
+                if (
+                    !removal
+                    && args.Key == Key.Tab
+                    && args.KeyModifiers
+                        is KeyModifiers.Control
+                            or (KeyModifiers.Control | KeyModifiers.Shift)
+                )
+                {
+                    tabs.SelectedIndex = tabs.SelectedIndex == 0 ? 1 : 0;
+                    ((TabItem)tabs.Items[tabs.SelectedIndex]!).Focus(NavigationMethod.Directional);
+                    args.Handled = true;
+                }
+            },
+            RoutingStrategies.Tunnel
+        );
         Grid.SetRow(tabs, 1);
         grid.Children.Add(tabs);
         var footer = new StackPanel
@@ -204,7 +231,13 @@ internal sealed class OperationReviewWindow : Window
             Spacing = 12,
             Children =
             {
-                new TextBlock { Text = size, TextWrapping = TextWrapping.Wrap },
+                new TextBlock
+                {
+                    Text = storageReady
+                        ? "Free space checked. Requirements are shown under Package changes."
+                        : "Not enough free space. Review the requirements under Package changes.",
+                    TextWrapping = TextWrapping.Wrap,
+                },
                 acceptance,
                 new StackPanel
                 {
@@ -244,10 +277,33 @@ internal sealed class OperationReviewWindow : Window
                     Capture("review.png");
                     if (!removal)
                     {
-                        tabs.SelectedIndex = 1;
+                        (FocusManager!.GetFocusedElement() ?? this).RaiseEvent(
+                            new KeyEventArgs
+                            {
+                                RoutedEvent = KeyDownEvent,
+                                Key = Key.Tab,
+                                KeyModifiers = KeyModifiers.Control,
+                            }
+                        );
+                        Archive.Require(
+                            tabs.SelectedIndex == 1,
+                            "Keyboard could not open the license tab"
+                        );
                         await System.Threading.Tasks.Task.Delay(150);
                         Capture("review-licenses.png");
                     }
+                    Width = MinWidth;
+                    Height = MinHeight;
+                    await Task.Delay(150);
+                    UpdateLayout();
+                    Capture("review-compact.png");
+                    var footerOrigin = footer.TranslatePoint(new Point(0, 0), this);
+                    Archive.Require(
+                        footerOrigin is Point point
+                            && point.Y >= 0
+                            && point.Y + footer.Bounds.Height <= Bounds.Height,
+                        "Review actions are outside the minimum window"
+                    );
                     Storage.Write(
                         Path.ChangeExtension(testReport, "review.json"),
                         Archive.Canonical(plan)
@@ -257,6 +313,18 @@ internal sealed class OperationReviewWindow : Window
                         Archive.Canonical(
                             new JsonObject
                             {
+                                ["keyboard_accessibility"] = UiAccessibility.Audit(
+                                    this,
+                                    new Control[]
+                                    {
+                                        documentPicker,
+                                        licenseText,
+                                        acceptance,
+                                        cancel,
+                                        apply,
+                                    }
+                                ),
+                                ["license_tab_keyboard"] = removal || tabs.SelectedIndex == 1,
                                 ["license_count"] = documents.Count,
                                 ["storage_sufficient"] = storageReady,
                                 ["archives_ready"] = archivesReady,
@@ -266,6 +334,26 @@ internal sealed class OperationReviewWindow : Window
                                     || licenseText.Text == Files.Text(documents[0]!["text"]),
                             }
                         )
+                    );
+                    if (!removal)
+                    {
+                        (FocusManager!.GetFocusedElement() ?? this).RaiseEvent(
+                            new KeyEventArgs
+                            {
+                                RoutedEvent = KeyDownEvent,
+                                Key = Key.Tab,
+                                KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift,
+                            }
+                        );
+                        Archive.Require(
+                            tabs.SelectedIndex == 0,
+                            "Keyboard could not return to package changes"
+                        );
+                        await Task.Delay(150);
+                    }
+                    UiAccessibility.Audit(
+                        this,
+                        new Control[] { changesScroll, acceptance, cancel, apply }
                     );
                     Close(accepted && storageReady && archivesReady);
                 },

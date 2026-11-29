@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -187,7 +188,9 @@ internal sealed class ManagerWindow : Window
         Avalonia.Automation.AutomationProperties.SetName(source, "Package source");
         Avalonia.Automation.AutomationProperties.SetName(profile, "Installation use case");
         Avalonia.Automation.AutomationProperties.SetName(logs, "Operation log");
-        Avalonia.Automation.AutomationProperties.SetName(status, "Operation status");
+        UiAccessibility.Text(status, "Operation status", announce: true);
+        UiAccessibility.Text(selectionSummary, "Package selection", announce: true);
+        Avalonia.Automation.AutomationProperties.SetName(progress, "Package operation in progress");
         source.SelectedIndex =
             request.Cached ? 3
             : request.Online ? 2
@@ -250,10 +253,7 @@ internal sealed class ManagerWindow : Window
             assets.Clear();
             ShowAssets();
         };
-        Avalonia.Automation.AutomationProperties.SetName(
-            assetSummary,
-            "Selected upstream archives"
-        );
+        UiAccessibility.Text(assetSummary, "Selected upstream archives");
         Avalonia.Automation.AutomationProperties.SetName(
             upstreamDownloads,
             "Required upstream downloads"
@@ -318,10 +318,7 @@ internal sealed class ManagerWindow : Window
                 sourceSummary.IsVisible = !sourceDetails.IsExpanded;
             }
         };
-        Avalonia.Automation.AutomationProperties.SetName(
-            sourceSummary,
-            "Package source and installation folder"
-        );
+        UiAccessibility.Text(sourceSummary, "Package source and installation folder");
         inputs.Children.Add(sourceDetails);
         inputs.Children.Add(sourceSummary);
         UpdateSourceSummary();
@@ -410,6 +407,14 @@ internal sealed class ManagerWindow : Window
         media.TextChanged += (_, _) => InvalidateCatalog();
         source.SelectionChanged += (_, _) => InvalidateCatalog();
         Activated += (_, _) => nativeActivated = true;
+        KeyDown += (_, args) =>
+        {
+            if (busy && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+            {
+                CancelOperation(); // The operation boundary still decides whether cancellation is safe.
+                args.Handled = true;
+            }
+        };
         Closing += (_, e) =>
         {
             if (busy)
@@ -431,6 +436,7 @@ internal sealed class ManagerWindow : Window
                 async () =>
                 {
                     rendered = true;
+                    folder.Focus();
                     if (initial.UiReport is null)
                     {
                         if (File.Exists(Path.Combine(folder.Text ?? "", ".wpilib-manager.json")))
@@ -521,12 +527,14 @@ internal sealed class ManagerWindow : Window
             }
             return;
         }
+        var previousFocus = FocusManager?.GetFocusedElement();
         ClearRetry();
         busy = true;
         using var control = new OperationControl(() =>
             Dispatcher.UIThread.Post(() =>
             {
                 cancelOperation.IsEnabled = false;
+                details.Focus();
                 status.Text =
                     command == "clean-cache"
                         ? "Removing reviewed cache files. Please wait for cleanup to finish."
@@ -538,6 +546,7 @@ internal sealed class ManagerWindow : Window
         cancelOperation.IsEnabled = true;
         inputs.IsEnabled = false;
         actions.IsEnabled = false;
+        cancelOperation.Focus();
         progress.IsVisible = true;
         error = null;
         result = null;
@@ -583,7 +592,7 @@ internal sealed class ManagerWindow : Window
                         operation,
                         line =>
                         {
-                            // The acceptance hook waits for the real UI handler at a named
+                            // The acceptance hook routes Escape through the real UI at a named
                             // operation message, avoiding a race against tiny fixture files.
                             if (
                                 !cancellationTestTriggered
@@ -612,9 +621,11 @@ internal sealed class ManagerWindow : Window
                                         await Task.Delay(150);
                                         UpdateLayout();
                                         cancelOperation.RaiseEvent(
-                                            new Avalonia.Interactivity.RoutedEventArgs(
-                                                Button.ClickEvent
-                                            )
+                                            new KeyEventArgs
+                                            {
+                                                RoutedEvent = KeyDownEvent,
+                                                Key = Key.Escape,
+                                            }
                                         );
                                         Capture("cancel-requested");
                                     })
@@ -852,6 +863,16 @@ internal sealed class ManagerWindow : Window
             inputs.IsEnabled = true;
             actions.IsEnabled = true;
             progress.IsVisible = false;
+            if (
+                previousFocus is not Control prior
+                || TopLevel.GetTopLevel(prior) != this
+                || !prior.IsEffectivelyVisible
+                || !prior.IsEffectivelyEnabled
+                || !prior.Focus()
+            )
+            {
+                profile.Focus();
+            }
         }
     }
 
@@ -1054,6 +1075,7 @@ internal sealed class ManagerWindow : Window
             ["result"] = result?.DeepClone(),
             ["error"] = error,
             ["status_text"] = status.Text,
+            ["accessible_status"] = UiAccessibility.Name(status),
             ["source_details_expanded"] = sourceDetails.IsExpanded,
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
             ["profile_visible"] = WithinClient(profile),
@@ -1106,6 +1128,24 @@ internal sealed class ManagerWindow : Window
                     ["profile"] = profile.SelectedItem as string,
                 },
         };
+        if (phase == "compact-details")
+        {
+            value["keyboard_accessibility"] = UiAccessibility.Audit(
+                this,
+                new Control[]
+                {
+                    folder,
+                    media,
+                    source,
+                    profile,
+                    logs,
+                    cancelOperation,
+                    retryOperation,
+                }
+                    .Concat(actions.Children.OfType<Control>())
+                    .Concat(packageChoices.Values)
+            );
+        }
         Storage.Write(
             phase == "final" ? report : Path.ChangeExtension(report, phase + ".json"),
             Archive.Canonical(value)

@@ -51,7 +51,8 @@ class DevUiTests(unittest.TestCase):
             screenshot = root / 'ui.png'
             screenshot.touch()
             value = dict(error=None, native_window=True, status_visible=True,
-                         actions_visible=True, screenshot=str(screenshot))
+                         actions_visible=True, screenshot=str(screenshot), status_text='Ready',
+                         accessible_status='Ready', keyboard_accessibility={'forward': {}, 'backward': {}})
             paths = [report, *(report.with_suffix(f'.{p}.json') for p in
                               ('startup', 'compact', 'compact-details'))]
             for path in paths:
@@ -60,7 +61,7 @@ class DevUiTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'checkpoint was not reached'):
                 check_report(report, 'Verifying offline bundle')
             for bad in ({'error': 'Fixture trust mismatch'}, {'native_window': False},
-                        {'actions_visible': False}, {'status_visible': False}):
+                        {'actions_visible': False}, {'status_visible': False}, {'accessible_status': 'Stale status'}):
                 with self.subTest(bad=bad):
                     report.write_text(json.dumps({**value, **bad}))
                     with self.assertRaises(ValueError):
@@ -71,6 +72,11 @@ class DevUiTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Use-case selection is hidden'):
                 check_report(report)
             compact.write_text(json.dumps(value))
+            keyboard = report.with_suffix('.compact-details.json')
+            keyboard.write_text(json.dumps({**value, 'keyboard_accessibility': None}))
+            with self.assertRaisesRegex(ValueError, 'Keyboard traversal was not checked'):
+                check_report(report)
+            keyboard.write_text(json.dumps(value))
             screenshot.unlink()
             with self.assertRaises(ValueError):
                 check_report(report)

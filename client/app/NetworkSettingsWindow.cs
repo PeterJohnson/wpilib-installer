@@ -46,7 +46,7 @@ internal sealed class NetworkSettingsWindow : Window
         Name(username, "Proxy username for this session");
         Name(password, "Proxy password for this session");
         Name(caFile, "Additional TLS root CA PEM file");
-        Name(error, "Network settings status");
+        UiAccessibility.Text(error, "Network settings status", announce: true);
         try
         {
             var options = NetworkTransport.EditableOptions;
@@ -259,6 +259,21 @@ internal sealed class NetworkSettingsWindow : Window
                                     && origin.Y >= 0
                                     && origin.Y + footer.Bounds.Height <= Bounds.Height,
                                 ["configuration_saved"] = false,
+                                ["keyboard_accessibility"] = UiAccessibility.Audit(
+                                    this,
+                                    new Control[]
+                                    {
+                                        mode,
+                                        proxy,
+                                        username,
+                                        password,
+                                        caFile,
+                                        browse,
+                                        defaults,
+                                        cancel,
+                                        save,
+                                    }
+                                ),
                             }
                         )
                     );
