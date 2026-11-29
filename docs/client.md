@@ -108,6 +108,15 @@ retain the distinct application and harness source revisions. This mode exercise
 the actual delivered binary without rebuilding SDK/editor bundles or rerunning
 unaffected installation suites.
 
+Secure-field roles are tracked upstream in
+[Avalonia issue #22921](https://github.com/AvaloniaUI/Avalonia/issues/22921).
+The peer API and Windows bridge in 12.2.0 still lack this capability, so upgrading
+from the pinned 12.1.6 alone does not close the gap. Linux currently exposes the
+masked field as an ordinary AT-SPI entry; Windows reports `IsPassword=false` and
+macOS reports `AXUnknown`. Completing secure-role support requires a framework
+change or native password controls, followed by these external probes and
+screen-reader review. The successful privacy checks do not waive that gate.
+
 Screen-reader speech, secure-field roles, physical keyboard layouts and
 high-contrast acceptance remain release work.
 
