@@ -8,6 +8,7 @@ import argparse
 import ctypes
 from ctypes import wintypes
 import hashlib
+import faulthandler
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import time
 
 
 def check(args):
+    faulthandler.enable()
     class HighContrast(ctypes.Structure):
         _fields_ = [('size', wintypes.UINT), ('flags', wintypes.DWORD), ('scheme', ctypes.c_void_p)]
 
@@ -27,6 +29,7 @@ def check(args):
     kernel32.LocalFree.restype = ctypes.c_void_p
 
     def read():
+        print('Reading Windows high-contrast settings', flush=True)
         value = HighContrast(size=ctypes.sizeof(HighContrast))
         if not user32.SystemParametersInfoW(0x0042, value.size, ctypes.byref(value), 0):
             raise ctypes.WinError(ctypes.get_last_error())
@@ -34,15 +37,19 @@ def check(args):
             return value.flags, ctypes.wstring_at(value.scheme) if value.scheme else None
         finally:
             if value.scheme:
+                print('Releasing Windows scheme buffer', flush=True)
                 kernel32.LocalFree(value.scheme)
+                print('Released Windows scheme buffer', flush=True)
 
     def apply(flags, scheme):
+        print(f'Applying Windows contrast flags={flags:#x}, scheme={scheme!r}', flush=True)
         text = ctypes.create_unicode_buffer(scheme) if scheme is not None else None
         value = HighContrast(ctypes.sizeof(HighContrast), flags,
                              ctypes.cast(text, ctypes.c_void_p).value if text is not None else None)
         # SPIF_SENDCHANGE notifies the existing window; omit UPDATEINIFILE.
         if not user32.SystemParametersInfoW(0x0043, value.size, ctypes.byref(value), 2):
             raise ctypes.WinError(ctypes.get_last_error())
+        print('Applied Windows contrast settings', flush=True)
 
     app, work, report = args.app.resolve(), args.work.resolve(), args.report.resolve()
     work.mkdir(parents=True, exist_ok=False)
