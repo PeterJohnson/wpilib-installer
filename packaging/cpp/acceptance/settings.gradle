@@ -1,0 +1,9 @@
+pluginManagement {
+    repositories {
+        maven { url = uri(System.getenv('SDK_ROOT') + '/maven') }
+    }
+    plugins {
+        id 'org.wpilib.GradleRIO' version System.getenv('SDK_VERSION')
+    }
+}
+rootProject.name = 'sdk-acceptance'

@@ -1,0 +1,92 @@
+# WPILib C++ SDK packaging
+
+The shared `installer_tooling.cpp_packages` recipe packages `org.wpilib.cpp`
+from the pinned 2027 alpha-7/alpha-8 legacy releases or matching producer Maven
+outputs. It covers Linux x64, Windows x64, Intel macOS and Apple Silicon. The
+recipe emits a **core publisher fragment**, not a complete core release.
+
+This component is not enabled in a production registry or in the installed-client
+SDK acceptance workflow. Its compiler dependency remains inactive until the
+[Linux debugger runtime gap](../toolchains/README.md#runtime-acceptance-still-required)
+and native compiler installation/lifecycle checks are resolved.
+
+## Ownership and dependencies
+
+The package owns C++ headers, sources, command-framework and Catch2 artifacts,
+and controller/desktop native archives absent from the existing shared SDK.
+Every Maven file has exactly one owner. The existing shared SDK supplies its
+native archives; the GradleRIO package supplies build plugins and transitively
+requires the pinned Gradle and JDK. The Systemcore compiler/sysroot remains an
+independent `toolchains` publisher component. There are no roboRIO artifacts;
+Romi and XRP remain separate catalog work.
+
+| C++ package | GradleRIO package | Shared SDK | Systemcore toolchain |
+| --- | --- | --- | --- |
+| `2027.0.7.1` | `2027.0.7.3` | `2027.0.7.2` | `14.3.0.1` |
+| `2027.0.8.1` | `2027.0.8.3` | `2027.0.8.2` | `14.3.0.1` |
+
+These initial contracts use exact versions. Both legacy releases contain the
+same compiler; they cannot establish a compiler upgrade test. Broader compiler
+compatibility ranges require an explicit ABI policy and acceptance evidence.
+The SDK lock preserves each Maven archive byte-for-byte, including upstream
+notices, and adds the pinned allwpilib license and third-party notice text under
+`licenses/org.wpilib.cpp/`. Signed review text is derived only from these owned,
+verified files. Notice preservation does not complete redistribution/source
+compliance review.
+
+## Shared producer and legacy path
+
+A producer supplies its Maven tree rooted at `maven/`; normalization selects only
+the locked C++ coordinates and adds the locked notice texts. Other producer
+outputs are excluded. The resulting normalized input directory must contain
+exactly the C++ component inventory when it is packaged.
+
+```sh
+python -m installer_tooling.cpp_packages normalize \
+  --release v2027.0.0-alpha-8 --target linux-x64 \
+  --inputs build/producer-output --output build/cpp-inputs
+python -m installer_tooling.cpp_packages package \
+  --release v2027.0.0-alpha-8 --target linux-x64 \
+  --inputs build/cpp-inputs --revision 1 --output build/cpp-release
+```
+
+For a legacy source, replace `normalize` with `import-legacy` and omit `--inputs`.
+Use `--archive PATH --offline` with a local locked archive. Importing neither
+mounts nor executes the old installer. Missing, duplicate, changed, resized or
+linked Maven members fail before a usable result is promoted.
+
+The [producer action](../../.github/actions/package-cpp/action.yml) consumes the
+same normalized tree. Pin that action to a reviewed immutable revision in the
+producer's CI. Compose its output with SDK, native-tool and documentation
+fragments using `installer_tooling.release_composition`, supplying the complete
+expected core component list, before creating the publisher release handoff.
+Allocate a new package version when any installed content or component metadata
+changes; do not overwrite an existing version.
+
+## Acceptance coverage and remaining gate
+
+Real producer normalization, legacy import, packaging and release-handoff
+equivalence checks cover both releases on all four targets. This establishes
+input/layout equivalence, not native Windows/macOS execution.
+
+The [acceptance project](acceptance/build.gradle) exercises the C++ robot
+framework, command scheduler and Catch2. Its `--sdk-test` mode initializes HAL
+and runs the command scheduler in a real native process. The robot entry point
+is also compiled for Systemcore debug/release. `cppClosure` records resolved
+artifacts for review. Testing must use a fresh project/cache, `--offline`, and
+OS/container network isolation; a Gradle cache populated by an earlier build
+cannot establish the package closure.
+
+Linux development validation uses Ubuntu 26.04 with the explicit `g++-14`
+prerequisite required by this GradleRIO version. The resulting desktop test
+runs in a separate network-disabled base Ubuntu container. Desktop compilers
+and platform SDKs are external development prerequisites, not installed-client
+runtime dependencies. Windows Visual Studio and macOS Xcode requirements still
+need native verification for this C++ slice.
+
+Before activation, require native Windows/macOS/Linux builds and runtime tests
+from an installed package set, baseline-to-candidate upgrades, retained-cache
+maintenance after deleting original media, and uninstall. The existing Java,
+tool and documentation workflow does not substitute for this C++ gate. Controller
+binary generation does not establish deployment or execution on physical
+Systemcore hardware.

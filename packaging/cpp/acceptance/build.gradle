@@ -1,0 +1,73 @@
+plugins {
+    id 'cpp'
+    id 'org.wpilib.GradleRIO'
+}
+// Resolve only the selected SDK Maven tree; the test runner also disables networking.
+repositories.clear()
+repositories { maven { url = uri(System.getenv('SDK_ROOT') + '/maven') } }
+deploy {
+    targets {
+        systemcore(getTargetTypeClass('SystemCore')) {
+            team = 0
+            artifacts { wpilibCpp(getArtifactTypeClass('WPILibNativeArtifact')) {} }
+        }
+    }
+}
+def artifact = deploy.targets.systemcore.artifacts.wpilibCpp
+def sdkTargets = [wpi.platforms.systemcore, wpi.platforms.desktop]
+nativeUtils {
+    nativeDependencyContainer {
+        wpilibcommandsv2(getNativeDependencyTypeClass('WPISharedMavenDependency')) {
+            groupId = 'org.wpilib.commandsv2'
+            artifactId = 'commandsv2-cpp'
+            headerClassifier = 'headers'
+            sourceClassifier = 'sources'
+            ext = 'zip'
+            version = System.getenv('SDK_VERSION')
+            targetPlatforms.addAll(sdkTargets)
+        }
+    }
+}
+model {
+    components {
+        wpilibUserProgram(NativeExecutableSpec) {
+            sources {
+                cpp {
+                    source { srcDir 'src/main/cpp'; include '**/*.cpp' }
+                    exportedHeaders { srcDir 'src/main/include' }
+                }
+            }
+            targetPlatform wpi.platforms.systemcore
+            targetPlatform wpi.platforms.desktop
+            artifact.component = it
+            wpi.cpp.enableExternalTasks(it)
+            wpi.cpp.deps.wpilib(it)
+            wpi.cpp.deps.catch2(it)
+            wpi.cpp.deps.useLibrary(it, 'wpilibcommandsv2')
+        }
+    }
+}
+
+
+// Capture exact plugin, controller and desktop dependencies for recipe review.
+// Desktop tool applications belong to their independently selectable packages.
+tasks.register('cppClosure') {
+    doLast {
+        def rows = []
+        [buildscript: buildscript.configurations, project: configurations].each { scope, configs ->
+            configs.findAll {
+                it.canBeResolved && it.name != 'wpiCppTools'
+            }.each { config ->
+                config.resolvedConfiguration.resolvedArtifacts.each { a ->
+                    rows.add([
+                        scope: scope, configuration: config.name,
+                        group: a.moduleVersion.id.group, name: a.name,
+                        version: a.moduleVersion.id.version, classifier: a.classifier,
+                        extension: a.extension, file: a.file.absolutePath
+                    ])
+                }
+            }
+        }
+        file('closure.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(rows))
+    }
+}
