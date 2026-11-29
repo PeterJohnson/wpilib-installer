@@ -52,8 +52,11 @@ def check(args):
             scheme_buffers.append(text)
         value = HighContrast(ctypes.sizeof(HighContrast), flags,
                              ctypes.cast(text, ctypes.c_void_p).value if text is not None else None)
-        # SPIF_SENDCHANGE notifies the existing window; omit UPDATEINIFILE.
-        if not user32.SystemParametersInfoW(0x0043, value.size, ctypes.byref(value), 2):
+        # Persist the temporary selection in this disposable user profile and
+        # notify existing windows. The Windows theme service otherwise reapplies
+        # the previously saved scheme instead of the requested light palette.
+        # The same API restores the original effective settings in finally.
+        if not user32.SystemParametersInfoW(0x0043, value.size, ctypes.byref(value), 3):
             raise ctypes.WinError(ctypes.get_last_error())
         print('Applied Windows contrast settings', flush=True)
 
