@@ -59,6 +59,9 @@ def check(a):
 
     class Handler(SimpleHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
+        # Headers and small metadata bodies are separate writes. Avoid delayed
+        # ACK stalls on every root-history response over persistent connections.
+        disable_nagle_algorithm = True
 
         def log_message(self, *args):
             pass
