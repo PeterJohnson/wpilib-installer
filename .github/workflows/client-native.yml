@@ -40,6 +40,10 @@ jobs:
       - name: Native Linux accessibility bridge
         if: runner.os == 'Linux'
         run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --app build/online-fixture/download/wpilib-manager --work build/online-fixture/atspi --report build/online-fixture/atspi-report.json
+      - name: Native Windows accessibility bridge
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell.exe -NoProfile -MTA -File tools/check_client_uia.ps1 -App build/online-fixture/download/WPILibManager.exe -Work build/online-fixture/uia -Report build/online-fixture/uia-report.json
       - name: Native offline installation, upgrade, maintenance and uninstall
         shell: bash
         run: |
@@ -111,6 +115,7 @@ jobs:
             build/online-fixture/trust/invocations.json
             build/online-fixture/report.json
             build/online-fixture/offline-report.json
+            build/online-fixture/uia-report.json
             build/online-fixture/atspi-report.json
             build/online-fixture/atspi/application.log
             build/online-fixture/offline/*.json

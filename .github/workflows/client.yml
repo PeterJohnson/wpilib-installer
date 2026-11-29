@@ -7,6 +7,10 @@ on:
         type: choice
         default: all
         options: [all, ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
+      windows_accessibility_run:
+        description: Retest Windows UI Automation from a successful native run ID (skips builds)
+        type: string
+        default: ''
       desktop:
         description: Run clean Desktop VMs after Linux acceptance
         type: boolean
@@ -55,6 +59,7 @@ permissions:
   actions: read
 jobs:
   formatting:
+    if: ${{ !inputs.windows_accessibility_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -69,14 +74,14 @@ jobs:
 
   native-linux:
     needs: formatting
-    if: ${{ !inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04' }}
+    if: ${{ !inputs.windows_accessibility_run && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04') }}
     uses: ./.github/workflows/client-native.yml
     with:
       runner: ubuntu-24.04
 
   native:
     needs: formatting
-    if: ${{ inputs.platform != 'ubuntu-24.04' }}
+    if: ${{ !inputs.windows_accessibility_run && inputs.platform != 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,8 +92,54 @@ jobs:
 
   desktop:
     needs: native-linux
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.desktop }}
+    if: ${{ !inputs.windows_accessibility_run && (github.event_name != 'workflow_dispatch' || inputs.desktop) }}
     uses: ./.github/workflows/desktop-acceptance.yml
     with:
       application_run: ${{ format('{0}', github.run_id) }}
       release: all
+
+  windows-accessibility:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_accessibility_run != '' }}
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source native run
+        uses: actions/github-script@v7
+        env:
+          APPLICATION_RUN: ${{ inputs.windows_accessibility_run }}
+        with:
+          script: |
+            const runId = process.env.APPLICATION_RUN;
+            if (!/^[0-9]+$/.test(runId)) throw new Error('Expected a numeric native workflow run ID');
+            const {data: run} = await github.rest.actions.getWorkflowRun({
+              ...context.repo, run_id: Number(runId)
+            });
+            if (run.path !== '.github/workflows/client.yml' || run.conclusion !== 'success')
+              throw new Error('Artifact source must be a successful native client workflow');
+            const fs = require('fs');
+            fs.mkdirSync('build/accessibility-input', {recursive: true});
+            fs.writeFileSync('build/accessibility-input/source.json', JSON.stringify({
+              application_run: run.id, application_source_sha: run.head_sha,
+              harness_source_sha: context.sha
+            }, null, 2));
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-client-windows-2022
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.windows_accessibility_run }}
+          path: build/accessibility-input
+      - name: Unpack delivered application
+        shell: powershell
+        run: Expand-Archive -LiteralPath build/accessibility-input/manager-application.zip -DestinationPath build/accessibility-input/application
+      - name: Native Windows accessibility bridge
+        shell: powershell
+        run: powershell.exe -NoProfile -MTA -File tools/check_client_uia.ps1 -App build/accessibility-input/application/WPILibManager.exe -Work build/accessibility-input/uia -Report build/accessibility-input/uia-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-accessibility-evidence
+          path: |
+            build/accessibility-input/source.json
+            build/accessibility-input/uia-report.json
+          if-no-files-found: warn

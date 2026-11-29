@@ -89,6 +89,24 @@ settings directories, exercises the actual native application's accessible actio
 and never saves the disposable proxy credentials. These packages are acceptance
 tooling, not additional installer runtime requirements.
 
+The Windows OS bridge harness uses Windows PowerShell 5.1 and UI Automation:
+
+```powershell
+powershell.exe -NoProfile -MTA -File tools/check_client_uia.ps1 -App build/client/download/WPILibManager.exe -Work build/client-uia -Report build/client-uia-report.json
+```
+
+It inspects only the launched native GUI process, invokes its Network settings
+action, checks password value/text privacy, and cancels without saving. A successful
+native CI artifact can be retested without rebuilding or running package suites:
+
+```sh
+gh workflow run client.yml -f windows_accessibility_run=SUCCESSFUL_NATIVE_RUN_ID
+```
+
+The evidence records both the application source revision and the harness revision;
+a reused artifact does not validate later application changes. The normal Windows
+native job also runs the harness against the application it just built.
+
 ## UI text resources
 
 Keep source English readable using `T("Message")` or `F("Message {0}", value)` in
