@@ -1,0 +1,5 @@
+# These reviewed metadata files are length/hash inputs to the editor recipe.
+# Keep their bytes identical when a Windows checkout enables core.autocrlf.
+packaging/wpilib-editor-lock.json text eol=lf
+packaging/editor/*.json text eol=lf
+packaging/editor/*.txt text eol=lf

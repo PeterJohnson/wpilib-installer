@@ -62,8 +62,13 @@ local import path before advertising this as a complete editor installation.
 The importer must verify the exact archive and preserve its license and notices;
 a missing sidecar must produce an explicit prerequisite, never an unexpected
 network fetch during offline installation. The shared protocol and native import
-path are implemented below; the real editor recipe and extension integration still need work. Replacing Microsoft VS Code with a source-derived editor is
-a separate compatibility decision, including the licenses of its language extensions.
+path are implemented below. The [managed editor recipe](../packaging/editor/README.md)
+now locks the real Linux, Windows and universal macOS archives and emits identical
+metadata-only packages from legacy configuration or producer archives. Its native
+Qt gate covers initial installation and same-version maintenance; editor activation
+and extension/SDK integration remain separate required work. Replacing Microsoft
+VS Code with a source-derived editor is a separate compatibility decision, including
+the licenses of its language extensions.
 
 The shared publisher/composition path now supports an optional `data_archive` on a
 package alongside its ordinary `payload` directory. The record contains `path`

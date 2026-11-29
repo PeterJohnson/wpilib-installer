@@ -1,0 +1,89 @@
+# Managed VS Code recipe
+
+`../wpilib-editor-lock.json` pins VS Code **1.134.0**, the separate editor download
+named by the legacy `v2027.0.0-alpha-7` and `v2027.0.0-alpha-8` installers. The
+checked-in alpha-8 configuration is an input reference; its platform-specific VSIX
+list is not this recipe's editor or language-extension dependency definition.
+
+The lock covers Windows x64, Linux x64 and both macOS architectures. The macOS
+archive is universal and shares one file inventory. Linux preserves the archive's
+`VSCode-linux-x64` directory under `vscode/`; Windows preserves the `Code.exe`
+launcher and commit-named resource directory; macOS preserves `Visual Studio
+Code.app`. No executable or upstream archive is checked into this repository.
+
+## Acquisition and handoff
+
+Acquire the exact archive from the lock's **direct Microsoft CDN URL**, or use the
+intact download supplied by a user/producer. Do not substitute a floating update
+endpoint or follow an unreviewed redirect. Browser names, lengths and SHA-256
+digests are locked. Packaging requires an explicit local archive and never fetches.
+The publisher independently downloads and verifies that archive privately before
+publishing its reference. The registry authority must authorize
+`https://vscode.download.prss.microsoft.com` for the distribution publisher.
+
+```sh
+python -m installer_tooling.editor_packages legacy \
+  --lock packaging/wpilib-editor-lock.json --release 1.134.0 --target linux-x64 \
+  --legacy-config packaging/editor/legacy-v2027.0.0-alpha-8.json \
+  --archive /path/to/VSCode-1.134.0-Linux.tar.gz \
+  --revision 1 --output build/editor-fragment
+```
+
+Producer CI uses the same command with `package`, omits `--legacy-config`, and may
+supply `--source-revision`. The reusable
+[package-editor action](../../.github/actions/package-editor/action.yml) accepts
+these inputs and returns `spec`. Both adapters emit identical package definitions;
+provenance records their different input adapters. The legacy adapter compares
+locked editor fields rather than trusting a mutable release configuration.
+
+The result contains only `spec.json` and `provenance.json`. The component is
+`org.wpilib.vscode`, has no SDK dependency, and uses the editor's own version.
+Its `external_archive` and `file_records` bind original archive bytes and every
+installed file/link/mode. The recipe checks the embedded product version, source
+commit, stable channel and native architecture. A complete distribution release
+must **compose this fragment with all of its other components**, including JDK,
+Gradle and any distribution-owned extensions, before publication. Direct fragment
+publication fails; it cannot replace that publisher's complete catalog.
+
+The signed release and offline bundle contain metadata only. Users obtain the
+matching archive directly from Microsoft, transfer it with the installer and
+bundle, and import it with `--asset` or the GUI archive picker. The original
+archive and extracted files must not enter release.tar, hosted repositories,
+offline ZIPs, shared Actions caches or uploaded Actions artifacts. The publisher
+and acceptance gate use private temporary storage that is removed on success or
+failure. The archive is unchanged; Qt owns extraction and removal under `vscode/`.
+
+## Licenses and owned state
+
+The primary license review text was converted from the original `LICENSE.rtf`
+using build-only `striprtf==0.0.29`, then compared across all three archives. The
+Windows RTF has different line endings; its converted text is identical. The
+original RTF, the full third-party notices, Chromium notices and bundled extension
+licenses remain in the unchanged archive and signed installed-file inventory.
+The inline review contains the primary Microsoft terms; it does not attempt to
+inline the multi-megabyte third-party notices or replace the original documents.
+The source repository's MIT license is not the license for this binary product.
+
+This component owns immutable editor files only. It does not create editor user
+data, settings, workspace files, extension installs, shortcuts, or SDK discovery
+configuration. Those operations need a reviewed writable-state and lifecycle
+contract; automatic editor self-update must be addressed before production use.
+
+## Acceptance and remaining work
+
+[editor-packages.yml](../../.github/workflows/editor-packages.yml) runs on Linux,
+Windows, Intel macOS and Apple Silicon macOS. It checks legacy/producer equivalence,
+creates a disposable TUF publisher and archival registry, assembles a bundle that
+references the direct upstream archive, and invokes the OS-isolated publication
+gate. That gate validates fresh installation, the editor-only profile, repeated
+maintenance, installed-file integrity, and native architecture. On macOS it also
+requires strict/deep verification of the installed `.app` code signature. Only a
+report and log are uploaded; temporary downloads and installations are deleted.
+
+Both pinned SDK releases use this editor version, so this gate explicitly reports
+`initial-reinstall`. It does **not** invent a second editor version to claim upgrade
+coverage. A real editor version pair, native application startup, the C# manager's
+real-editor retained-maintenance flow, extension activation/offline language-server
+closure, SDK-root discovery and offline project builds remain required. The
+metadata-only recipe is not production profile activation. See the
+[editor layout contract](../../docs/package-catalog.md#editor-layout-and-activation-contract).

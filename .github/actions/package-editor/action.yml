@@ -1,0 +1,60 @@
+name: Package managed VS Code metadata
+description: Verify an original upstream archive and emit a metadata-only distribution fragment
+inputs:
+  lock:
+    description: Reviewed editor source and installed-inventory lock
+    required: true
+  archive:
+    description: Locally supplied original Microsoft archive; never uploaded by this action
+    required: true
+  release:
+    description: Exact editor version in the lock
+    required: true
+  target:
+    description: linux-x64, windows-x64, macos-x64 or macos-arm64
+    required: true
+  revision:
+    description: Distribution repository revision used by all fragments in this release
+    required: true
+  source-revision:
+    description: Immutable producer workflow source revision for provenance
+    required: true
+  output:
+    description: New output directory containing metadata only
+    default: build/editor-fragment
+  season:
+    description: Registry season
+    default: '2027'
+  channel:
+    description: Registry channel
+    default: sdk-development
+outputs:
+  spec:
+    description: Compose with the complete distribution catalog before publication
+    value: ${{ steps.package.outputs.spec }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install packaging tooling
+      shell: bash
+      env:
+        TOOLING: ${{ github.action_path }}/../../..
+      run: python -m pip install "$TOOLING"
+    - id: package
+      shell: bash
+      env:
+        EDITOR_LOCK: ${{ inputs.lock }}
+        EDITOR_ARCHIVE: ${{ inputs.archive }}
+        EDITOR_RELEASE: ${{ inputs.release }}
+        EDITOR_TARGET: ${{ inputs.target }}
+        EDITOR_REVISION: ${{ inputs.revision }}
+        EDITOR_SOURCE: ${{ inputs.source-revision }}
+        EDITOR_OUTPUT: ${{ inputs.output }}
+        EDITOR_SEASON: ${{ inputs.season }}
+        EDITOR_CHANNEL: ${{ inputs.channel }}
+      run: |
+        python -m installer_tooling.editor_packages package --lock "$EDITOR_LOCK" --archive "$EDITOR_ARCHIVE" --release "$EDITOR_RELEASE" --target "$EDITOR_TARGET" --revision "$EDITOR_REVISION" --source-revision "$EDITOR_SOURCE" --output "$EDITOR_OUTPUT" --season "$EDITOR_SEASON" --channel "$EDITOR_CHANNEL"
+        echo "spec=$EDITOR_OUTPUT/spec.json" >> "$GITHUB_OUTPUT"
