@@ -30,7 +30,8 @@ class MacOSFirewallTests(unittest.TestCase):
         control = self.setup_firewall()
         with self.assertRaisesRegex(RuntimeError, 'child failed'):
             with macos_ci_firewall() as prefix:
-                self.assertEqual(prefix, ['sudo', '-n', '-E', '-u', '#501', '-g', 'daemon', '--'])
+                self.assertEqual(prefix[:5], ['sudo', '-n', '-E', sys.executable, '-c'])
+                self.assertIn('os.setgroups([1]); os.setgid(1); os.setuid(501); os.execvpe', prefix[5])
                 rules = control.call_args_list[1].kwargs['input']
                 self.assertIn('pass out quick on lo0 all', rules)
                 self.assertIn('proto { tcp udp } all user 501 group 1', rules)

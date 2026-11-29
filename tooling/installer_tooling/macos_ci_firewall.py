@@ -42,7 +42,12 @@ def macos_ci_firewall():
             raise ValueError('PF did not return an enable reference token')
         token = match.group(1)
         print('Offline PF anchor active for test group: ' + anchor, flush=True)
-        yield ['sudo', '-n', '-E', '-u', '#' + str(os.geteuid()), '-g', 'daemon', '--']
+        # Hosted runners grant passwordless sudo to root, not arbitrary run-as
+        # groups. Drop all root credentials before executing any test command.
+        drop = ('import os, sys; '
+                f'os.setgroups([{group}]); os.setgid({group}); os.setuid({os.geteuid()}); '
+                'os.execvpe(sys.argv[1], sys.argv[1:], os.environ)')
+        yield ['sudo', '-n', '-E', sys.executable, '-c', drop]
     finally:
         try:
             pfctl('-a', anchor, '-F', 'rules')
