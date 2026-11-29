@@ -38,6 +38,39 @@ Download only the selected host platform's package set, plus platform-independen
 
 Do not blindly re-run the legacy installer's setup steps. Inventory them and assign each to a recipe transformation, an explicit reversible component operation, or future OS integration. Maven metadata generation, Gradle setup, VS Code settings/extensions, tool launchers, and shortcuts need this review. Generated metadata must have clear ownership, especially when multiple components share a Maven directory. User-edited configuration and project files are not disposable package payloads.
 
+## Editor layout and activation contract
+
+The pinned Linux alpha-7/alpha-8 legacy payloads contain the WPILib, C++, Java language,
+Java debugger and Java dependency VSIX files. Their `installUtils/vscodeConfig.json`
+identifies VS Code `1.134.0` as a separate download, including its platform lengths
+and SHA-256 digests. The editor recipe must include that locked download in a
+complete offline bundle; the VSIX files alone are not the editor runtime. The two
+releases share the editor and Java extensions, while the WPILib and C++ extensions
+change. Preserve those independent version identities when constructing upgrade tests.
+
+The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
+from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a
+fixed `2027_alpha7` SDK location in its bundled `extension/out/extension.js`:
+
+- Windows: `%PUBLIC%/wpilib/2027_alpha7` (with `C:/Users/Public` as the fallback).
+- Linux: `$XDG_DATA_HOME/wpilib/2027_alpha7` when that variable is absolute;
+  otherwise `$HOME/.local/share/wpilib/2027_alpha7`.
+- macOS: `$HOME/.wpilib/2027_alpha7`.
+
+It does not expose an SDK-root preference in its extension configuration. The
+installer's arbitrary-root CLI build checks therefore do not establish editor
+compatibility. Before enabling this component, either use an explicitly supported
+seasonal layout or implement and test SDK discovery in a versioned extension
+integration. Do not redirect the user's home, modify a bundled VSIX without a new
+package identity, or silently create a second SDK installation to hide this mismatch.
+
+Editor acceptance must activate the installed extensions and exercise project
+creation and offline builds from the selected SDK, including a path with spaces,
+SDK upgrades, and retained maintenance. Check the actual native extension servers
+and first-run downloads, preserve editor/extension licenses, and keep generated
+settings and user extensions separate from immutable package-owned files. Listing
+installed extensions is a useful prerequisite, not the complete functional gate.
+
 ## Initial catalog work
 
 The following are recipe families to implement, not a final list of component IDs. Keep independently updated components separate while making tightly coupled SDK closures explicit.
