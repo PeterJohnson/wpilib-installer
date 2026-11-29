@@ -2,26 +2,8 @@ name: Linux debugger source and runtime acceptance
 on:
   workflow_dispatch:
   workflow_call:
-  pull_request:
-    paths:
-      - 'packaging/wpilib-toolchain-lock.json'
-      - 'tooling/installer_tooling/toolchain_packages.py'
-      - 'packaging/toolchains/linux-gdb/**'
-      - 'tooling/installer_tooling/gdb_rebuild.py'
-      - 'tests/test_gdb_rebuild.py'
-      - 'tools/check_linux_debugger.py'
-      - 'tools/containers/gdb-runtime.Dockerfile'
-      - '.github/workflows/linux-debugger.yml'
-  push:
-    paths:
-      - 'packaging/wpilib-toolchain-lock.json'
-      - 'tooling/installer_tooling/toolchain_packages.py'
-      - 'packaging/toolchains/linux-gdb/**'
-      - 'tooling/installer_tooling/gdb_rebuild.py'
-      - 'tests/test_gdb_rebuild.py'
-      - 'tools/check_linux_debugger.py'
-      - 'tools/containers/gdb-runtime.Dockerfile'
-      - '.github/workflows/linux-debugger.yml'
+# Automatic debugger validation is owned by sdk-packages.yml, which consumes
+# this artifact in the same run. A separate push/PR trigger duplicates that build.
 permissions:
   contents: read
 jobs:

@@ -2,6 +2,7 @@ name: Real dashboards on clean Ubuntu Desktop
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'packaging/**'
       - 'tools/check_dashboard_releases.py'
@@ -17,6 +18,10 @@ on:
       - 'tooling/installer_tooling/dashboard_packages.py'
       - '.github/workflows/desktop-real.yml'
       - '.github/workflows/desktop-acceptance.yml'
+# Manual acceptance runs are independent; only superseded automatic checks cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
   actions: read

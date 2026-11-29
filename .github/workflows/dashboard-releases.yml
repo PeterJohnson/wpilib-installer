@@ -2,6 +2,7 @@ name: Real dashboard releases
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'tooling/installer_tooling/**'
       - 'tools/check_dashboard_releases.py'
@@ -17,6 +18,10 @@ on:
       - 'tests/test_payloads.py'
       - '.github/workflows/dashboard-releases.yml'
       - 'pyproject.toml'
+# Manual acceptance runs are independent; only superseded automatic checks cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:

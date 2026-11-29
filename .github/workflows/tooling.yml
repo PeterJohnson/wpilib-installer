@@ -1,5 +1,37 @@
 name: Publisher tooling and publication gates
-on: [push, pull_request, workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tooling/**'
+      - 'tests/**'
+      - '!tests/test_dev_ui.py'
+      - 'tools/**'
+      - '!tools/dev_ui.py'
+      - 'packaging/**'
+      - 'deployment/**'
+      - 'pyproject.toml'
+      - '.github/scripts/**'
+      - '.github/actions/cache-build-tools/**'
+      - '.github/workflows/tooling.yml'
+  pull_request:
+    paths:
+      - 'tooling/**'
+      - 'tests/**'
+      - '!tests/test_dev_ui.py'
+      - 'tools/**'
+      - '!tools/dev_ui.py'
+      - 'packaging/**'
+      - 'deployment/**'
+      - 'pyproject.toml'
+      - '.github/scripts/**'
+      - '.github/actions/cache-build-tools/**'
+      - '.github/workflows/tooling.yml'
+# Manual acceptance runs are independent; only superseded automatic checks cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:

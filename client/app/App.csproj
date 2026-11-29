@@ -15,12 +15,26 @@
         <PackageReference Include="Avalonia.Wayland" Version="12.1.1" />
         <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
         <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
-        <EmbeddedResource Include="$(ManagerAssets)/engine.zip" LogicalName="engine.zip" />
+        <EmbeddedResource
+            Include="$(ManagerAssets)/engine.zip"
+            LogicalName="engine.zip"
+            Condition="'$(ManagerAssets)' != ''"
+        />
         <EmbeddedResource
             Include="$(ManagerAssets)/runtime.zip"
             LogicalName="runtime.zip"
-            Condition="Exists('$(ManagerAssets)/runtime.zip')"
+            Condition="'$(ManagerAssets)' != '' and Exists('$(ManagerAssets)/runtime.zip')"
         />
-        <EmbeddedResource Include="$(ManagerAssets)/bootstrap.json" LogicalName="bootstrap.json" />
+        <EmbeddedResource
+            Include="$(ManagerAssets)/bootstrap.json"
+            LogicalName="bootstrap.json"
+            Condition="'$(ManagerAssets)' != ''"
+        />
     </ItemGroup>
+    <Target Name="RequirePublishAssets" BeforeTargets="PrepareForPublish">
+        <Error
+            Condition="'$(ManagerAssets)' == ''"
+            Text="Publishing requires ManagerAssets. Use tools/build_client.py for a distribution."
+        />
+    </Target>
 </Project>

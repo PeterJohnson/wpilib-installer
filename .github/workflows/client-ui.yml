@@ -1,0 +1,56 @@
+name: Client UI development checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - 'tests/data/dependencies.json'
+      - 'tools/dev_ui.py'
+      - 'tests/test_dev_ui.py'
+      - '.github/workflows/client-ui.yml'
+  pull_request:
+    paths:
+      - 'client/**'
+      - 'tests/data/dependencies.json'
+      - 'tools/dev_ui.py'
+      - 'tests/test_dev_ui.py'
+      - '.github/workflows/client-ui.yml'
+# Manual acceptance runs are independent; only superseded automatic checks cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - run: dotnet tool restore
+        working-directory: client
+      - run: dotnet csharpier check .
+        working-directory: client
+      - name: Check local development runner
+        run: python -m unittest -v tests.test_dev_ui
+      - name: Check core contracts without publishing
+        run: dotnet run --project client/tests/Tests.csproj -c Release --artifacts-path build/ui-contracts
+      - name: Install host graphics for the managed UI
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0
+      - name: Capture managed startup and minimum-size layouts
+        run: xvfb-run -a python tools/dev_ui.py --startup-only --work build/ci-ui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: managed-ui-screenshots
+          path: |
+            build/ci-ui/*.json
+            build/ci-ui/*.png
+          if-no-files-found: warn

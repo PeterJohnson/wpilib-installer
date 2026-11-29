@@ -17,6 +17,55 @@ python tools/bootstrap_ifw.py
 
 On Windows use `python` and activate `.venv\Scripts\Activate.ps1`. Never commit generated private keys. Use a new build directory for each fixture preparation run.
 
+## Fast local UI development
+
+Use the managed Debug application while iterating on the UI. This compiles the same
+Avalonia sources without NativeAOT publishing, Docker builds or launcher packaging.
+The pinned .NET SDK and host graphics libraries are required. A startup screenshot
+check needs no Qt assets or fixture:
+
+```sh
+python tools/dev_ui.py --startup-only
+```
+
+It opens a native window, captures normal/minimum-size layouts and expanded details,
+then exits. Reports and PNGs go to `build/dev-ui/`. On headless Linux, prefix the
+command with `xvfb-run -a` (and unset `WAYLAND_DISPLAY` if it names an unavailable
+Wayland session). The runner returns a failure for reported UI errors, missing
+native windows, clipped status/actions or missing screenshots. Inspect the PNGs
+for visual problems beyond those checks.
+
+For populated screens and operation reviews, prepare the fixture/native application
+once using the commands in the next section, then reuse those inputs:
+
+```sh
+python tools/dev_ui.py
+python tools/dev_ui.py --no-restore --report build/dev-ui/catalog.json
+python tools/dev_ui.py --no-restore --report build/dev-ui/review.json --ui-command verify,install
+```
+
+The defaults use `build/client/assets`, the public manager in
+`build/client/download`, and the single ZIP in `build/client-fixture/baseline`.
+Override `--assets`, `--manager` and `--bundle` together to reuse another matching
+build. Keep its bootstrap, signed bundle and public manager together; re-preparing
+a fixture creates different trust keys. Rebuild those inputs when the worker,
+runtime assets or fixture contracts change, not for each UI edit.
+
+`--work build/dev-ui-NAME` isolates intermediate outputs for **all** project
+references, compiled output, default reports and the disposable installation root
+from other developers/native builds. `--root` overrides that installation root;
+`--package`, `--profile` and repeated `--asset` select fixture content. `--build-only`
+compiles without opening a window. After a successful build with the same settings,
+`--no-restore` avoids another NuGet restore; omit it after dependency changes or when
+switching between startup-only and fixture mode.
+
+Interactive Apply performs real operations in that disposable installation. Automated
+`--report` reviews cancel without accepting changes. A modifying operation retains
+the supplied **previously packaged** manager, not the current managed build. Native
+acceptance is still needed for the current launcher's extraction, NativeAOT/trimming,
+retained maintenance, private Qt runtime and platform integration. Startup-only
+checks exercise empty layouts; use the fixture mode to inspect populated screens.
+
 ## Client build and local checks
 
 ```sh
@@ -72,9 +121,38 @@ PowerShell uses `$env:IFW_PATH='.tools/ifw'`. Tests requiring Qt skip when IFW i
 
 ## CI ownership
 
+Use a lighter validation cadence during implementation (also recorded in `AGENTS.md`):
+
+1. Iterate with the local UI runner, focused C# contracts and relevant Python modules.
+   Inspect changed states and minimum-size screenshots. Once a check passes, repeat
+   it only after a relevant change or new evidence of a problem.
+2. At a coherent feature checkpoint, run affected local native acceptance. Shared
+   trust, download, installation/cache and packaging changes need their integration
+   suites; presentation-only edits do not require rebuilding real SDK/editor bundles.
+3. Before declaring cross-platform completion, validate the final code on the
+   relevant platform matrix. Run full SDK/editor/Desktop gates for affected behavior
+   and milestone/release acceptance. Explicit user requests for full CI take priority.
+
+Batch pushes at feature checkpoints, avoid duplicate dispatches for a SHA already
+being tested, and continue independent implementation while CI runs. Report which
+checks passed and which are still pending; managed UI checks are not release evidence.
+
+The client/UI, editor, SDK, dashboard, Desktop-real and tooling workflows run on PRs and pushes to `main`,
+avoiding push-plus-PR duplicates for feature branches. Superseded automatic runs
+cancel within the same workflow/ref; manual acceptance dispatches remain independent.
+UI C# edits under `client/app/` select the lightweight UI workflow, while changes to
+core/launcher code, project dependencies and build inputs still select native gates.
+App event-handler/operation changes also need explicit native acceptance at the
+feature checkpoint. Publisher tooling has its own path filters and no longer runs
+for client-only edits or prose-only root documentation changes.
+
 | Workflow | Role |
 | --- | --- |
-| `client.yml` | Four NativeAOT client builds, offline lifecycle/uninstall and authenticated update/cache checks, minimal Linux headless checks, and dependent clean Desktop fixture checks. |
+| `client-ui.yml` | Managed compilation, formatting, core contracts and Linux startup/minimum-size screenshots; no Qt fixture or NativeAOT publish. |
+| `client.yml` / `client-native.yml` | Four NativeAOT client builds and full synthetic acceptance; clean Desktop checks depend only on the Linux job. Manual runs can select one platform and omit Desktop VMs. |
+| `editor-packages.yml` | Real editor lifecycle on all four targets, with an optional single-platform dispatch. UI C# edits alone do not select it. |
+| `sdk-packages.yml` / `sdk-native.yml` | Real SDK/tools/docs acceptance. Only Linux waits for the Linux debugger artifact; Windows/macOS start independently. Supports single-runner and preflight-only dispatches. |
+| `linux-debugger.yml` | Reusable/manual debugger build. Automatic coverage comes through the SDK workflow, avoiding a second source build for the same push/PR. |
 | `tooling.yml` | Four-platform publishing/tooling regressions and native offline publication gates. Emits evidence, not an end-user Qt-only installer. |
 | `desktop-real.yml` | Pinned real dashboard bundles plus fresh Ubuntu 24.04/26.04 Desktop offline installation, upgrades, and cache maintenance. |
 | `desktop-acceptance.yml` | Reusable/manual Desktop VM harness; can retest an existing `ubuntu-desktop-test-input` artifact. |
@@ -86,13 +164,23 @@ Example dispatches:
 
 ```sh
 gh workflow run client.yml -f platform=all
+gh workflow run client.yml -f platform=ubuntu-24.04 -f desktop=false
+gh workflow run editor-packages.yml -f platform=macos-15
+gh workflow run sdk-packages.yml -f runner=macos-15 -f preflight_only=true
 gh workflow run desktop-real.yml
 gh workflow run desktop-acceptance.yml -f application_run=RUN_ID -f release=all -f require_real=true
 ```
 
 The client, editor, SDK and tooling workflows cache hash-pinned public IFW archives and Python dependencies. Linux native client jobs also cache and share NuGet packages between the host and compiler container through `NUGET_PACKAGES`. Windows/macOS use native NuGet restore: hosted-runner measurements showed that restoring their large expanded package caches cost more than downloading packages. IFW cache hits are rehashed against `tools/ifw-lock.json` before extraction. BuildKit caches Linux compiler/runtime layers; `WPILIB_CLIENT_IMAGES_READY=1` is set only after the workflow builds and loads both exact Dockerfiles. Local builds keep building their images normally. Package payloads, editor sidecars, temporary signing keys, installations and acceptance caches are excluded from these caches.
 
-Changes to workflow names require updating any externally configured branch-protection checks. CI names alone do not configure branch protection or authorize a release. Follow every dispatched required run to completion. CI uploads reports, hashes and logs as build artifacts for release acceptance.
+The reusable native jobs change check names (`native-linux / native`,
+`native (...) / native`, `native-sdk-linux / native-sdk`, and
+`native-sdk (...) / native-sdk`). Update externally configured required checks if
+they reference the former names. Do not require path-filtered workflows for every
+PR: an intentionally skipped workflow will not report success. CI names alone do
+not configure branch protection or authorize a release. Follow every dispatched
+required run to completion. CI uploads reports, hashes and logs as build artifacts
+for release acceptance.
 
 ## Installation compatibility
 
