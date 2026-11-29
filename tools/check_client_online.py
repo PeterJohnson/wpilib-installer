@@ -58,6 +58,8 @@ def check(a):
     transfer = {'path': None, 'cut': 0, 'interrupted': False, 'ranges': []}
 
     class Handler(SimpleHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
         def log_message(self, *args):
             pass
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
@@ -61,17 +62,7 @@ public static class VerifiedDownloads
             return;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
-        if (offset > 0)
-        {
-            request.Headers.Range = new RangeHeaderValue(offset, null);
-        }
-        using var response = await client.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken
-        );
+        using var response = await Send(client, url, offset, cancellationToken);
         response.EnsureSuccessStatusCode();
         try
         {
@@ -162,6 +153,49 @@ public static class VerifiedDownloads
             throw;
         }
     }
+
+    static async Task<HttpResponseMessage> Send(
+        HttpClient client,
+        Uri url,
+        long offset,
+        CancellationToken cancellationToken
+    )
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("identity"));
+            if (offset > 0)
+            {
+                request.Headers.Range = new RangeHeaderValue(offset, null);
+            }
+            try
+            {
+                return await client.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken
+                );
+            }
+            catch (HttpRequestException error) when (attempt < 2 && ConnectionReset(error))
+            {
+                // A peer can reset a connection before sending headers. Retry
+                // only this idempotent GET; status, body and integrity failures
+                // remain visible, and the retained prefix is unchanged.
+                await Task.Delay(100 * (attempt + 1), cancellationToken);
+            }
+        }
+    }
+
+    static bool ConnectionReset(Exception error) =>
+        error
+            is SocketException
+            {
+                SocketErrorCode: SocketError.ConnectionReset
+                    or SocketError.ConnectionAborted
+                    or SocketError.NetworkReset
+            }
+        || (error.InnerException is not null && ConnectionReset(error.InnerException));
 
     static void Promote(string partial, string destination, JsonNode record)
     {

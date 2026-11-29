@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
@@ -42,6 +43,88 @@ internal static class DownloadTests
         throw new Exception("Invalid or incomplete download was accepted");
     }
 
+    static async Task ResetChecks(string file, Uri url, JsonObject record, byte[] bytes)
+    {
+        const int cut = 3;
+        foreach (bool recover in new[] { true, false })
+        {
+            File.WriteAllBytes(file + ".partial", bytes[..cut]);
+            int requests = 0;
+            using var client = new HttpClient(
+                new Handler(request =>
+                {
+                    requests++;
+                    Require(
+                        request.Headers.Range?.ToString() == $"bytes={cut}-",
+                        "Reset retry lost its resume boundary"
+                    );
+                    if (!recover || requests < 3)
+                    {
+                        throw new HttpRequestException(
+                            "Reset before headers",
+                            new IOException(
+                                "Transport",
+                                new SocketException((int)SocketError.ConnectionReset)
+                            )
+                        );
+                    }
+                    var response = Response(bytes[cut..], HttpStatusCode.PartialContent);
+                    response.Content.Headers.ContentRange = new ContentRangeHeaderValue(
+                        cut,
+                        bytes.Length - 1,
+                        bytes.Length
+                    );
+                    return response;
+                })
+            );
+            try
+            {
+                await VerifiedDownloads.Fetch(client, url, record, file);
+                Require(
+                    recover && File.ReadAllBytes(file).SequenceEqual(bytes),
+                    "Reset retry accepted unverified bytes"
+                );
+                File.Delete(file);
+            }
+            catch (HttpRequestException)
+            {
+                Require(
+                    !recover
+                        && !File.Exists(file)
+                        && File.ReadAllBytes(file + ".partial").SequenceEqual(bytes[..cut]),
+                    "Exhausted reset retries changed the retained prefix"
+                );
+                File.Delete(file + ".partial");
+            }
+            Require(requests == 3, "Connection reset retry limit was not enforced");
+        }
+        foreach (bool corrupt in new[] { true, false })
+        {
+            int requests = 0;
+            using var client = new HttpClient(
+                new Handler(_ =>
+                {
+                    requests++;
+                    return corrupt
+                        ? Response(bytes.Select(b => (byte)(b ^ 1)).ToArray())
+                        : Response([], HttpStatusCode.ServiceUnavailable);
+                })
+            );
+            try
+            {
+                await VerifiedDownloads.Fetch(client, url, record, file);
+                throw new Exception("Invalid download was accepted");
+            }
+            catch (Exception error) when (error is InvalidDataException or HttpRequestException)
+            {
+                Require(
+                    requests == 1 && !File.Exists(file) && !File.Exists(file + ".partial"),
+                    "HTTP or integrity failure was retried or cached"
+                );
+            }
+        }
+    }
+
     public static async Task Run()
     {
         var directory = Path.Combine(
@@ -59,6 +142,7 @@ internal static class DownloadTests
             };
             var file = Path.Combine(directory, "object");
             var url = new Uri("https://example.invalid/object");
+            await ResetChecks(file, url, record, bytes);
             const int cut = 7;
             int requests = 0;
             using (
