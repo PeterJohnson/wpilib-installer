@@ -12,6 +12,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -31,6 +32,12 @@ def worker(args):
         bus.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.freedesktop.DBus.Properties',
                       'Set', GLib.Variant('(ssv)', ('org.a11y.Status', name, GLib.Variant('b', True))),
                       None, Gio.DBusCallFlags.NONE, 10000, None)
+    # libatspi can otherwise prefer a stale address from the X11 root window.
+    # Bind the external probe and application to this private session's bus.
+    address = bus.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus',
+                            'GetAddress', None, GLib.VariantType.new('(s)'),
+                            Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
+    os.environ['AT_SPI_BUS_ADDRESS'] = address
     listener = Atspi.EventListener.new(lambda *event: None)
     listener.register('object:state-changed:focused')
     Atspi.set_timeout(2000, 5000)
@@ -182,10 +189,24 @@ def main():
         directory.mkdir()
         env[key] = str(directory)
     env['XDG_CURRENT_DESKTOP'] = 'generic'
+    env.pop('AT_SPI_BUS_ADDRESS', None)
     command = ['dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()),
                '--worker', '--app', str(args.app), '--work', str(args.work),
                '--report', str(args.report), '--timeout', str(args.timeout), '--backend', args.backend]
-    subprocess.run(command, env=env, check=True, timeout=args.timeout * 6 + 30)
+    # D-Bus isolation alone is insufficient: at-spi-bus-launcher also owns a
+    # socket under XDG_RUNTIME_DIR. Do not collide with the actual desktop bus
+    # or a preceding backend test. Keep Unix socket paths short and private.
+    wayland = env.get('WAYLAND_DISPLAY')
+    if wayland and not Path(wayland).is_absolute():
+        runtime = env.get('XDG_RUNTIME_DIR')
+        if not runtime:
+            parser.error('Relative WAYLAND_DISPLAY requires XDG_RUNTIME_DIR')
+        wayland = str(Path(runtime) / wayland)
+    with tempfile.TemporaryDirectory(prefix='wpilib-atspi-') as runtime:
+        env['XDG_RUNTIME_DIR'] = runtime
+        if wayland:
+            env['WAYLAND_DISPLAY'] = wayland
+        subprocess.run(command, env=env, check=True, timeout=args.timeout * 6 + 30)
 
 
 if __name__ == '__main__':
