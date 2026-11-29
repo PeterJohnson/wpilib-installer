@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.bootstrap_avalonia import build_environment, inputs, prepare
+from tools.bootstrap_avalonia import REPO, VENDOR, build_environment, inputs, prepare
 
 
 class AvaloniaSourceTests(unittest.TestCase):
@@ -109,6 +109,20 @@ class AvaloniaSourceTests(unittest.TestCase):
             self.assertTrue(Path(env[key]).is_relative_to(self.root / 'build'))
             self.assertTrue(Path(env[key]).is_dir())
         self.assertEqual(env['AVALONIA_TELEMETRY_OPTOUT'], '1')
+
+    def test_windows_checkout_preserves_authenticated_patch_bytes(self):
+        relative = Path('client/vendor/avalonia/secure-password.patch')
+        source = self.upstream / relative
+        source.parent.mkdir(parents=True)
+        expected = (VENDOR / 'secure-password.patch').read_bytes()
+        source.write_bytes(expected)
+        (self.upstream / '.gitattributes').write_bytes((REPO / '.gitattributes').read_bytes())
+        self.run_git('add', '.gitattributes', relative.as_posix())
+        checkout = self.root / 'windows-checkout'
+        checkout.mkdir()
+        self.run_git('-c', 'core.autocrlf=true', 'checkout-index', '--all',
+                     '--prefix=' + checkout.as_posix() + '/')
+        self.assertEqual((checkout / relative).read_bytes(), expected)
 
     def test_checked_in_patch_matches_lock(self):
         inputs()
