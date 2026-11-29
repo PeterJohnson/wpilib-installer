@@ -90,6 +90,15 @@ and platform SDKs are external development prerequisites, not installed-client
 runtime dependencies. Windows Visual Studio and macOS Xcode requirements still
 need native verification for this C++ slice.
 
+Windows acceptance gives each C++ build a new short temporary Gradle cache. The
+nested GitHub workspace plus Gradle transform directories put a Catch2 header at
+260 characters, where the native compiler could not open it. A short
+`GRADLE_USER_HOME` avoids that development-tool limitation while preserving the
+installed SDK path with spaces and an empty cache for every build. See Microsoft's
+[path-length requirements](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation).
+This does not establish arbitrary-depth project/cache support for MSVC; editor
+setup and user-facing prerequisite diagnostics must account for that limit.
+
 Before activation, require native Windows/macOS/Linux builds and runtime tests
 from an installed package set, baseline-to-candidate upgrades, retained-cache
 maintenance after deleting original media, and uninstall. The expanded SDK workflow exercises these C++ operations alongside Java, tools

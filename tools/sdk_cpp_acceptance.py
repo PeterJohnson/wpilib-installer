@@ -1,9 +1,11 @@
 """Functional C++ and debugger checks shared by installed SDK lifecycle tests."""
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 from installer_tooling.common import atomic_json, digest, safe_path
 from installer_tooling.dashboard_packages import binary_architectures
@@ -13,6 +15,18 @@ REPO = Path(__file__).resolve().parents[1]
 
 def build_cpp(root, project, target, release, definition, run):
     """Build with a fresh Gradle cache, then run both native HAL test variants."""
+    # MSVC cannot open every Gradle-transformed header under a deeply nested CI
+    # workspace (the Catch2 stringify header reaches MAX_PATH). Keep the SDK and
+    # project locations intact, but use a fresh short cache for each Windows phase.
+    # This is a development-tool constraint, not an installed-manager dependency.
+    context = tempfile.TemporaryDirectory(prefix='wpi-cpp-') if os.name == 'nt' else nullcontext(None)
+    with context as temporary:
+        gradle_home = Path(temporary) if temporary else project / 'gradle-home'
+        print('C++ Gradle cache: ' + str(gradle_home), flush=True)
+        return _build_cpp(root, project, target, release, definition, run, gradle_home)
+
+
+def _build_cpp(root, project, target, release, definition, run, gradle_home):
     shutil.copytree(REPO / 'packaging/cpp/acceptance', project,
                     ignore=shutil.ignore_patterns('build', '.gradle', 'closure.json'))
     (project / 'home').mkdir()
@@ -20,7 +34,7 @@ def build_cpp(root, project, target, release, definition, run):
     java = root / ('jdk/bin/java.exe' if os.name == 'nt' else 'jdk/bin/java')
     path = '/usr/bin:/bin' if sys.platform == 'linux' else os.environ['PATH']
     values = {'SDK_ROOT':str(root), 'SDK_VERSION':release[1:], 'JAVA_HOME':str(root / 'jdk'),
-              'GRADLE_USER_HOME':str(project / 'gradle-home'),
+              'GRADLE_USER_HOME':str(gradle_home),
               'PATH':str(root / 'systemcore/bin') + os.pathsep + path}
     if sys.platform == 'darwin':
         values['JAVA_TOOL_OPTIONS'] = '-Djava.net.preferIPv4Stack=true'
