@@ -124,14 +124,14 @@ def profile_closure(packages, selected):
     return result
 
 
-def installed_files(root, packages):
-    from .payload import verify_installed
+def installed_files(root, packages, validations=None):
+    from .package_validation import verify_package
     result = {}
-    for package in packages.values():
-        result.update(verify_installed(root, package))
-        if package.get("upstream"):
-            from .dashboard_packages import verify_app
-            verify_app(root, package, host_target())
+    for name, package in packages.items():
+        files, evidence = verify_package(root, package, host_target())
+        result.update(files)
+        if validations is not None:
+            validations[name] = evidence
     return result
 
 
@@ -190,7 +190,8 @@ def exercise(directory, source, engine, work, report_path, isolation, assets=())
     packages, registry = operation(current, fresh, "install", packages=sorted(offered))
     if inventory(fresh) != offered:
         raise ValueError("Fresh offline inventory differs from the candidate")
-    fresh_files = installed_files(fresh, packages)
+    validations = {}
+    fresh_files = installed_files(fresh, packages, validations)
     for index, (profile, selected) in enumerate(sorted(registry.get("profiles", {}).items())):
         root = work / f"profile-{index}"
         operation(current, root, "install", profile=profile)
@@ -229,7 +230,8 @@ def exercise(directory, source, engine, work, report_path, isolation, assets=())
         raise ValueError("Older offline media downgraded the installation")
     atomic_json(report_path, {**report_identity(directory, plan), "status": "passed", "host_target": host_target(),
                 "checks": CHECKS, "network_isolation": isolation, "inventory": expected,
-                "upstream_releases": {name: {"current": p["upstream"]["tag"],
+                "package_validation": validations,
+                "upstream_releases": {name: {"current": p["upstream"].get("tag"),
                     "baseline": old_packages.get(name, {}).get("upstream", {}).get("tag"),
                     "files_verified": len(p["owned_files"])} for name, p in packages.items() if p.get("upstream")}})
 
