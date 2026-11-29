@@ -101,14 +101,22 @@ ordinary signed file table. Only `DownloadableArchives` entries may be external.
 The local publisher and both CI publication paths omit those archive bytes from
 hosted output. Indexes, scripts and other metadata remain hosted and verified.
 
-The Python reference adapter can acquire these archives explicitly online and
-replay their verified cache offline without fetching. **The installed C# manager
-and browser bundle sidecar flow are not implemented yet.** Offline assembly
-currently rejects a selected external release before changing the last successful
-download, and existing clients reject release schema 2. Do not enable the editor
-recipe in the production registry until native source/sidecar acquisition and
-its acceptance gates are complete. No Microsoft editor binary is rehosted by
-these changes.
+The Python reference adapter can acquire these archives explicitly online, import
+local files with repeatable `run --asset PATH` arguments, and replay verified
+cache entries offline without fetching. Offline bundle schema 4 binds the exact
+`external_downloads` list to its signed publisher releases and pinned registry,
+while omitting upstream archive bytes. Browser publication schema 2 lists direct
+upstream links, filenames, lengths and SHA-256 values alongside the bundle ZIP.
+Users transfer those intact files with the ZIP and installer. Only selected
+packages require their sidecars; removal needs no archive. Local files are copied
+into the private cache and verified before Qt runs.
+
+**The installed C# manager does not support these formats yet.** Its source/sidecar
+acquisition and native acceptance gate still need implementation; the current
+publication gate cannot pass an external bundle with an empty cache. Do not enable
+the editor recipe in the production registry until those checks are complete.
+Existing clients reject release schema 2 and bundle schema 4. No Microsoft editor
+binary is rehosted by these changes.
 
 The external-asset contract must bind each archive's repository filename, HTTPS
 source, browser download name, length and SHA-256 to the authenticated publisher
@@ -121,7 +129,8 @@ never turn missing local media into an implicit online fetch. Reject unsupported
 manifest/bundle formats in older clients. Exercise wrong-file/corruption rejection,
 selection of packages that need no sidecar, offline install and upgrade, and
 maintenance after both the original bundle and sidecars are removed before enabling
-this recipe in the catalog. The remaining bundle/client changes are not implemented yet.
+this recipe in the catalog. Reference-adapter tests cover these sidecar flows;
+installed C# client coverage remains required.
 
 The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
 from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a

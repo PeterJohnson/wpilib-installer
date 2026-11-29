@@ -4,6 +4,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import copy
 import json
 import os
+import shutil
+import zipfile
 import sys
 from pathlib import Path
 import tarfile
@@ -14,10 +16,10 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from installer_tooling.bundle import assemble
+from installer_tooling.bundle import assemble, load_bundle
 from installer_tooling.ci_publication import publisher_release, tuf_publisher_release
 from installer_tooling.common import atomic_json, keygen, sign
-from installer_tooling.external_assets import stage, validate_origins, validate_source
+from installer_tooling.external_assets import stage, validate_origins, validate_source, validate_downloads
 from installer_tooling.offline_acceptance import host_target
 from installer_tooling.payload import verify_installed
 from installer_tooling.qt_engine import build_installer, inventory as qt_inventory
@@ -205,20 +207,127 @@ class ExternalAssetTests(unittest.TestCase):
         self.assertEqual(self.requests, [])
 
     @unittest.skipUnless(os.environ.get('IFW_PATH'), 'Set IFW_PATH to Qt IFW 4.11')
-    def test_unsupported_bundle_assembly_preserves_last_success(self):
+    def test_sidecar_bundle_omits_upstream_bytes_and_binds_its_download_list(self):
         ifw = os.environ['IFW_PATH']
-        publish(self.input / 'spec.json', self.store, self.key, self.registry, ifw)
-        output, cache = self.root / 'downloads', self.root / 'cache'
-        assemble(self.registry, output, self.root / 'bundle.pem', cache)
-        before = {p.name: p.read_bytes() for p in output.iterdir() if p.is_file()}
-        self.spec['revision'] = 2
-        self.spec['packages'][0]['version'] = '2.0.0'
-        atomic_json(self.handoff / 'spec.json', self.spec)
         publish(self.handoff / 'spec.json', self.store, self.key, self.registry, ifw)
+        output, cache = self.root / 'downloads', self.root / 'cache'
         self.requests.clear()
-        with self.assertRaisesRegex(ValueError, 'sidecar-aware offline assembly'):
-            assemble(self.registry, output, self.root / 'bundle.pem', cache)
-        self.assertEqual(before, {p.name: p.read_bytes() for p in output.iterdir() if p.is_file()})
+        archive = assemble(self.registry, output, self.root / 'bundle.pem', cache)
+        self.assertEqual(self.requests, [])
+        with zipfile.ZipFile(archive) as stream:
+            self.assertFalse(any(name.endswith('upstream.zip') for name in stream.namelist()))
+            stream.extractall(self.root / 'media')
+        bundle = self.root / 'media' / archive.stem
+        path = bundle / 'bundle-manifest.json'
+        manifest = json.loads(path.read_text())['signed']
+        self.assertEqual(manifest['schema'], 4)
+        requirement = manifest['external_downloads'][0]
+        self.assertEqual(requirement['sha256'], self.descriptor['sha256'])
+        self.assertEqual(requirement['url'], self.descriptor['url'])
+        self.assertEqual(requirement['package'], 'org.example.editor')
+        snapshots, _ = load_bundle(bundle, self.registry, self.root / 'client-cache')
+        self.assertEqual(len(snapshots), 1)
+        page = (output / 'index.html').read_text()
+        self.assertIn('Additional upstream downloads', page)
+        self.assertIn('editor-1.zip', page)
+        self.assertIn(self.descriptor['sha256'], page)
+        for change in ({'schema': 3}, {'external_downloads': []}):
+            atomic_json(path, sign(manifest | change, self.root / 'bundle.pem'))
+            with self.assertRaisesRegex(ValueError, 'external downloads differ'):
+                load_bundle(bundle, self.registry, self.root / 'client-cache')
+        atomic_json(path, sign(manifest, self.root / 'bundle.pem'))
+        embedded = bundle / 'repos/editor/org.example.editor/1.0.0upstream.zip'
+        shutil.copyfile(self.input / 'original distribution.zip', embedded)
+        with self.assertRaisesRegex(ValueError, 'must not be embedded'):
+            load_bundle(bundle, self.registry, self.root / 'client-cache')
+        collision = copy.deepcopy(requirement)
+        collision.update(file='org.example.editor/1.0.0another.zip', sha256='0' * 64)
+        with self.assertRaisesRegex(ValueError, 'different archives'):
+            validate_downloads([requirement, collision], self.registry)
+
+    @unittest.skipUnless(os.environ.get('IFW_PATH'), 'Set IFW_PATH to Qt IFW 4.11')
+    def test_offline_sidecars_selection_upgrade_and_retained_maintenance(self):
+        ifw = os.environ['IFW_PATH']
+        helper = self.handoff / 'helper/tools'
+        helper.mkdir(parents=True)
+        (helper / 'readme.txt').write_text('independent package')
+        self.spec['packages'].append({'id': 'org.example.helper', 'name': 'Independent tools',
+            'version': '1.0.0', 'dependencies': {}, 'payload': 'helper'})
+        self.policy['components'].append('org.example.helper')
+        self.registry['profiles'] = {'tools': ['org.example.helper'], 'editor': ['org.example.editor']}
+        atomic_json(self.handoff / 'spec.json', self.spec)
+        media, bundles, packages = self.root / 'media', [], []
+        for revision in (1, 2):
+            if revision == 2:
+                upstream, record, expected = test_data_archives.DataArchiveTests.fixture(self, 'upstream/candidate', revision=2)
+                self.spec['revision'] = revision
+                self.spec['packages'][0].update(version='2.0.0', file_records=expected,
+                    external_archive={key: record[key] for key in ('prefix', 'size', 'sha256')} |
+                    {'url': self.origin + '/candidate/' + quote(record['path']), 'download_name': 'editor-2.zip'})
+                atomic_json(self.handoff / 'spec.json', self.spec)
+            published = publish(self.handoff / 'spec.json', self.store, self.key, self.registry, ifw)
+            envelope = json.loads((published / 'release.json').read_text())
+            packages.append(envelope['signed']['packages'][0])
+            archive = assemble(self.registry, self.root / f'bundles-{revision}', self.root / 'bundle.pem', self.root / 'assembly-cache')
+            with zipfile.ZipFile(archive) as stream:
+                stream.extractall(media)
+            bundles.append(media / archive.stem)
+        cache = self.root / 'client-cache'
+        old, _ = load_bundle(bundles[0], self.registry, cache)
+        new, _ = load_bundle(bundles[1], self.registry, cache)
+        suffix = '.exe' if os.name == 'nt' else '.app' if sys.platform == 'darwin' else ''
+        engine = build_installer(ifw, self.root / ('engine' + suffix))
+        # The tools profile requires no external download, even with an empty cache.
+        tools = self.root / 'tools installation'
+        self.requests.clear()
+        with patch('installer_tooling.external_assets.open_direct', side_effect=AssertionError('Offline network used')):
+            launch(engine, old, cache, offline=True, root=tools, command='install', profile='tools',
+                   profiles=self.registry['profiles'], headless=True)
+            self.assertEqual(qt_inventory(tools), {'org.example.helper': '1.0.0'})
+            installation = self.root / 'editor installation'
+            with self.assertRaisesRegex(ValueError, 'offline sidecar acquisition'):
+                launch(engine, old, cache, offline=True, root=installation, command='install',
+                       packages=['org.example.editor'], headless=True)
+            self.assertFalse(installation.exists())
+            sidecar1, sidecar2 = media / 'editor-1.zip', media / 'editor-2.zip'
+            sidecar1.write_bytes(b'wrong download')
+            with self.assertRaisesRegex(ValueError, 'sidecar differs'):
+                launch(engine, old, cache, offline=True, root=installation, command='install',
+                       packages=['org.example.editor'], assets=[sidecar1], headless=True)
+            self.assertFalse(installation.exists())
+            shutil.copyfile(self.input / 'original distribution.zip', sidecar1)
+            shutil.copyfile(self.input / 'candidate/original distribution.zip', sidecar2)
+            launch(engine, old, cache, offline=True, root=installation, command='install',
+                   packages=['org.example.editor'], assets=[sidecar1], headless=True)
+            verify_installed(installation, packages[0])
+            maintenance = installation / ('maintenancetool' + suffix)
+            launch(maintenance, new, cache, offline=True, root=installation, command='update',
+                   packages=['org.example.editor'], assets=[sidecar2], headless=True)
+            verify_installed(installation, packages[1])
+            self.assertFalse((installation / 'editor/Distribution/old.txt').exists())
+            # Retained metadata and archive caches must suffice after all origins,
+            # original media, sidecars and the first engine have disappeared.
+            shutil.rmtree(media)
+            shutil.rmtree(self.input)
+            shutil.rmtree(self.store)
+            if engine.is_dir():
+                shutil.rmtree(engine)
+            else:
+                engine.unlink()
+            launch(maintenance, new, cache, offline=True, root=installation, command='remove',
+                   packages=['org.example.editor'], headless=True)
+            launch(maintenance, new, cache, offline=True, root=installation, command='install',
+                   packages=['org.example.editor'], headless=True)
+            verify_installed(installation, packages[1])
+            current = self.spec['packages'][0]['external_archive']
+            (cache / current['sha256']).write_bytes(b'corrupt')
+            # Removing an installed component never needs its original archive.
+            launch(maintenance, new, cache, offline=True, root=installation, command='remove',
+                   packages=['org.example.editor'], headless=True)
+            with self.assertRaisesRegex(ValueError, 'offline sidecar acquisition'):
+                launch(maintenance, new, cache, offline=True, root=installation, command='install',
+                       packages=['org.example.editor'], headless=True)
+            self.assertEqual(qt_inventory(installation), {})
         self.assertEqual(self.requests, [])
 
 

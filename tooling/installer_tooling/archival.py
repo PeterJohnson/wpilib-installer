@@ -41,7 +41,7 @@ def verify_archival(manifest, registry, record, *, now=None):
     validate_policy(policy)
     indefinite = policy == INDEFINITE_POLICY
     issuance = "issued_at" if indefinite else "not_before"
-    if (manifest.get("schema") != 3 or policy["name"] != value.get("policy")
+    if (manifest.get("schema") not in (3, 4) or policy["name"] != value.get("policy")
             or type(value.get(issuance)) is not int or value[issuance] < 1
             or value[issuance] != signed.get("issued_at")
             or "expires_at" not in value or "offline_expires_at" not in signed

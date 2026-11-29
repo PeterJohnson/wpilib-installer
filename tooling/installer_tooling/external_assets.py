@@ -98,13 +98,35 @@ def open_direct(url, timeout):
         raise
 
 
-def acquire(source, record, cache, *, online=False):
+def acquire(source, record, cache, *, online=False, local=None):
     validate_file(record)
+    if local is not None:
+        # Copy through a private, length-bounded file. Never hand Qt a mutable
+        # USB path or trust an earlier hash of bytes that were copied later.
+        import hashlib
+        import os
+        cache = Path(cache)
+        cache.mkdir(parents=True, exist_ok=True)
+        fd, pending = tempfile.mkstemp(prefix='.sidecar-', dir=cache)
+        try:
+            with os.fdopen(fd, 'wb') as out, Path(local).open('rb') as incoming:
+                hasher, length = hashlib.sha256(), 0
+                while chunk := incoming.read(min(1024 * 1024, record['size'] - length + 1)):
+                    length += len(chunk)
+                    if length > record['size']:
+                        raise ValueError('External sidecar exceeds its signed length')
+                    hasher.update(chunk)
+                    out.write(chunk)
+            if length != record['size'] or hasher.hexdigest() != record['sha256']:
+                raise ValueError('External sidecar differs from its signed digest/length')
+            os.replace(pending, cache / record['sha256'])
+        finally:
+            Path(pending).unlink(missing_ok=True)
     if online:
         return cached_file('', source['download_name'], record, cache,
                            url=source['url'], opener=open_direct)
     # Cache replay is explicit and does not invoke an opener, including on a
-    # missing or corrupt entry. The client will add locally supplied sidecars.
+    # missing or corrupt entry. Locally supplied sidecars take the verified path above.
     path = Path(cache) / record['sha256']
     if not path.is_file() or path.stat().st_size != record['size'] or digest(path) != record['sha256']:
         raise ValueError('External archives require explicit upstream or offline sidecar acquisition')
@@ -130,3 +152,67 @@ def stage(descriptor, expected, policy, destination):
         archive = stage_data({'path': local.name, 'prefix': descriptor['prefix'], **record}, root,
                              expected, destination)
     return archive
+
+
+def downloads(snapshots):
+    """Canonical browser/sidecar requirements derived from signed releases."""
+    values = []
+    for snapshot in snapshots:
+        for name, source in snapshot.manifest.get('external_files', {}).items():
+            values.append({'publisher': snapshot.publisher, 'package': name.split('/')[0],
+                           'file': name, **source, **snapshot.manifest['files'][name]})
+    return sorted(values, key=lambda value: (value['publisher'], value['file']))
+
+
+def validate_downloads(values, registry):
+    if not isinstance(values, list):
+        raise ValueError('Invalid external download list')
+    seen, names = set(), {}
+    for value in values:
+        if not isinstance(value, dict) or set(value) != {'publisher', 'package', 'file', 'url', 'download_name', 'size', 'sha256'}:
+            raise ValueError('Invalid external download record')
+        publisher = value['publisher']
+        if not isinstance(publisher, str) or publisher not in registry['repositories']:
+            raise ValueError('Unknown external download publisher')
+        policy = registry['repositories'][publisher]
+        validate_source({key: value[key] for key in ('url', 'download_name')}, policy)
+        validate_file({key: value[key] for key in ('size', 'sha256')})
+        safe_path(value['file'])
+        if value['package'] not in policy['components'] or not value['file'].startswith(value['package'] + '/'):
+            raise ValueError('External download component is not owned by its publisher')
+        identity = (publisher, value['file'])
+        if identity in seen:
+            raise ValueError('Duplicate external download')
+        seen.add(identity)
+        filename, content = value['download_name'].casefold(), (value['size'], value['sha256'])
+        if filename in names and names[filename] != content:
+            raise ValueError('External download filenames refer to different archives')
+        names[filename] = content
+    if values != sorted(values, key=lambda value: (value['publisher'], value['file'])):
+        raise ValueError('External download list is not canonical')
+
+
+def verify_bundle(manifest, snapshots, registry):
+    required = downloads(snapshots)
+    validate_downloads(required, registry)
+    if required:
+        if manifest.get('schema') != 4 or manifest.get('external_downloads') != required:
+            raise ValueError('Bundle external downloads differ from its signed releases')
+    elif manifest.get('schema') == 4 or 'external_downloads' in manifest:
+        raise ValueError('Bundle declares external downloads without external packages')
+
+
+def download_html(values):
+    if not values:
+        return ''
+    import html
+    escape = html.escape
+    rows = ''.join(
+        f"<li><strong>{escape(value['package'])}</strong>: "
+        f"<a href='{escape(value['url'])}' download='{escape(value['download_name'])}'>"
+        f"{escape(value['download_name'])}</a> ({value['size']:,} bytes)"
+        f"<br>SHA-256: <code>{value['sha256']}</code></li>" for value in values)
+    return ('<h2>Additional upstream downloads</h2>'
+            '<p>For the packages listed below, download their original archives directly from the upstream publisher. '
+            'Copy them alongside the bundle ZIP and installer to the offline machine. Keep the archives intact; '
+            'the installer verifies their contents before use.</p><ul>' + rows + '</ul>')

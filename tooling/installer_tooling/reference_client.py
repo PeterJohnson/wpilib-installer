@@ -5,7 +5,7 @@ from pathlib import Path
 import platform
 import shutil
 import tempfile
-from .common import run, version
+from .common import digest, run, version
 from .gateway import gateway
 from .repository import package_map, validate_index
 from .qt_engine import executable, inventory
@@ -24,22 +24,37 @@ def check_updates(root, snapshots, held):
 
 
 @contextmanager
-def local_repositories(snapshots, cache):
+def local_repositories(snapshots, cache, *, selected=None, assets=()):
     # Copy verified bytes to a private workspace; IFW never reads mutable USB paths.
     with tempfile.TemporaryDirectory(prefix="ifw-offline-") as tmp:
         urls = []
         for snapshot in snapshots:
-            validate_index(snapshot, cache)
+            archives = validate_index(snapshot, cache)
             root = Path(tmp) / snapshot.publisher
-            for name in snapshot.manifest["files"]:
+            for name, record in snapshot.manifest["files"].items():
+                if name in archives and selected is not None and name.split('/')[0] not in selected:
+                    continue
+                source = snapshot.manifest.get("external_files", {}).get(name)
+                if source is not None:
+                    from .external_assets import acquire
+                    candidates = [Path(p) for p in assets]
+                    local = next((p for p in candidates if p.is_file() and p.stat().st_size == record['size']
+                                  and digest(p) == record['sha256']), None)
+                    if local is None:
+                        local = next((p for p in candidates if p.name == source['download_name']), None)
+                    acquired = acquire(source, record, cache, local=local)
+                else:
+                    acquired = snapshot.file(name, cache)
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(snapshot.file(name, cache), path)
+                shutil.copyfile(acquired, path)
+                if path.stat().st_size != record['size'] or digest(path) != record['sha256']:
+                    raise ValueError('Repository file changed while staging offline installation')
             urls.append(root.as_uri())
         yield urls
 
 
-def launch(engine, snapshots, cache, *, offline=False, root=None, command=None, packages=(), profile=None, profiles=None, headless=False):
+def launch(engine, snapshots, cache, *, offline=False, root=None, command=None, packages=(), profile=None, profiles=None, headless=False, assets=()):
     host_os = {"Linux": "linux", "Windows": "windows", "Darwin": "macos"}.get(platform.system())
     host_arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
     if any(s.manifest["target"] != f"{host_os}-{host_arch}" for s in snapshots):
@@ -64,7 +79,23 @@ def launch(engine, snapshots, cache, *, offline=False, root=None, command=None, 
         packages = [name for name in requested if name in offered and version(offered[name]["version"]) > version(installed[name])]
         if not packages:
             return "No newer packages available; installed versions were preserved."
-    context = local_repositories if offline else gateway
+    if offline:
+        from functools import partial
+        needed = None if command is None else set()
+        if command == 'install' and not packages and not selected:
+            # Qt's unqualified install uses its default component selection.
+            needed = None
+        elif command in ('install', 'update'):
+            needed = set(packages) | set(selected)
+            offered = package_map(snapshots)
+            while True:
+                expanded = needed | {dep for name in needed for dep in offered[name].get('dependencies', {})}
+                if expanded == needed:
+                    break
+                needed = expanded
+        context = partial(local_repositories, selected=needed, assets=assets)
+    else:
+        context = gateway
     with context(snapshots, cache) as urls:
         qt_cache = Path(cache).resolve() / "qt-metadata"
         qt_cache.mkdir(parents=True, exist_ok=True)

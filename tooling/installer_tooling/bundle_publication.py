@@ -13,7 +13,7 @@ from urllib.request import Request
 from .bundle import assemble
 from .common import atomic_json, cached_file, canonical, check_url, digest, resource_url, safe_path, sign, urlopen, verify
 from .registry_updates import RegistryView, registry_identity, resolve, verified_record
-from .repository import compatible, load_snapshot
+from .repository import compatible, load_snapshot, validate_index_xml
 
 MARKER = b'<script id="bundle-publication" type="application/json">'
 END_MARKER = b'</script>'
@@ -42,7 +42,7 @@ def archive_metadata(path, view):
         if metadata("registry.json") != view.record:
             raise ValueError("Archive differs from its selected signed registry")
         manifest = verify(metadata("bundle-manifest.json"), view.registry["bundle_public_key"])
-        if (manifest.get("schema") not in (2, 3) or manifest["id"] != path.stem
+        if (manifest.get("schema") not in (2, 3, 4) or manifest["id"] != path.stem
                 or manifest["registry"] != registry_identity(view.record)
                 or set(manifest["repositories"]) != set(view.registry["repositories"])):
             raise ValueError("Archive identity or publisher set mismatch")
@@ -65,6 +65,8 @@ def archive_metadata(path, view):
                               for p in snapshot.manifest["packages"])
             expected.add(root + release_name)
             for name, info in snapshot.manifest["files"].items():
+                if name in snapshot.manifest.get("external_files", {}):
+                    continue
                 member = root + f"repos/{publisher}/" + name
                 expected.add(member)
                 if archive.getinfo(member).file_size != info["size"]:
@@ -72,6 +74,14 @@ def archive_metadata(path, view):
                 with archive.open(member) as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() != info["sha256"]:
                         raise ValueError("Bundle archive file digest mismatch")
+        from .external_assets import verify_bundle
+        verify_bundle(manifest, snapshots, view.registry)
+        for snapshot in snapshots:
+            if snapshot.manifest.get("external_files"):
+                index = root + f"repos/{snapshot.publisher}/Updates.xml"
+                if archive.getinfo(index).file_size > 8 * 1024 * 1024:
+                    raise ValueError("External bundle index exceeds metadata limit")
+                validate_index_xml(snapshot, archive.read(index))
         if set(names) != expected or not compatible(snapshots):
             raise ValueError("Incomplete, unexpected, or incompatible bundle archive contents")
     return manifest, sorted(components, key=lambda p: (p["publisher"], p["id"]))
@@ -80,7 +90,7 @@ def archive_metadata(path, view):
 def verify_record(record, source):
     registry = verified_record(record["registry_record"], source, mode="historical")
     publication = verify(record["publication"], registry["bundle_public_key"])
-    if publication.get("kind") != "offline-download" or publication.get("schema") != 1:
+    if publication.get("kind") != "offline-download" or publication.get("schema") not in (1, 2):
         raise ValueError("Unsupported download publication")
     for field in ("target", "season", "channel"):
         if publication[field] != registry[field]:
@@ -98,6 +108,11 @@ def verify_record(record, source):
         if (type(identity["revision"]) is not int or identity["revision"] < 1
                 or not re.fullmatch(r"[0-9a-f]{64}", identity["sha256"])):
             raise ValueError("Invalid download repository identity")
+    from .external_assets import validate_downloads
+    if publication['schema'] == 2:
+        validate_downloads(publication['external_downloads'], registry)
+    elif 'external_downloads' in publication:
+        raise ValueError('External downloads require publication schema 2')
     return publication
 
 
@@ -131,6 +146,12 @@ def render_page(state, *, archived=False):
         authorization = f"offline authorization expires {expiry} UTC"
     warning = "<p><strong>Prototype test payloads only.</strong></p>" if publication["payload_kind"] == "prototype-fixtures" else ""
     encoded = canonical(state).replace(b"<", b"\\u003c")
+    from .external_assets import download_html
+    external = publication.get('external_downloads', [])
+    label = 'package bundle' if external else 'complete package set'
+    instructions = ("Copy the bundle ZIP and matching installer to your offline machine. Keep the ZIP intact."
+                    if publication['schema'] == 2 else
+                    "Download the matching installer separately. Extract the ZIP and copy the package set and installer to your offline machine.")
     body = ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>WPILib offline downloads</title><style>"
@@ -143,8 +164,8 @@ def render_page(state, *, archived=False):
             "</style></head><body><main>"
             f"<h1>WPILib offline packages: {esc(publication['target'])}</h1>"
             f"<p>Season {esc(publication['season'])} · {esc(publication['channel'])}</p>{warning}"
-            f"<p><a href='{links['bundle']}'>Download complete package set ({publication['size']:,} bytes)</a></p>"
-            "<p>Download the matching installer separately. Extract the ZIP and copy the package set and installer to your offline machine.</p>"
+            f"<p><a href='{links['bundle']}'>Download {label} ({publication['size']:,} bytes)</a></p>"
+            f"<p>{instructions}</p>{download_html(external)}"
             f"<p>SHA-256: <code>{publication['sha256']}</code></p>"
             f"<p>Registry revision {publication['registry']['revision']}; {authorization}.</p>"
             f"<p><a href='{links['metadata']}'>Signed bundle details</a> · <a href='{links['page']}'>Permanent download page</a></p>"
@@ -216,6 +237,8 @@ def prepare_bundle(source, store, key, cache, destination, public_url, *, initia
     publication = {"kind": "offline-download", "schema": 1,
         **{k: manifest[k] for k in ("id", "target", "season", "channel", "registry", "repositories", "held_back", "payload_kind")},
         "sha256": digest(archive), "size": archive.stat().st_size, "components": components}
+    if manifest.get("external_downloads"):
+        publication.update(schema=2, external_downloads=manifest["external_downloads"])
     record = {"registry_record": view.record, "publication": sign(publication, key)}
     verify_record(record, source)
     if previous:
@@ -245,8 +268,9 @@ def validate_archive(archive, record, source):
         raise ValueError("Candidate archive hash/length mismatch")
     registry = verified_record(record["registry_record"], source, mode="offline")
     manifest, components = archive_metadata(archive, RegistryView(registry, record["registry_record"], "verified-bundle"))
-    if components != publication["components"] or any(manifest[k] != publication[k] for k in
-            ("id", "target", "season", "channel", "registry", "repositories", "held_back", "payload_kind")):
+    if (manifest.get("external_downloads", []) != publication.get("external_downloads", [])
+            or components != publication["components"] or any(manifest[k] != publication[k] for k in
+            ("id", "target", "season", "channel", "registry", "repositories", "held_back", "payload_kind"))):
         raise ValueError("Candidate archive differs from its signed download record")
     return publication
 

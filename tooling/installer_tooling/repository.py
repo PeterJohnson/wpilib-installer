@@ -411,7 +411,11 @@ def select(registry, cache=None):
 
 def validate_index(snapshot, cache):
     """Verify IFW metadata before exposing it; prevent redirects outside the adapter."""
-    root = ET.parse(snapshot.file("Updates.xml", cache)).getroot()
+    return validate_index_xml(snapshot, snapshot.file("Updates.xml", cache).read_bytes())
+
+
+def validate_index_xml(snapshot, data):
+    root = ET.fromstring(data)
     if root.find("RepositoryUpdate") is not None or root.find("RepositoryCategories") is not None:
         raise ValueError("Repository redirects/categories are not allowed")
     expected = {p["id"]: p for p in snapshot.manifest["packages"]}
@@ -433,3 +437,4 @@ def validate_index(snapshot, cache):
         raise ValueError("IFW index omits signed components")
     if not set(snapshot.manifest.get("external_files", {})) <= archives:
         raise ValueError("Only Qt data archives may have external sources")
+    return archives

@@ -48,6 +48,7 @@ def parser():
             command.add_argument("--command", choices=("install", "update", "remove", "list", "check-updates", "search"))
             command.add_argument("--profile", help="Profile name defined in the trusted registry")
             command.add_argument("--headless", action="store_true")
+            command.add_argument("--asset", type=Path, action="append", default=[], help="Local external archive (repeat for multiple downloads)")
             command.add_argument("packages", nargs="*")
     return p
 
@@ -95,7 +96,7 @@ def main():
         else:
             print(launch(args.engine, snapshots, args.cache, offline=bool(args.bundle), root=args.root,
                          command=args.command, packages=args.packages, profile=args.profile,
-                         profiles=registry.get("profiles", {}), headless=args.headless))
+                         profiles=registry.get("profiles", {}), headless=args.headless, assets=args.asset))
     except Exception as exc:
         if args.action in ("check-updates", "refresh-registry"):
             from .tuf_repository import RootUpdatePending

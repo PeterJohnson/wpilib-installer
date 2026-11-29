@@ -24,10 +24,9 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
     # Lock selection AND link advancement: an older job cannot replace a newer one.
     with publication_lock(destination):
         snapshots, held = select(registry, cache)
-        if any(s.manifest.get("external_files") for s in snapshots):
-            # Fail before advancing last-successful downloads until sidecar-aware
-            # assembly and native acceptance are available for the new format.
-            raise ValueError("External archives require sidecar-aware offline assembly")
+        from .external_assets import downloads, validate_downloads, download_html
+        external = downloads(snapshots)
+        validate_downloads(external, registry)
         from .archival import authorization
         archival = authorization(registry, registry_record, registry_evidence, snapshots)
         identity = {s.publisher: {"revision": s.manifest["revision"],
@@ -42,6 +41,8 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
                 validate_index(snapshot, cache)
                 repo = root / "repos" / snapshot.publisher
                 for name in snapshot.manifest["files"]:
+                    if name in snapshot.manifest.get("external_files", {}):
+                        continue
                     target = repo / name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(snapshot.file(name, cache), target)
@@ -53,6 +54,8 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
                        "payload_kind": ("upstream-releases" if all(p.get("upstream") for s in snapshots for p in s.manifest["packages"]) else "prototype-fixtures")}
             if archival is not None:
                 content.update(schema=3, archival=archival)
+            if external:
+                content.update(schema=4, external_downloads=external)
             envelope = sign(content, key)
             verify(envelope, registry["bundle_public_key"])
             atomic_json(root / "bundle-manifest.json", envelope)
@@ -82,7 +85,8 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
                 "<meta name='viewport' content='width=device-width'><title>WPILib prototype packages</title>"
                 f"<h1>WPILib prototype: {html.escape(registry['target'])}</h1>"
                 f"<p>{notice} Download the installer separately.</p>"
-                f"<p><a href='{path.name}'>Download this platform's complete package set</a></p>"
+                f"<p><a href='{path.name}'>Download this platform's package bundle</a></p>"
+                f"{download_html(external)}"
                 f"<p>SHA-256: <code>{digest(path)}</code></p>"
                 f"<pre>{html.escape(json.dumps({'registry': registry_ref, 'repositories': identity, 'held_back': held}, indent=2))}</pre></html>")
         pending_page = destination / ".index.html.pending"
@@ -95,9 +99,9 @@ def load_bundle(root, registry, cache):
     publishers = validate_registry(registry)
     root = Path(root).resolve()
     manifest = verify(json.loads((root / "bundle-manifest.json").read_text()), registry["bundle_public_key"])
-    if manifest["schema"] not in (1, 2, 3) or set(manifest["repositories"]) != set(publishers):
+    if manifest["schema"] not in (1, 2, 3, 4) or set(manifest["repositories"]) != set(publishers):
         raise ValueError("Incomplete or unsupported bundle")
-    if manifest["schema"] in (2, 3) and record_registry(pinned_record(root)) != registry:
+    if manifest["schema"] in (2, 3, 4) and record_registry(pinned_record(root)) != registry:
         raise ValueError("Bundle must use its pinned registry")
     if registry.get("online_trust") == "tuf":
         from .archival import verify_archival
@@ -116,6 +120,10 @@ def load_bundle(root, registry, cache):
         if snapshot.manifest["revision"] != identity["revision"]:
             raise ValueError("Bundle repository revision mismatch")
         for name in snapshot.manifest["files"]:
+            if name in snapshot.manifest.get("external_files", {}):
+                if (repo / name).exists():
+                    raise ValueError("External archive bytes must not be embedded in the bundle")
+                continue
             # Validate source bytes even if the user already has a cached copy.
             path = repo / name
             if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(repo.resolve()):
@@ -125,6 +133,8 @@ def load_bundle(root, registry, cache):
                 raise ValueError(f"Corrupt bundle file: {name}")
         validate_index(snapshot, cache)
         snapshots.append(snapshot)
+    from .external_assets import verify_bundle
+    verify_bundle(manifest, snapshots, registry)
     if not compatible(snapshots):
         raise ValueError("Incompatible offline bundle")
     return snapshots, manifest.get("held_back", [])

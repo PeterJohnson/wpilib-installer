@@ -1,4 +1,5 @@
 import hashlib
+import copy
 import base64
 import importlib.util
 import io
@@ -13,7 +14,7 @@ import zipfile
 from email.message import Message
 
 from installer_tooling.bundle_publication import (paths, prepare_bundle, publish_candidate, read_page,
-                                                     verify_public_files, verify_record)
+                                                     verify_public_files, verify_record, validate_archive)
 from installer_tooling.offline_acceptance import CHECKS, report_identity
 from installer_tooling.common import atomic_json, canonical, keygen, sign
 from installer_tooling.publication_storage import ArtifactoryStore, PublicationConflict, S3Store, publication_key
@@ -49,9 +50,30 @@ class BundlePublicationTests(unittest.TestCase):
         release = sign({"schema": 1, "publisher": "core", "target": "linux-x64", "season": "2027", "channel": "stable",
             "revision": self.revision, "packages": [{"id": "org.example.tool", "version": f"{self.revision}.0.0", "owned_files": ["tool"]}],
             "files": {n: {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)} for n, data in files.items()}}, self.publisher)
+        external = getattr(self, 'external', False)
+        if external:
+            # Model metadata-only hosting: the signed release retains the archive
+            # identity, but the ZIP contains only the index and trust records.
+            name = f'org.example.tool/{self.revision}.0.0upstream.zip'
+            payload = files.pop('tool.7z')
+            files['Updates.xml'] = (
+                '<Updates><PackageUpdate><Name>org.example.tool</Name>'
+                f'<Version>{self.revision}.0.0</Version>'
+                '<DownloadableArchives>upstream.zip</DownloadableArchives>'
+                '</PackageUpdate></Updates>').encode()
+            data = release['signed']
+            data.update(schema=2, external_files={name: {
+                'url': 'https://upstream.example.org/editor.zip', 'download_name': 'editor.zip'}})
+            data['files'] = {n: {'sha256': hashlib.sha256(value).hexdigest(), 'size': len(value)}
+                             for n, value in {**files, name: payload}.items()}
+            release = sign(data, self.publisher)
         manifest = {"schema": 2, "id": identity, "target": "linux-x64", "season": "2027", "channel": "stable",
             "registry": registry_identity(registry_record), "repositories": {"core": {"revision": self.revision,
                 "sha256": hashlib.sha256(canonical(release)).hexdigest()}}, "held_back": [], "payload_kind": "prototype-fixtures"}
+        if external:
+            manifest.update(schema=4, external_downloads=[{
+                'publisher': 'core', 'package': 'org.example.tool', 'file': name,
+                **release['signed']['external_files'][name], **release['signed']['files'][name]}])
         contents = {"registry.json": canonical(registry_record), "bundle-manifest.json": canonical(sign(manifest, key)),
                     "repos/core/release.json": canonical(release), **{"repos/core/" + n: data for n, data in files.items()}}
         if self.corrupt:
@@ -100,6 +122,41 @@ class BundlePublicationTests(unittest.TestCase):
     def commit(self, directory, report):
         return publish_candidate(self.source, self.store, directory, report,
                                  "https://downloads.example.org/linux-x64", public_check=self.public_check)
+
+    def test_sidecar_publication_binds_browser_downloads_and_preserves_previous_success(self):
+        self.external = True
+        self.registry['repositories']['core']['external_origins'] = ['https://upstream.example.org']
+        publish_registry(self.registry, self.source, self.authority, 2, self.root / 'feed')
+        self.run_publication(initialize=True)
+        saved = dict(self.store.objects)
+        state = read_page(saved['index.html'].data, self.source)
+        publication = verify_record(state['current'], self.source)
+        self.assertEqual(publication['schema'], 2)
+        self.assertEqual(len(publication['external_downloads']), 1)
+        page = saved['index.html'].data
+        self.assertIn(b'https://upstream.example.org/editor.zip', page)
+        self.assertIn(b'Keep the ZIP intact', page)
+        self.assertIn(b'Additional upstream downloads', page)
+        archive = self.root / (publication['id'] + '.zip')
+        archive.write_bytes(saved[paths(publication)['bundle']].data)
+        with zipfile.ZipFile(archive) as stream:
+            self.assertFalse(any(name.endswith('upstream.zip') for name in stream.namelist()))
+        forged = copy.deepcopy(state['current'])
+        altered = copy.deepcopy(publication)
+        altered['external_downloads'][0]['sha256'] = '0' * 64
+        forged['publication'] = sign(altered, self.key)
+        with self.assertRaisesRegex(ValueError, 'differs from its signed download record'):
+            validate_archive(archive, forged, self.source)
+        self.revision = 2
+        directory, plan = self.prepare()
+        report = self.passing_report(directory, plan)
+        with self.assertRaisesRegex(ValueError, 'acceptance report'):
+            self.commit(directory, report | {'status': 'failed'})
+        self.assertEqual(self.store.objects, saved)
+        self.commit(directory, report)
+        updated = read_page(self.store.objects['index.html'].data, self.source)
+        self.assertEqual(updated['previous'], state['current'])
+        self.assertEqual(self.store.writes[-1], 'index.html')
 
     def test_native_gate_rejects_missing_failed_wrong_target_or_wrong_archive_report(self):
         self.run_publication(initialize=True)

@@ -249,7 +249,7 @@ def refresh(source, cache, *, now=None):
 def pinned_record(bundle):
     root = Path(bundle)
     manifest = json.loads((root / "bundle-manifest.json").read_text())["signed"]
-    if manifest.get("schema") not in (2, 3):
+    if manifest.get("schema") not in (2, 3, 4):
         raise ValueError("Bundle has no pinned registry; use its original local registry for legacy media")
     record = json.loads((root / "registry.json").read_text())
     if registry_identity(record) != manifest.get("registry"):

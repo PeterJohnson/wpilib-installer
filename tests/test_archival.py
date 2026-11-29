@@ -58,6 +58,17 @@ class IndefiniteArchivalTests(unittest.TestCase):
         self.assertEqual(saved, {str(p.relative_to(cache)): p.read_bytes() for p in cache.rglob("*") if p.is_file()})
         self.assertEqual(json.loads((cache_directory(self.source, cache) / "current.json").read_text())["record"]["signed"]["revision"], 2)
 
+    def test_sidecar_bundle_preserves_indefinite_authority_and_policy_checks(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest['schema'] = 4
+        atomic_json(self.bundle / 'bundle-manifest.json', sign(manifest, self.bundle_key))
+        with patch('installer_tooling.tuf_repository.Fetcher._fetch', side_effect=AssertionError('network used')):
+            view = resolve(self.source, self.root / 'sidecar-cache', bundle=self.bundle)
+            verify_archival(manifest, view.registry, view.record, now=4_102_444_800)
+        manifest['archival']['expires_at'] = 4_102_444_800
+        with self.assertRaises(ValueError):
+            verify_archival(manifest, self.registry, self.record)
+
     def test_indefinite_archive_does_not_extend_online_registry_authorization(self):
         expiry = self.record["signed"]["expires_at"]
         with self.assertRaisesRegex(ValueError, "online authorization expired"):
