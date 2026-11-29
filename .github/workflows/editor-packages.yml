@@ -1,4 +1,4 @@
-name: Real editor recipe and offline Qt installation
+name: Real editor packaging and native client lifecycle
 on:
   workflow_dispatch:
   push:
@@ -15,7 +15,15 @@ on:
       - 'tooling/installer_tooling/package_validation.py'
       - '.gitattributes'
       - 'tests/test_editor_packages.py'
+      - 'tests/test_editor_startup.py'
       - 'tools/check_editor_recipe.py'
+      - 'tools/check_editor_client.py'
+      - 'tools/check_editor_startup.py'
+      - 'tools/check_tool_windows.py'
+      - 'tools/native_process.py'
+      - 'tools/containers/editor-runtime.Dockerfile*'
+      - 'client/**'
+      - 'tools/build_client.py'
       - '.github/actions/package-editor/**'
       - '.github/workflows/editor-packages.yml'
   pull_request:
@@ -32,7 +40,15 @@ on:
       - 'tooling/installer_tooling/package_validation.py'
       - '.gitattributes'
       - 'tests/test_editor_packages.py'
+      - 'tests/test_editor_startup.py'
       - 'tools/check_editor_recipe.py'
+      - 'tools/check_editor_client.py'
+      - 'tools/check_editor_startup.py'
+      - 'tools/check_tool_windows.py'
+      - 'tools/native_process.py'
+      - 'tools/containers/editor-runtime.Dockerfile*'
+      - 'client/**'
+      - 'tools/build_client.py'
       - '.github/actions/package-editor/**'
       - '.github/workflows/editor-packages.yml'
 permissions:
@@ -50,6 +66,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        if: runner.os != 'Linux'
+        with:
+          dotnet-version: '11.0.100'
       - run: python -m pip install .
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-dependencies.sh
@@ -57,14 +77,28 @@ jobs:
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
       - name: Verify metadata-only recipe and source rejection checks
-        run: python -m unittest -v tests.test_editor_packages tests.test_package_validation
+        run: python -m unittest -v tests.test_editor_packages tests.test_package_validation tests.test_editor_startup
       - name: Require native offline installation and same-version maintenance
         shell: bash
         run: |
           mkdir -p build
-          python -u tools/check_editor_recipe.py --ifw .tools/ifw --report build/editor-report.json 2>&1 | tee build/editor-check.log
-      # The checker keeps every upstream byte outside build/ in a private
-      # temporary directory and deletes it on success or failure. No cache upload.
+          python -u tools/check_editor_recipe.py --ifw .tools/ifw --report build/editor-report.json --client-work "$RUNNER_TEMP/editor-client-inputs" 2>&1 | tee build/editor-check.log
+      - name: Build standalone manager with disposable editor trust
+        shell: bash
+        run: |
+          python -u tools/build_client.py --source "$RUNNER_TEMP/editor-client-inputs/registry-source.json" --ifw .tools/ifw --assets build/editor-client/assets --output build/editor-client/download 2>&1 | tee build/editor-client-build.log
+      - name: Prepare Linux desktop acceptance libraries
+        if: runner.os == 'Linux'
+        run: docker build -f tools/containers/editor-runtime.Dockerfile -t wpilib-editor-runtime:26.04 .
+      - name: Require offline GUI installation, editor startup and retained maintenance
+        shell: bash
+        run: |
+          app=build/editor-client/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/editor-client/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/editor-client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          python -u tools/check_editor_client.py check --app "$app" --fixture "$RUNNER_TEMP/editor-client-inputs" --work "$RUNNER_TEMP/editor-client-run/native" --report build/editor-client-results/report.json 2>&1 | tee build/editor-client-check.log
+      # Only reports/screenshots/logs are uploaded. Editor binaries, sidecars,
+      # private caches, user profiles and installations live in RUNNER_TEMP.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -73,4 +107,18 @@ jobs:
           path: |
             build/editor-report.json
             build/editor-check.log
+            build/editor-client-build.log
+            build/editor-client-check.log
+            build/editor-client-results/**
+            build/editor-client/assets/sizes.json
           if-no-files-found: warn
+      - name: Remove private editor inputs and installations
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import os, shutil
+          from pathlib import Path
+          for name in ('editor-client-inputs', 'editor-client-run'):
+              shutil.rmtree(Path(os.environ['RUNNER_TEMP']) / name, ignore_errors=True)
+          PYTHON

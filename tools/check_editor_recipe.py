@@ -6,12 +6,13 @@ handoff are suitable for retention. Disposable trust here is not release trust.
 """
 import argparse
 import json
+import shutil
 from pathlib import Path
 import tempfile
 
 from installer_tooling.archival import INDEFINITE_POLICY
 from installer_tooling.bundle_publication import prepare_bundle
-from installer_tooling.common import atomic_json, keygen
+from installer_tooling.common import atomic_json, keygen, digest
 from installer_tooling.editor_packages import COMPONENT, definition, package_archive
 from installer_tooling.external_assets import acquire
 from installer_tooling.offline_acceptance import check_candidate, host_target
@@ -21,11 +22,15 @@ from installer_tooling.repository import publish
 from installer_tooling.tuf_repository import demo_trust
 
 
-def check(lock, release, legacy_config, ifw, report):
+def check(lock, release, legacy_config, ifw, report, client_work=None):
     target = host_target()
     _, recipe, _, _ = definition(lock, release, target)
     report = Path(report).resolve()
     report.unlink(missing_ok=True)
+    if client_work is not None:
+        client_work = Path(client_work).resolve()
+        if client_work.exists() or client_work.is_relative_to(Path(__file__).resolve().parents[1]):
+            raise ValueError('Client inputs require a new private directory outside the repository')
     with tempfile.TemporaryDirectory(prefix='wpilib-editor-acceptance-') as tmp:
         root = Path(tmp)
         descriptor = recipe['external_archive']
@@ -80,6 +85,16 @@ def check(lock, release, legacy_config, ifw, report):
             raise ValueError('Real editor recipe did not pass native initial installation and maintenance')
         if target.startswith('macos') and not result['package_validation'][COMPONENT]['native']['codesign_verified']:
             raise ValueError('Installed editor application signature was not verified')
+        if client_work is not None:
+            client_work.mkdir(parents=True)
+            shutil.copyfile(source_path, client_work / 'registry-source.json')
+            bundle = candidate / 'current' / (publication['id'] + '.zip')
+            shutil.copyfile(bundle, client_work / 'bundle.zip')
+            shutil.copyfile(archive, client_work / descriptor['download_name'])
+            atomic_json(client_work / 'client-input.json', {
+                'kind': 'real-editor-acceptance-input', 'schema': 1, 'target': target,
+                'release': release, 'commit': json.loads(Path(lock).read_text())['versions'][release]['commit'],
+                'recipe': recipe, 'bundle_sha256': digest(bundle), 'archive': descriptor['download_name']})
         # No second editor release is fabricated: both pinned legacy SDK releases
         # use this editor version. Extension/SDK upgrade tests are a separate gate.
         print(json.dumps({'target': target, 'status': result['status'], 'version': release,
@@ -95,8 +110,9 @@ def main():
     parser.add_argument('--legacy-config', type=Path, default=Path('packaging/editor/legacy-v2027.0.0-alpha-8.json'))
     parser.add_argument('--ifw', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--client-work', type=Path, help='Export temporary inputs outside the repository for the C# manager gate')
     args = parser.parse_args()
-    check(args.lock.resolve(), args.release, args.legacy_config.resolve(), args.ifw.resolve(), args.report)
+    check(args.lock.resolve(), args.release, args.legacy_config.resolve(), args.ifw.resolve(), args.report, args.client_work)
 
 
 if __name__ == '__main__':

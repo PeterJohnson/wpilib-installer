@@ -1,0 +1,6 @@
+**
+!pyproject.toml
+!tooling/
+!tooling/**
+**/__pycache__/
+**/*.pyc

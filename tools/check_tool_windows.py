@@ -139,6 +139,8 @@ def linux(pid):
     found = []
     try:
         atom = x.XInternAtom(display, b'_NET_WM_PID', 0)
+        title_atom = x.XInternAtom(display, b'_NET_WM_NAME', 0)
+        utf8_atom = x.XInternAtom(display, b'UTF8_STRING', 0)
         pending = [x.XDefaultRootWindow(display)]
         visited = set()
         while pending:
@@ -161,11 +163,24 @@ def linux(pid):
                 attrs = XAttributes()
                 if not x.XGetWindowAttributes(display, window, C.byref(attrs)) or attrs.map_state != 2:
                     continue
+                # Modern Electron windows may publish only the EWMH UTF-8
+                # title, without the older WM_NAME read by XFetchName.
+                title_type, title_format, title_length, title_remaining = C.c_ulong(), C.c_int(), C.c_ulong(), C.c_ulong()
                 name = C.c_void_p()
-                x.XFetchName(display, window, C.byref(name))
-                title = C.string_at(name).decode('utf-8', errors='replace') if name else None
-                if name:
-                    x.XFree(name)
+                title_status = x.XGetWindowProperty(display, window, title_atom, 0, 1024, 0, utf8_atom,
+                    C.byref(title_type), C.byref(title_format), C.byref(title_length), C.byref(title_remaining), C.byref(name))
+                try:
+                    title = (C.string_at(name, title_length.value).decode('utf-8', errors='replace')
+                             if not title_status and title_type.value == utf8_atom and title_format.value == 8 and name else None)
+                finally:
+                    if name:
+                        x.XFree(name)
+                if title is None:
+                    name = C.c_void_p()
+                    x.XFetchName(display, window, C.byref(name))
+                    title = C.string_at(name).decode('utf-8', errors='replace') if name else None
+                    if name:
+                        x.XFree(name)
                 found.append({'id': window, 'title': title, 'width': attrs.width, 'height': attrs.height})
             finally:
                 if data:

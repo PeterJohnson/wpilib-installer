@@ -77,13 +77,31 @@ creates a disposable TUF publisher and archival registry, assembles a bundle tha
 references the direct upstream archive, and invokes the OS-isolated publication
 gate. That gate validates fresh installation, the editor-only profile, repeated
 maintenance, installed-file integrity, and native architecture. On macOS it also
-requires strict/deep verification of the installed `.app` code signature. Only a
-report and log are uploaded; temporary downloads and installations are deleted.
+requires strict/deep verification of the installed `.app` code signature. Reports, logs and screenshots are uploaded; editor binaries, original archives,
+private caches and installations are never uploaded.
+
+The second gate builds the delivered C# application with disposable editor trust.
+With external networking blocked, it checks missing/wrong browser downloads,
+GUI prerequisite and license review, installation and real editor CLI/window
+startup. It then deletes the original installer and all input files, uses the
+retained manager to remove and reinstall from verified cache, starts the editor
+again, and uninstalls while preserving user files and settings. The manager runs
+with an empty executable search path. Editor startup permits only the stock
+Linux `bwrap` helper needed by Ubuntu 26.04 GTK image loading; it exposes no host
+Node, Python or .NET runtime. A short explicit test user-data directory avoids
+Unix socket path limits without shortening the installation path with spaces.
+
+Linux runs in an offline Ubuntu 26.04 container with enforcing Docker AppArmor
+and nested user namespaces enabled by relaxing Docker's outer seccomp filter.
+The gate requires the editor renderer itself to have no-new-privileges, a seccomp
+filter and a nested PID namespace; it does not pass sandbox-disabling editor
+flags. This validates the contained desktop library closure and editor sandbox.
+A pristine Ubuntu host's authorization for user namespaces at a custom install
+path still needs a production integration decision and separate desktop testing.
 
 Both pinned SDK releases use this editor version, so this gate explicitly reports
 `initial-reinstall`. It does **not** invent a second editor version to claim upgrade
-coverage. A real editor version pair, native application startup, the C# manager's
-real-editor retained-maintenance flow, extension activation/offline language-server
+coverage. A real editor version pair, extension activation/offline language-server
 closure, SDK-root discovery and offline project builds remain required. The
 metadata-only recipe is not production profile activation. See the
 [editor layout contract](../../docs/package-catalog.md#editor-layout-and-activation-contract).
