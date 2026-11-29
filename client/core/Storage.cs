@@ -7,18 +7,36 @@ public static class Storage
 {
     public const int Limit = 8 * 1024 * 1024;
 
-    public static byte[] Read(string path)
+    public static byte[] Read(string path) => ReadBounded(path, Limit, "metadata");
+
+    internal static byte[] ReadBounded(string path, int limit, string kind)
     {
+        var error = $"{kind} exceeds {limit / (1024 * 1024)} MiB";
         using var stream = File.OpenRead(path);
-        if (stream.Length > Limit)
+        if (stream.Length > limit)
         {
-            throw new IOException("metadata exceeds 8 MiB");
+            throw new IOException(error);
         }
         using var result = new MemoryStream();
-        stream.CopyTo(result);
-        if (result.Length > Limit)
+        var buffer = new byte[64 * 1024];
+        int count;
+        // Bound the actual read as well as the initial file length: a file that
+        // grows while being read must not cause an unbounded allocation.
+        while (
+            (
+                count = stream.Read(
+                    buffer,
+                    0,
+                    Math.Min(buffer.Length, limit - (int)result.Length + 1)
+                )
+            ) > 0
+        )
         {
-            throw new IOException("metadata exceeds 8 MiB");
+            if (result.Length + count > limit)
+            {
+                throw new IOException(error);
+            }
+            result.Write(buffer, 0, count);
         }
         return result.ToArray();
     }

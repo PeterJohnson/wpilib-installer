@@ -188,7 +188,7 @@ public static class Installation
             FileShare.None
         );
         var statePath = Path.Combine(root, ".wpilib-manager.json");
-        var state = File.Exists(statePath) ? Storage.Object(statePath) : null;
+        var state = File.Exists(statePath) ? InstallationState.Read(statePath) : null;
         if (state is not null)
         {
             Archive.Require(
@@ -443,6 +443,30 @@ public static class Installation
             // Download and verify every needed archive before invoking the mutating worker.
             Bundle.ValidatePlan(planned);
             InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
+            var next = new JsonObject
+            {
+                ["schema"] = 1,
+                ["binding"] = Binding(source),
+                ["bundle_sha256"] = hash is null
+                    ? state?["bundle_sha256"]?.DeepClone()
+                    : JsonValue.Create(hash),
+                ["offline_registry"] = online
+                    ? (state?["offline_registry"] ?? state?["registry"])?.DeepClone()
+                    : bundle.Identity.DeepClone(),
+                ["last_source"] = online ? "online" : "offline",
+                ["registry"] = bundle.Identity.DeepClone(),
+                ["inventory"] = Files.Json(
+                    planned.Select(p => new KeyValuePair<string, string>(
+                        p.Key,
+                        Files.Text(p.Value!["version"])
+                    ))
+                ),
+                ["packages"] = planned,
+            };
+            // Check that the resulting state can be reopened before either the
+            // preview or the mutating worker. A successful install must never
+            // leave its next maintenance invocation unable to read the state.
+            var nextStateBytes = InstallationState.Encode(next);
             var plan = PlanPreview.Create(
                 root,
                 command,
@@ -521,6 +545,10 @@ public static class Installation
                     );
                 }
             }
+            Archive.Require(
+                JsonNode.DeepEquals(Files.Json(after), next["inventory"]),
+                "Qt inventory differs from the approved package set"
+            );
             // Save maintenance assets and new state only after the worker's inventory
             // matches the plan. Preserve the offline registry identity across online updates.
             PersistApplication(root);
@@ -532,22 +560,7 @@ public static class Installation
                     Files.CopyAtomic(snapshot, cached);
                 }
             }
-            var next = new JsonObject
-            {
-                ["schema"] = 1,
-                ["binding"] = Binding(source),
-                ["bundle_sha256"] = hash is null
-                    ? state?["bundle_sha256"]?.DeepClone()
-                    : JsonValue.Create(hash),
-                ["offline_registry"] = online
-                    ? (state?["offline_registry"] ?? state?["registry"])?.DeepClone()
-                    : bundle.Identity.DeepClone(),
-                ["last_source"] = online ? "online" : "offline",
-                ["registry"] = bundle.Identity.DeepClone(),
-                ["inventory"] = Files.Json(after),
-                ["packages"] = planned,
-            };
-            Storage.Write(statePath, Archive.Canonical(next));
+            Storage.Write(statePath, nextStateBytes);
             log(
                 "Completed. The installed manager and verified caches are retained for maintenance."
             );
@@ -762,7 +775,7 @@ public static class Installation
         );
         state!["inventory"] = new JsonObject();
         state["packages"] = new JsonObject();
-        Storage.Write(Path.Combine(root, ".wpilib-manager.json"), Archive.Canonical(state));
+        Storage.Write(Path.Combine(root, ".wpilib-manager.json"), InstallationState.Encode(state));
         return new JsonObject
         {
             ["status"] = "ok",

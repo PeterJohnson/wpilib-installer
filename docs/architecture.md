@@ -22,6 +22,15 @@ Repositories are ordinary HTTPS-accessible files. Qt metadata and larger combine
 
 Publisher catalog schema 2 contains an ordered, bounded history of release-manifest references, each with a revision, byte length and SHA-256. Clients verify the small catalog through TUF, fetch the referenced immutable `releases/<revision>/release.json` files on demand, check their exact bytes and independent publisher signatures, and then choose a compatible package set. This avoids repeating every installed-file inventory in one TUF target. The catalog and each manifest retain independent 8 MiB bounds, with at most eight retained manifests per publisher. Payload archives are still fetched only for selected packages. Older inline catalogs remain readable, and format changes preserve the same publisher rollback identity.
 
+The local `.wpilib-manager.json` aggregates installed package records across
+publishers and has a separate 64 MiB bound. Its schema remains unchanged. The
+client serializes and checks the planned state before previewing or applying a
+package change, then writes it atomically only after Qt's complete inventory
+matches the plan. This permits the combined SDK, compiler, tools and documentation
+inventory to exceed one publisher's limit without increasing any network or TUF
+metadata limit. Both local state and individual metadata reads are bounded while
+streaming, even if a file grows after its initial length check.
+
 CI publishes immutable content first and advances mutable indexes last. R2/S3 uses conditional replacement; Artifactory uses staging, verification, promotion, and a serialized writer per publisher/destination. Metadata renewal does not rebuild payload archives. See [CI signing](../deployment/ci-signing.md), [TUF operations](../deployment/tuf.md), and [Artifactory](../deployment/artifactory.md).
 
 ## Package catalog migration
