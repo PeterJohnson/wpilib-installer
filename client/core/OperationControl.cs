@@ -17,6 +17,17 @@ public sealed class OperationControl : IDisposable
 
     public CancellationToken Token => cancellation.Token;
 
+    public bool HasStartedApplying
+    {
+        get
+        {
+            lock (gate)
+            {
+                return startedApplying;
+            }
+        }
+    }
+
     public bool CancellationRequested
     {
         get

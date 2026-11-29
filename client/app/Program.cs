@@ -131,6 +131,9 @@ internal sealed class ManagerWindow : Window
     };
     readonly WrapPanel actions = new() { Orientation = Orientation.Horizontal };
     readonly Button cancelOperation = new() { Content = "Cancel", IsVisible = false };
+    readonly Button retryOperation = new() { Content = "Try again", IsVisible = false };
+    OperationRetry? retryIntent;
+    int retryAttempts;
     OperationControl? operationControl;
     bool cancellationTestTriggered;
     readonly ProgressBar progress = new()
@@ -326,6 +329,7 @@ internal sealed class ManagerWindow : Window
             {
                 return;
             }
+            ClearRetry();
             selection.ChooseProfile(profiles, (string)profile.SelectedItem!);
             RefreshSelection();
         };
@@ -336,6 +340,15 @@ internal sealed class ManagerWindow : Window
         inputs.Children.Add(showPackages);
         inputs.Children.Add(packageScroll);
         cancelOperation.Click += (_, _) => CancelOperation();
+        retryOperation.Click += async (_, _) => await RetryOperation();
+        ToolTip.SetTip(
+            retryOperation,
+            "Checks the same source and selection again. Package changes require a new review."
+        );
+        Avalonia.Automation.AutomationProperties.SetName(
+            retryOperation,
+            "Retry the previous operation"
+        );
         Avalonia.Automation.AutomationProperties.SetName(
             cancelOperation,
             "Cancel current operation"
@@ -367,7 +380,7 @@ internal sealed class ManagerWindow : Window
             Child = new StackPanel
             {
                 Spacing = 8,
-                Children = { status, progress, cancelOperation, actions, details },
+                Children = { status, progress, cancelOperation, retryOperation, actions, details },
             },
         };
         var layout = new Grid
@@ -421,16 +434,24 @@ internal sealed class ManagerWindow : Window
                     {
                         // Test sequences exercise changes within one window, where
                         // stale selection and inventory state would otherwise hide.
-                        foreach (
-                            var command in initial.UiCommand.Split(
-                                ',',
-                                StringSplitOptions.TrimEntries
-                                    | StringSplitOptions.RemoveEmptyEntries
-                            )
-                        )
+                        var commands = initial.UiCommand.Split(
+                            ',',
+                            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
+                        );
+                        for (int i = 0; i < commands.Length; i++)
                         {
-                            await Launch(command);
-                            if (error is not null)
+                            if (commands[i] == "retry")
+                            {
+                                await RetryOperation();
+                            }
+                            else
+                            {
+                                await Launch(commands[i]);
+                            }
+                            if (
+                                error is not null
+                                && (i + 1 == commands.Length || commands[i + 1] != "retry")
+                            )
                             {
                                 break;
                             }
@@ -469,12 +490,13 @@ internal sealed class ManagerWindow : Window
         return grid;
     }
 
-    async Task Launch(string command)
+    async Task Launch(string command, OperationRetry? retry = null)
     {
         if (busy)
         {
             return;
         }
+        ClearRetry();
         busy = true;
         using var control = new OperationControl(() =>
             Dispatcher.UIThread.Post(() =>
@@ -494,29 +516,30 @@ internal sealed class ManagerWindow : Window
         result = null;
         logs.Text = "";
         status.Text = "Working…";
-        var req = new Request
-        {
-            Command = command,
-            Root = folder.Text ?? "",
-            Bundle =
-                source.SelectedIndex == 1 && !string.IsNullOrWhiteSpace(media.Text)
-                    ? media.Text
+        var req = retry?.CreateRequest()
+            ?? new Request
+            {
+                Command = command,
+                Root = folder.Text ?? "",
+                Bundle =
+                    source.SelectedIndex == 1 && !string.IsNullOrWhiteSpace(media.Text)
+                        ? media.Text
+                        : null,
+                Online = source.SelectedIndex == 2,
+                Cached = source.SelectedIndex == 3,
+                Packages = selection?.Roots.ToList() ?? selected.ToList(),
+                Assets = assets.ToList(),
+                // Consent is specific to each review; an earlier GUI operation must not
+                // pre-accept terms for another selection. Explicit CLI consent is preserved.
+                AcceptLicenses = initial.AcceptLicenses,
+                ExpectedPlan = command is "install" or "update" or "remove" or "uninstall"
+                    ? initial.ExpectedPlan
                     : null,
-            Online = source.SelectedIndex == 2,
-            Cached = source.SelectedIndex == 3,
-            Packages = selection?.Roots.ToList() ?? selected.ToList(),
-            Assets = assets.ToList(),
-            // Consent is specific to each review; an earlier GUI operation must not
-            // pre-accept terms for another selection. Explicit CLI consent is preserved.
-            AcceptLicenses = initial.AcceptLicenses,
-            ExpectedPlan = command is "install" or "update" or "remove" or "uninstall"
-                ? initial.ExpectedPlan
-                : null,
-            Profile =
-                command == "install"
-                    ? (initial.UiReport is not null ? initial.Profile : null)
-                    : null,
-        };
+                Profile =
+                    command == "install"
+                        ? (initial.UiReport is not null ? initial.Profile : null)
+                        : null,
+            };
         try
         {
             // GUI and CLI share the operation layer. Run disk/network/Qt work off the UI
@@ -666,6 +689,7 @@ internal sealed class ManagerWindow : Window
                         {
                             return;
                         }
+                        ClearRetry();
                         selection.Set(id, box.IsChecked == true);
                         // Customizing a profile preserves its other explicit choices.
                         renderingSelection = true;
@@ -721,18 +745,24 @@ internal sealed class ManagerWindow : Window
                 ["changed"] = false,
                 ["cancelled"] = true,
             };
+            OfferRetry(req, control);
             status.Text =
                 "Canceled. No packages were changed. Download progress is saved for retry.";
         }
         catch (Exception e)
         {
             InvalidateCatalog();
+            // Keep requested roots as user intent, but discard the failed catalog.
+            // The next attempt re-verifies metadata and resolves dependencies anew.
+            selected.UnionWith(req.Packages);
+            OfferRetry(req, control);
             Console.Error.WriteLine(e);
             error = e.Message;
-            status.Text = "Unable to complete: " + error;
+            status.Text =
+                "Unable to complete: " + OperationFailure.Summary(e, control.HasStartedApplying);
             // Keep the full error available when the persistent status needs to
             // truncate a long path or diagnostic to fit a small window.
-            logs.Text += status.Text + Environment.NewLine;
+            logs.Text += e + Environment.NewLine;
         }
         finally
         {
@@ -743,6 +773,45 @@ internal sealed class ManagerWindow : Window
             actions.IsEnabled = true;
             progress.IsVisible = false;
         }
+    }
+
+    void ClearRetry()
+    {
+        retryIntent = null;
+        retryOperation.IsVisible = false;
+    }
+
+    void OfferRetry(Request request, OperationControl control)
+    {
+        if (control.HasStartedApplying)
+        {
+            return;
+        }
+        retryIntent = new OperationRetry(request);
+        retryOperation.Content = request.Command switch
+        {
+            "install" => "Retry installation",
+            "update" => "Retry update",
+            "remove" => "Retry removal",
+            "uninstall" => "Retry uninstall",
+            _ => "Retry package check",
+        };
+        retryOperation.IsVisible = true;
+    }
+
+    async Task RetryOperation()
+    {
+        if (busy || retryIntent is not OperationRetry retry)
+        {
+            return;
+        }
+        retryAttempts++;
+        if (initial.UiReport is not null)
+        {
+            await Task.Delay(150);
+            Capture("retry-available");
+        }
+        await Launch(retry.Command, retry);
     }
 
     void CancelOperation()
@@ -763,11 +832,14 @@ internal sealed class ManagerWindow : Window
             + (installed is null ? "; not installed" : "; installed " + installed);
     }
 
-    void ShowAssets() =>
+    void ShowAssets()
+    {
+        ClearRetry();
         assetSummary.Text =
             assets.Count == 0
                 ? "No local archives selected. Verified cached archives can also be used."
                 : string.Join(Environment.NewLine, assets.Select(Path.GetFileName));
+    }
 
     void UpdateSourceSummary()
     {
@@ -783,6 +855,7 @@ internal sealed class ManagerWindow : Window
 
     void InvalidateCatalog()
     {
+        ClearRetry();
         UpdateSourceSummary();
         if (catalog is null)
         {
@@ -895,6 +968,9 @@ internal sealed class ManagerWindow : Window
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
             ["profile_visible"] = WithinClient(profile),
             ["status_visible"] = WithinClient(status),
+            ["retry_visible"] = retryOperation.IsVisible && WithinClient(retryOperation),
+            ["retry_command"] = retryIntent?.Command,
+            ["retry_attempts"] = retryAttempts,
             ["cancel_visible"] = cancelOperation.IsVisible && WithinClient(cancelOperation),
             ["cancel_enabled"] = cancelOperation.IsEnabled,
             ["cancellation_test_triggered"] = cancellationTestTriggered,

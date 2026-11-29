@@ -1,0 +1,38 @@
+using System.Net;
+
+namespace Wpilib.Installer;
+
+/// <summary>
+/// Short recovery guidance for the UI. Keep the original exception in details;
+/// classify by exception type, never by text supplied by a package or server.
+/// </summary>
+public static class OperationFailure
+{
+    public static string Summary(Exception error, bool changesStarted)
+    {
+        if (changesStarted)
+        {
+            return "Package changes started but did not finish. Open details and inspect the installation before trying another operation.";
+        }
+        return error switch
+        {
+            FileNotFoundException or DirectoryNotFoundException =>
+                "A required file or folder is missing. Check the selected folder, bundle and downloaded archives.",
+            UnauthorizedAccessException =>
+                "Permission was denied. Check access to the selected files and installation folder.",
+            InvalidDataException =>
+                "A package file is incomplete or invalid. Download a complete copy or choose another source.",
+            HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+            } =>
+                "The package server denied access. Check your connection settings or contact the publisher.",
+            HttpRequestException =>
+                "The package server could not complete the request. Check your connection or proxy, then retry.",
+            TaskCanceledException or TimeoutException =>
+                "The request timed out. Check your connection, then retry.",
+            _ =>
+                "Package verification or preparation failed. Open details for the reason before retrying.",
+        };
+    }
+}

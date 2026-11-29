@@ -109,7 +109,8 @@ def worker(a):
         return final
 
     gui('startup')
-    gui('invalid-media', 'verify', '--bundle', media / 'missing.zip', ok=False)
+    failed = gui('invalid-media', 'verify,retry', '--bundle', media / 'missing.zip', ok=False)
+    assert failed['retry_attempts'] == 1 and failed['retry_visible'] and failed['retry_command'] == 'verify'
     if not real:
         gui('profile-selection', 'verify', '--bundle', baseline, '--profile', 'python')
         shown = json.loads((work / 'profile-selection.json').read_text())['selection']
@@ -140,6 +141,14 @@ def worker(a):
     compact_cancel = json.loads((work / 'cancelled-verification.cancel-ready-compact.json').read_text())
     assert compact_cancel['cancel_visible'] and compact_cancel['status_visible'] and compact_cancel['actions_visible']
     assert requested['cancel_visible'] and not requested['cancel_enabled']
+    retried = gui('retry-cancelled-install', 'verify,install,retry', '--bundle', baseline,
+                  '--package', primary, '--accept-licenses',
+                  '--ui-test-cancel-on', 'Verifying offline bundle metadata')
+    assert retried['retry_attempts'] == 1 and retried['result']['cancelled'] and not root.exists()
+    retry_review = json.loads((work / 'retry-cancelled-install.review-ui.json').read_text())
+    assert retry_review['license_text_loaded'] and not retry_review['apply_enabled']
+    retry_ready = json.loads((work / 'retry-cancelled-install.retry-available.json').read_text())
+    assert retry_ready['retry_visible'] and retry_ready['retry_command'] == 'install'
     gui('cancelled-install-review', 'install', '--bundle', baseline, '--package', primary)
     cancelled = json.loads((work / 'cancelled-install-review.json').read_text())
     assert cancelled['result']['cancelled'] and not root.exists()
