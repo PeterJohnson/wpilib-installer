@@ -210,6 +210,27 @@ class DebuggerRebuildTests(unittest.TestCase):
     def test_source_extraction_preserves_generated_file_timestamps(self):
         archive = self.sources / 'gdb-17.2.tar.gz'
         destination = self.root / 'source-extraction'
-        extract_source(archive, destination)
+        utime = os.utime
+        def windows_utime(path, times, **kwargs):
+            if 'follow_symlinks' in kwargs:
+                raise NotImplementedError('Windows Python 3.12 has no l-utimes')
+            return utime(path, times)
+        with patch('installer_tooling.gdb_rebuild.os.utime', side_effect=windows_utime):
+            extract_source(archive, destination)
         self.assertEqual((destination / 'gdb-17.2/configure').stat().st_mtime, 0)
         self.assertEqual((destination / 'gdb-17.2/configure').read_bytes(), b'source')
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX source symlink contract')
+    def test_source_link_timestamp_never_overwrites_target_timestamp(self):
+        archive = self.root / 'source-with-link.tar'
+        with tarfile.open(archive, 'w') as stream:
+            target = tarfile.TarInfo('source/target')
+            target.size, target.mtime = 6, 123
+            stream.addfile(target, io.BytesIO(b'source'))
+            link = tarfile.TarInfo('source/link')
+            link.type, link.linkname, link.mtime = tarfile.SYMTYPE, 'target', 999
+            stream.addfile(link)
+        destination = self.root / 'source-with-link'
+        extract_source(archive, destination)
+        self.assertEqual((destination / 'source/target').stat().st_mtime, 123)
+        self.assertTrue((destination / 'source/link').is_symlink())

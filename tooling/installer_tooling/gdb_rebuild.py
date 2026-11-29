@@ -71,8 +71,13 @@ def extract_source(archive, destination):
     extract(archive, destination)
     with tarfile.open(archive) as stream:
         for member in stream.getmembers():
+            # Make follows the timestamp of a link's target. Do not touch link
+            # metadata or request l-utimes, which Python 3.12 lacks on Windows.
+            # The extractor has rejected file/symlink ancestors for these paths.
+            if member.issym():
+                continue
             path = Path(destination) / member.name.rstrip('/')
-            os.utime(path, (member.mtime, member.mtime), follow_symlinks=False)
+            os.utime(path, (member.mtime, member.mtime))
 
 
 def write_tar(destination, members, *, epoch=0, compress=False):
