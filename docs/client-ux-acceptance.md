@@ -1,0 +1,81 @@
+# Client UX acceptance
+
+This checklist expands the Client UX gate in [production readiness](production-readiness.md).
+It does not mark that gate complete. Record the exact application revision/hash,
+platform, display backend, settings, and result for an acceptance run. An application
+artifact reused with a newer harness still represents its original application
+revision. Passing a managed fixture is not evidence for a packaged native client.
+
+## Automated coverage
+
+| Requirement | Required behavior | Existing evidence mechanism |
+| --- | --- | --- |
+| Profiles and components | Registry profiles select explicit components; required dependencies remain visible and cannot be removed independently; installed versions refresh after operations. | Core planning contracts, populated managed UI reports, native offline/online suites. |
+| Review and licenses | The review identifies exact changes and authenticated license text. Cancel leaves the installation unchanged; changed plans require fresh review and consent. | Core approval/license contracts and native review/cancellation checks. |
+| Progress and errors | Long operations stay responsive; phase and byte counters describe actual work; status, errors and diagnostics remain accessible at minimum window size. | Managed and native UI reports, bounded-copy/download contracts, rendered screenshots. |
+| Cancellation and retry | Preparation can be cancelled without mutation. Qt mutation clearly disables cancellation. Retry repeats verification and review, and uses only authenticated completed downloads. | Cancellation/download contracts and native offline/online scenarios. |
+| Disk space | Combined allocations on each filesystem are checked before mutation; insufficient capacity does not create an installation or worker. | Storage contracts and native headless small-filesystem acceptance. |
+| Cache cleanup and maintenance | Cleanup needs separate consent, preserves installation and trust history, and supports later removal/uninstall without repositories. | Cache contracts, native offline/online suites, retained-manager checks. |
+| Network settings | Proxy credentials stay in memory; custom roots do not disable hostname, expiry or server-authentication checks. Missing settings do not break offline maintenance. | Native HTTPS/CONNECT-proxy suite and external password privacy probes. |
+| Keyboard and accessible controls | Controls have useful names, logical navigation, focus restoration and accessible actions. Passwords have protected OS semantics and no readable value. | Managed navigation checks plus external UIA, AX and AT-SPI probes. Linux probes must pass separately on X11 and Wayland. |
+| Language and layout | Shipped English text is complete; format arguments survive translation; expanded text, populated dialogs and minimum-size layouts remain usable. | Catalog validation, UI text contracts, expanded-text reports and screenshot inspection. |
+| Self-contained delivery | The public application and retained manager support the same flows without an installed development runtime. | Four-platform NativeAOT matrix, headless containers and clean Ubuntu Desktop VMs. |
+
+These checks intentionally overlap, but do not replace the acceptance still needed
+below. In particular, an accessibility tree with correct roles does not prove that
+a person can use the installer with a screen reader.
+
+## Remaining accessibility acceptance
+
+Run the following with the delivered application on supported Windows, macOS and
+Linux desktops, including both Linux display backends. Use the platform screen
+reader and real keyboard input, not the application's automated-report commands.
+
+1. Launch into a new installation and into retained maintenance. Identify the
+   installation folder, selected source, current status and available actions.
+2. Select a profile, customize components and inspect required dependencies. The
+   reader must distinguish explicit selection, required selection, installed
+   version and available update without relying on color or visual position.
+3. Open the change review, switch to licenses, scroll long content, and cancel.
+   Focus must return to a useful control. Repeat the review and complete an
+   installation; status announcements must be useful without reading every byte
+   counter update or trapping navigation in the progress area.
+4. Exercise preparation cancellation, retry, a verification failure and a missing
+   offline archive. Read the actionable summary and reach detailed diagnostics.
+5. Open network settings. Edit the session password without exposing its value in
+   speech, accessible text, logs or saved configuration. Cancel, reopen, and close
+   the dialog; stale or duplicate windows must not remain navigable.
+6. Review cache cleanup and remove a component after deleting original media.
+   Required dependencies and confirmation requirements must remain understandable.
+7. Check popups, file selection, tab order, reverse navigation, Escape and focus
+   restoration. Include platform keyboard conventions and representative compose
+   input; routed test events do not prove physical keyboard behavior.
+
+High-contrast behavior is not yet complete. Verify OS preference detection and
+changes while the application is open, readable text and control boundaries,
+visible keyboard focus, selected/disabled/error states, and populated reviews on
+both light and dark high-contrast settings where the OS provides them. Screenshots
+must show the actual state; ordinary dark mode is not high-contrast acceptance.
+Magnifier coordinates and screen-reader behavior need desktop validation beyond
+the current headless role/action probes.
+
+## Remaining network and failure acceptance
+
+The disposable HTTPS/CONNECT fixture establishes client transport behavior. It
+does not establish compatibility with a deployment's PAC rules, integrated proxy
+authentication, TLS inspection, certificate deployment or administrative policy.
+Record the supported deployment configurations and exercise discovery, package
+downloads, retries, settings cancellation and offline maintenance in each. Reject
+unsupported configurations clearly instead of silently bypassing certificate or
+metadata verification.
+
+Preparation cancellation is not interrupted-transaction recovery. Forced exit,
+worker failure, exhausted storage during mutation and reboot/replacement scenarios
+still require implementation and lifecycle acceptance. Those cases also belong to
+the Installation behavior gate; the UX gate needs an understandable, safe way to
+present and recover from their outcomes. A successful preflight cannot substitute
+for that work.
+
+Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
+Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
+previous successful binary to claim acceptance of later application changes.
