@@ -15,14 +15,36 @@ import subprocess
 import time
 
 
-def activate_x11_window(title, env):
-    # Xvfb has no window manager to activate newly mapped windows. Focus the
-    # named native window on this explicitly disposable display. Wayland's
-    # compositor handles activation; never force an X11 fallback there.
-    listing = subprocess.check_output(['xwininfo', '-root', '-tree'], env=env, text=True)
-    matches = [line for line in listing.splitlines() if '"' + title + '"' in line]
-    assert len(matches) == 1, f'Expected one native {title} window'
-    window = int(matches[0].split()[0], 16)
+def activate_x11_window(title, env, *, process_id=None, timeout=30):
+    # Xvfb has no window manager to activate newly mapped windows. Registration
+    # on AT-SPI can precede mapping; GNOME can also give a decoration the same
+    # title. Wait for the mapped client and, when available, require its PID.
+    deadline = time.monotonic() + timeout
+    listing = ''
+    matches = []
+    while time.monotonic() < deadline:
+        listing = subprocess.check_output(['xwininfo', '-root', '-tree'], env=env, text=True)
+        matches = []
+        for line in listing.splitlines():
+            if '"' + title + '"' not in line:
+                continue
+            window_id = line.split()[0]
+            if process_id is not None:
+                pid = subprocess.run(['xprop', '-id', window_id, '_NET_WM_PID'],
+                                     env=env, capture_output=True, text=True)
+                if pid.returncode or not re.search(r'=\s*' + str(process_id) + r'\s*$', pid.stdout):
+                    continue
+            state = subprocess.run(['xwininfo', '-id', window_id],
+                                   env=env, capture_output=True, text=True)
+            if state.returncode == 0 and 'Map State: IsViewable' in state.stdout:
+                matches.append(int(window_id, 16))
+        if len(matches) == 1:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError(f'Expected one mapped {title} window for PID {process_id}; '
+                             f'found {len(matches)}. X11 tree:\n{listing}')
+    window = matches[0]
     x11 = ctypes.CDLL('libX11.so.6')
     x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
     x11.XOpenDisplay.restype = ctypes.c_void_p
@@ -138,8 +160,6 @@ class OrcaSpeechProbe:
 
     def focus(self, node, window, label, via=None):
         offset = len(self.text())
-        if self.args.backend == 'x11':
-            activate_x11_window(window, self.env)
         import gi
         gi.require_version('Atspi', '2.0')
         from gi.repository import Atspi
@@ -155,6 +175,13 @@ class OrcaSpeechProbe:
         def active():
             root.clear_cache()
             return root.get_state_set().contains(Atspi.StateType.ACTIVE)
+
+        # A real desktop normally activates the window itself. Avoid forcing
+        # focus again (or confusing its decorations with the client window).
+        if self.args.backend == 'x11' and not active():
+            process_id = root.get_process_id()
+            assert process_id > 0, 'Native accessible frame has no process ID'
+            activate_x11_window(window, self.env, process_id=process_id, timeout=self.args.timeout)
 
         # Wayland activation arrives asynchronously after registration. Orca
         # correctly ignores focus events from an inactive window; wait before
