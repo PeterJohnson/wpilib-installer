@@ -50,6 +50,9 @@ internal static class Program
         }
         catch (Exception e)
         {
+            // Preserve inner native/startup failures for diagnostics while stdout
+            // retains the structured response used by the command-line client.
+            Console.Error.WriteLine(e);
             Console.WriteLine(
                 new JsonObject { ["status"] = "error", ["message"] = e.Message }.ToJsonString()
             );
@@ -106,14 +109,24 @@ internal sealed class ManagerWindow : Window
     {
         Text = "Choose a source and check the available packages.",
         TextWrapping = TextWrapping.Wrap,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        MaxLines = 3,
     };
     readonly TextBox logs = new()
     {
         IsReadOnly = true,
         AcceptsReturn = true,
-        MinHeight = 120,
+        Height = 120,
         TextWrapping = TextWrapping.Wrap,
     };
+    readonly WrapPanel actions = new() { Orientation = Orientation.Horizontal };
+    readonly ProgressBar progress = new()
+    {
+        IsIndeterminate = true,
+        IsVisible = false,
+        Height = 4,
+    };
+    readonly Expander details = new() { Header = "Show details", IsExpanded = false };
     readonly StackPanel inputs = new() { Spacing = 12 };
     readonly HashSet<string> selected;
     JsonObject? result;
@@ -174,7 +187,6 @@ internal sealed class ManagerWindow : Window
                 source.SelectedIndex = 1;
             }
         };
-        var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (
             var (label, command) in new[]
             {
@@ -222,28 +234,47 @@ internal sealed class ManagerWindow : Window
             packageScroll.IsVisible = showPackages.IsChecked == true;
         inputs.Children.Add(showPackages);
         inputs.Children.Add(packageScroll);
-        inputs.Children.Add(actions);
-        Content = new ScrollViewer
+        details.Content = logs;
+        var header = new StackPanel
         {
-            Content = new StackPanel
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 20),
+            Children =
             {
-                Margin = new Thickness(28),
-                Spacing = 16,
-                Children =
+                new TextBlock
                 {
-                    new TextBlock
-                    {
-                        Text = "WPILib Manager",
-                        FontSize = 28,
-                        FontWeight = FontWeight.SemiBold,
-                    },
-                    new TextBlock { Text = "Package installation and maintenance", FontSize = 16 },
-                    inputs,
-                    status,
-                    logs,
+                    Text = "WPILib Manager",
+                    FontSize = 28,
+                    FontWeight = FontWeight.SemiBold,
                 },
+                new TextBlock { Text = "Package installation and maintenance", FontSize = 16 },
             },
         };
+        // Only the selection form scrolls. Status and actions must remain visible
+        // on a small desktop or after a long package list has been loaded.
+        var body = new ScrollViewer { Content = inputs, Margin = new Thickness(0, 0, 0, 12) };
+        var footer = new Border
+        {
+            BorderBrush = Brushes.LightGray,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 12, 0, 0),
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children = { status, progress, actions, details },
+            },
+        };
+        var layout = new Grid
+        {
+            Margin = new Thickness(28),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+        };
+        Grid.SetRow(body, 1);
+        Grid.SetRow(footer, 2);
+        layout.Children.Add(header);
+        layout.Children.Add(body);
+        layout.Children.Add(footer);
+        Content = layout;
         // A catalog belongs to an installation/source selection. Never keep its
         // package choices visible after the user changes that context.
         folder.TextChanged += (_, _) => InvalidateCatalog();
@@ -294,6 +325,16 @@ internal sealed class ManagerWindow : Window
                     // asynchronous catalog result before recording native evidence.
                     await Task.Delay(150);
                     Capture("final");
+                    // Exercise the same rendered content at the supported minimum
+                    // size, including expanded diagnostics. This runs only in the
+                    // native acceptance driver, never in an ordinary user session.
+                    Width = MinWidth;
+                    Height = MinHeight;
+                    await Task.Delay(150);
+                    Capture("compact");
+                    details.IsExpanded = true;
+                    await Task.Delay(150);
+                    Capture("compact-details");
                     Close();
                 },
                 TimeSpan.FromMilliseconds(150)
@@ -321,6 +362,8 @@ internal sealed class ManagerWindow : Window
         }
         busy = true;
         inputs.IsEnabled = false;
+        actions.IsEnabled = false;
+        progress.IsVisible = true;
         error = null;
         result = null;
         logs.Text = "";
@@ -490,11 +533,16 @@ internal sealed class ManagerWindow : Window
             InvalidateCatalog();
             error = e.Message;
             status.Text = "Unable to complete: " + error;
+            // Keep the full error available when the persistent status needs to
+            // truncate a long path or diagnostic to fit a small window.
+            logs.Text += status.Text + Environment.NewLine;
         }
         finally
         {
             busy = false;
             inputs.IsEnabled = true;
+            actions.IsEnabled = true;
+            progress.IsVisible = false;
         }
     }
 
@@ -578,6 +626,19 @@ internal sealed class ManagerWindow : Window
     bool NativeWindowReady() =>
         rendered && IsVisible && (TryGetPlatformHandle() is not null || WaylandSurfaceCount() > 0);
 
+    bool WithinClient(Control control)
+    {
+        var origin = control.TranslatePoint(new Point(0, 0), this);
+        return control.IsVisible
+            && origin is Point p
+            && control.Bounds.Width > 0
+            && control.Bounds.Height > 0
+            && p.X >= 0
+            && p.Y >= 0
+            && p.X + control.Bounds.Width <= ClientSize.Width + 1
+            && p.Y + control.Bounds.Height <= ClientSize.Height + 1;
+    }
+
     void Capture(string phase)
     {
         var report = Path.GetFullPath(initial.UiReport!);
@@ -599,6 +660,11 @@ internal sealed class ManagerWindow : Window
             ["screenshot"] = png,
             ["result"] = result?.DeepClone(),
             ["error"] = error,
+            ["status_text"] = status.Text,
+            ["status_visible"] = WithinClient(status),
+            ["actions_visible"] = WithinClient(actions),
+            ["details_expanded"] = details.IsExpanded,
+            ["details_visible"] = details.IsExpanded && WithinClient(logs),
             ["package_labels"] = new JsonObject(
                 packageChoices.Select(pair => new KeyValuePair<string, JsonNode?>(
                     pair.Key,
@@ -635,7 +701,7 @@ internal sealed class ManagerWindow : Window
                 },
         };
         Storage.Write(
-            phase == "startup" ? Path.ChangeExtension(report, "startup.json") : report,
+            phase == "final" ? report : Path.ChangeExtension(report, phase + ".json"),
             Archive.Canonical(value)
         );
     }

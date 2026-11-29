@@ -96,6 +96,13 @@ def worker(a):
         assert first['native_window'] and first['elapsed_ms'] < 10000, first
         assert first['size'][0] >= 640 and Path(first['screenshot']).stat().st_size > 5000
         assert final['native_window'] and (final['error'] is None) == ok, final
+        for frame in (first, final, json.loads(report.with_suffix('.compact.json').read_text()),
+                      json.loads(report.with_suffix('.compact-details.json').read_text())):
+            assert frame['status_visible'] and frame['actions_visible'], frame
+            if frame['details_expanded']:
+                assert frame['details_visible'], frame
+        if not ok:
+            assert final['status_text'].startswith('Unable to complete: '), final
         if command and ok:
             assert final['result']['status'] == 'ok', final
         checks.append({'name': name, 'passed': True, 'startup_frame_ms': first['elapsed_ms'], 'startup_process_wall_ms': startup_wall_ms, 'final': final})

@@ -113,6 +113,11 @@ def main(shared):
             if gui:
                 first = json.loads(path.with_suffix('.startup.json').read_text())
                 assert first['native_window'] and first['elapsed_ms'] < 30000, first
+                for suffix in ('startup', 'final', 'compact', 'compact-details'):
+                    frame = value if suffix == 'final' else json.loads(path.with_suffix('.' + suffix + '.json').read_text())
+                    assert frame['status_visible'] and frame['actions_visible'], frame
+                    if frame['details_expanded']:
+                        assert frame['details_visible'], frame
                 assert Path(first['screenshot']).stat().st_size > 5000
                 assert value['error'] is None, value
                 if command:assert value['result']['status'] == 'ok',value
