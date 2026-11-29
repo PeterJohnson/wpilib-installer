@@ -169,6 +169,7 @@
     "Working…": "Working…",
     "Your own files and the maintenance application will remain.": "Your own files and the maintenance application will remain.",
     "http://proxy.example.org:8080": "http://proxy.example.org:8080",
+    "password field": "password field",
     "{0:N0} bytes": "{0:N0} bytes",
     "{0:N1} KiB": "{0:N1} KiB",
     "{0:N1} MiB": "{0:N1} MiB",

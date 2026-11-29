@@ -32,7 +32,7 @@ internal sealed class NetworkSettingsWindow : Window
         };
         var proxy = new TextBox { PlaceholderText = T("http://proxy.example.org:8080") };
         var username = new TextBox();
-        var password = new TextBox { PasswordChar = '●' };
+        var password = new PasswordInput();
         var caFile = new TextBox
         {
             PlaceholderText = T("Optional public root CA certificate file"),
@@ -256,6 +256,7 @@ internal sealed class NetworkSettingsWindow : Window
                     UpdateLayout();
                     Capture("network-settings-compact.png");
                     var point = footer.TranslatePoint(new Point(0, 0), this);
+                    password.CheckAutomationPrivacy();
                     Storage.Write(
                         Path.ChangeExtension(testReport, "network-settings-ui.json"),
                         Archive.Canonical(
@@ -264,6 +265,7 @@ internal sealed class NetworkSettingsWindow : Window
                                 ["manual_proxy_fields_enabled"] =
                                     proxy.IsEnabled && username.IsEnabled && password.IsEnabled,
                                 ["password_masked"] = password.PasswordChar != '\0',
+                                ["password_accessibility_protected"] = true,
                                 ["footer_visible"] =
                                     point is Point origin
                                     && origin.Y >= 0

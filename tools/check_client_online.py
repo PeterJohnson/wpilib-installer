@@ -191,6 +191,7 @@ def check(a):
         gui('network-settings-review-without-saving', 'network-settings')
         settings_ui = json.loads((work / 'network-settings-review-without-saving.network-settings-ui.json').read_text())
         assert settings_ui['footer_visible'] and settings_ui['password_masked'] and not settings_ui['configuration_saved']
+        assert settings_ui['password_accessibility_protected']
         assert network_settings.read_bytes() == saved_settings
         for component in inventory(root):
             verify_installed(root, initial[component])

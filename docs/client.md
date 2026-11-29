@@ -69,6 +69,11 @@ Managed and native UI reports exercise routed Tab/Shift+Tab events and actual
 control automation peers, with required controls checked in both directions.
 These tests cover framework navigation and labeling, not screen-reader speech,
 OS accessibility bridges, physical keyboard layouts or high-contrast behavior.
+The proxy password uses a dedicated masked input: its automation peer supports
+writing but returns an empty value, publishes no text-change values and exports no
+text-presenter children. This protects the value beyond visual masking. The pinned
+framework does not expose a password-role flag through its peer API; OS-specific
+secure-field semantics and screen-reader speech still require platform acceptance.
 Those platform acceptance items remain release work.
 
 ## UI language resources
