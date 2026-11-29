@@ -82,8 +82,19 @@ OS bridge, and cancels without modifying settings or installing anything. This
 is independent of the application's UI report hooks. Avalonia 12.1.6 fixes an
 [X11 accessibility startup thread race](https://github.com/AvaloniaUI/Avalonia/blob/12.1.6/src/Avalonia.X11/X11AtSpiAccessibility.cs)
 that left the native application unregistered with 12.1.1.
-Windows UIA, macOS accessibility, screen-reader speech, secure-field roles,
-physical keyboard layouts and high-contrast acceptance remain release work.
+The Windows native job uses `tools/check_client_uia.ps1` against the shipped
+application's private GUI process. An external UI Automation client verifies the
+installation field's label and editable value, invokes Network settings, sets a
+disposable password through ValuePattern, rejects value/text readback and exported
+template descendants, then cancels without saving. Owned dialogs can appear below
+the main window in the UIA tree. The harness scopes lookup to the launched process
+and records the executable hash; it does not drive application test hooks.
+
+The current Windows probe reports `password_role: false`: Avalonia 12.1.6 does not
+map the UIA IsPassword property. Empty readback protects the value but does not
+establish secure-field behavior such as screen-reader character echo suppression.
+MacOS accessibility, screen-reader speech, secure-field roles, physical keyboard
+layouts and high-contrast acceptance remain release work.
 
 ## UI language resources
 
