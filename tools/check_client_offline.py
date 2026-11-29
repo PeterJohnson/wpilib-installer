@@ -305,6 +305,26 @@ def worker(a):
     empty = cli('empty-cache-cleanup-plan', 'plan', '--operation', 'clean-cache')
     assert not empty['files']
     cli('empty-cache-cleanup-idempotent', 'clean-cache', '--expected-plan', empty['plan_id'], '--confirm-cache-cleanup')
+    # Selected removal also uses only installed records: even an explicitly
+    # missing source must not prevent maintenance after cache cleanup.
+    if not real:
+        blocked = cli('dependency-removal-after-cache-cleanup', 'remove', '--package', 'org.wpilib.runtime',
+                      '--accept-licenses', ok=False)
+        assert blocked['message'].startswith('Cannot remove dependency of installed package ')
+    removal = cli('preview-local-removal-after-cleanup', 'plan', '--operation', 'remove',
+                  '--package', primary, '--bundle', media / 'missing.zip')
+    assert {p['id'] for p in removal['changes']} == {primary}
+    cli('local-removal-confirmation-required', 'remove', '--package', primary, ok=False)
+    cli('local-removal-stale-plan-rejected', 'remove', '--package', primary,
+        '--expected-plan', '0' * 64, '--accept-licenses', ok=False)
+    assert inventory(root) == before
+    local = gui('local-package-removal-after-cleanup', 'list,remove', '--package', primary,
+                '--bundle', media / 'missing.zip', '--expected-plan', removal['plan_id'], '--accept-licenses')
+    assert local['catalog_kind'] == 'installed' and 'not installed' in local['package_labels'][primary]
+    assert all('available ' not in label for label in local['package_labels'].values())
+    assert inventory(root) == {k: v for k, v in before.items() if k != primary}
+    assert all(not (root / name).exists() for name in current[primary]['owned_files'])
+    assert sentinel.is_file() and trust.is_file() and unknown.is_file()
     cli('uninstall-after-cache-cleanup', 'uninstall', '--accept-licenses')
     assert not inventory(root) and sentinel.is_file()
     cli('reinstall-with-new-media-after-cleanup', 'install', '--bundle', a.candidate, '--package', primary, '--accept-licenses')

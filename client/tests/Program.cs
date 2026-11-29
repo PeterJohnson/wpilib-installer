@@ -361,6 +361,7 @@ await DownloadTests.Run();
 await CancellationTests.Run();
 RetryTests.Run();
 CacheCleanupTests.Run();
+PackageRemovalTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();

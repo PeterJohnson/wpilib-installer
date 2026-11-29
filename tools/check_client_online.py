@@ -389,6 +389,8 @@ def check(a):
         assert all(p.read_bytes() == data for p, data in trust_files.items())
         assert inventory(root) == before and (root / '.wpilib-manager.json').read_bytes() == saved_state
         verify_installed(root, current[primary])
+        cli('selected-removal-after-online-cache-cleanup', 'remove', '--package', primary, '--accept-licenses')
+        assert inventory(root) == {k: v for k, v in before.items() if k != primary}
         cli('uninstall-after-online-cache-cleanup', 'uninstall', '--accept-licenses')
         assert not inventory(root)
         server = Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store')))

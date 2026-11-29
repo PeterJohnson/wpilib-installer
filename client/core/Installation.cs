@@ -237,6 +237,10 @@ public static class Installation
                 ["status"] = "ok",
                 ["inventory"] = Files.Json(installed),
                 ["installation"] = root,
+                ["catalog_kind"] = "installed",
+                ["packages"] = InstalledRecords(state, installed),
+                ["profiles"] = new JsonObject(),
+                ["updates"] = new JsonArray(),
             };
         }
         Archive.Require(
@@ -269,40 +273,61 @@ public static class Installation
                     log
                 );
         }
-        if (command == "uninstall")
+        if (command is "remove" or "uninstall")
         {
-            var uninstallPlan = PlanPreview.Create(
+            Archive.Require(state is not null, "No managed installation");
+            Archive.Require(request.Profile is null, "Profiles are only valid for install");
+            var before = InstalledRecords(state, installed);
+            var selected = new HashSet<string>(
+                command == "uninstall" ? installed.Keys : request.Packages,
+                StringComparer.Ordinal
+            );
+            var remaining = PackageRemoval.Remaining(before, selected, command == "uninstall");
+            var removalPlan = PlanPreview.Create(
                 root,
                 command,
-                InstalledRecords(state, installed),
-                new JsonObject(),
-                installed.Keys,
-                state?["registry"]
+                before,
+                remaining,
+                selected,
+                state!["registry"]
             );
-            InstallationPaths.Check(
+            InstallationPaths.Check(root, before, remaining, selected);
+            removalPlan["storage"] = SpaceForOperation(
                 root,
-                InstalledRecords(state, installed),
-                new JsonObject(),
-                installed.Keys
-            );
-            uninstallPlan["storage"] = SpaceForOperation(
-                root,
-                "uninstall",
+                command,
                 null,
-                new JsonObject(),
-                new HashSet<string>(),
+                before,
+                selected,
                 null,
                 null,
                 false
             );
+            var next = state.DeepClone().AsObject();
+            next["packages"] = remaining;
+            next["inventory"] = Files.Json(
+                remaining.Select(p => new KeyValuePair<string, string>(
+                    p.Key,
+                    Files.Text(p.Value!["version"])
+                ))
+            );
+            // Validate the prospective state before invoking the mutating worker.
+            var nextState = InstallationState.Encode(next);
             if (preview)
             {
-                Archive.Require(state is not null, "No managed installation");
-                return uninstallPlan;
+                return removalPlan;
             }
-            PlanPreview.RequireApproval(uninstallPlan, request.ExpectedPlan);
-            DiskSpace.RequireEnough(uninstallPlan["storage"]!.AsObject());
-            return await Uninstall(root, state, installed, request.AcceptLicenses, log, control);
+            PlanPreview.RequireApproval(removalPlan, request.ExpectedPlan);
+            Archive.Require(request.AcceptLicenses, "Confirm removal with --accept-licenses");
+            DiskSpace.RequireEnough(removalPlan["storage"]!.AsObject());
+            return await RemoveInstalled(
+                root,
+                command,
+                selected,
+                next["inventory"]!.AsObject(),
+                nextState,
+                log,
+                control
+            );
         }
         bool online =
             request.Online
@@ -479,72 +504,42 @@ public static class Installation
                 }
             }
             Archive.Require(selected.Count > 0, "Select at least one package or profile");
-            if (command != "remove")
-            {
-                selected = bundle.Closure(selected);
-            }
+            selected = bundle.Closure(selected);
             foreach (var id in selected)
             {
-                if (command == "remove")
-                {
-                    Archive.Require(
-                        installed.ContainsKey(id),
-                        "Remove requires installed components"
-                    );
-                }
-                else if (installed.TryGetValue(id, out var v))
+                if (installed.TryGetValue(id, out var version))
                 {
                     Archive.Require(
                         Files.Version(Files.Text(bundle.Packages[id]!["version"]))
-                            >= Files.Version(v),
+                            >= Files.Version(version),
                         "Older media cannot downgrade an installed package"
                     );
                 }
             }
-            foreach (var (id, v) in installed)
+            foreach (var (id, version) in installed)
             {
-                var p = bundle.Packages[id]
+                var offered = bundle.Packages[id]
                     ?? throw new IOException("Bundle omits installed component");
-                if (command != "remove")
-                {
-                    Archive.Require(
-                        Files.Version(Files.Text(p["version"])) >= Files.Version(v),
-                        "Bundle is older than the installation"
-                    );
-                }
-                if (command == "remove" && !selected.Contains(id))
-                {
-                    Archive.Require(
-                        !(
-                            p["dependencies"]?.AsObject().Any(d => selected.Contains(d.Key))
-                            ?? false
-                        ),
-                        "Cannot remove dependency of installed package " + id
-                    );
-                }
+                Archive.Require(
+                    Files.Version(Files.Text(offered["version"])) >= Files.Version(version),
+                    "Bundle is older than the installation"
+                );
             }
             var planned = before.DeepClone().AsObject();
             foreach (var id in selected)
             {
-                if (command == "remove")
+                var offered = bundle.Packages[id]!;
+                if (
+                    planned[id] is JsonNode old
+                    && JsonNode.DeepEquals(old["version"], offered["version"])
+                )
                 {
-                    planned.Remove(id);
+                    Archive.Require(
+                        JsonNode.DeepEquals(old, offered),
+                        "Publisher changed a package without increasing its version"
+                    );
                 }
-                else
-                {
-                    var offered = bundle.Packages[id]!;
-                    if (
-                        planned[id] is JsonNode old
-                        && JsonNode.DeepEquals(old["version"], offered["version"])
-                    )
-                    {
-                        Archive.Require(
-                            JsonNode.DeepEquals(old, offered),
-                            "Publisher changed a package without increasing its version"
-                        );
-                    }
-                    planned[id] = offered.DeepClone();
-                }
+                planned[id] = offered.DeepClone();
             }
             // Validate the complete resulting package set, including unselected packages.
             // Download and verify every needed archive before invoking the mutating worker.
@@ -583,7 +578,7 @@ public static class Installation
                 bundle.Identity
             );
             plan["archive_prerequisites"] = ExternalAssets.Prerequisites(
-                bundle.RequiredFiles(command == "remove" ? new HashSet<string>() : selected),
+                bundle.RequiredFiles(selected),
                 onlineCache,
                 request.Assets,
                 online && !request.Cached
@@ -619,7 +614,7 @@ public static class Installation
                 {
                     await OnlinePackages.Materialize(
                         bundle,
-                        command == "remove" ? [] : selected,
+                        selected,
                         onlineCache,
                         source,
                         request.Cached,
@@ -630,14 +625,10 @@ public static class Installation
                 }
                 else
                 {
-                    bundle.Materialize(
-                        command == "remove" ? new HashSet<string>() : selected,
-                        log,
-                        cancellationToken
-                    );
+                    bundle.Materialize(selected, log, cancellationToken);
                     foreach (
                         var file in bundle
-                            .RequiredFiles(command == "remove" ? new HashSet<string>() : selected)
+                            .RequiredFiles(selected)
                             .Where(f => f.External is not null)
                     )
                         await ExternalAssets.Materialize(
@@ -679,10 +670,8 @@ public static class Installation
             foreach (var id in selected)
             {
                 Archive.Require(
-                    command == "remove"
-                        ? !after.ContainsKey(id)
-                        : after.TryGetValue(id, out var v)
-                            && v == Files.Text(bundle.Packages[id]!["version"]),
+                    after.TryGetValue(id, out var v)
+                        && v == Files.Text(bundle.Packages[id]!["version"]),
                     "Qt returned an unexpected component version"
                 );
             }
@@ -812,7 +801,9 @@ public static class Installation
         }
         var engine = fresh ? Expanded("engine.zip") : 0;
         var runtime = OperatingSystem.IsLinux() ? Expanded("runtime.zip") : 0;
-        var manager = command == "uninstall" ? 0 : new FileInfo(PublicApplication).Length;
+        var manager = command is "remove" or "uninstall"
+            ? 0
+            : new FileInfo(PublicApplication).Length;
         long retained = snapshot is not null && retainBundle ? new FileInfo(snapshot).Length : 0;
         var data = Path.Combine(root, ".wpilib-engine.dat");
         var maintenance = File.Exists(data) ? new FileInfo(data).Length : 0;
@@ -906,21 +897,19 @@ public static class Installation
         return saved.DeepClone().AsObject();
     }
 
-    static async Task<JsonObject> Uninstall(
+    static async Task<JsonObject> RemoveInstalled(
         string root,
-        JsonObject? state,
-        SortedDictionary<string, string> inventory,
-        bool accepted,
+        string command,
+        IReadOnlySet<string> selected,
+        JsonObject expectedInventory,
+        byte[] nextState,
         Action<string> log,
         OperationControl control
     )
     {
-        Archive.Require(state is not null, "No managed installation");
-        Archive.Require(accepted, "Confirm removal with --accept-licenses");
-        InstalledRecords(state, inventory);
         using var workspace = new Workspace();
-        // Removal uses Qt's installed records and needs no surviving publisher or bundle.
-        // An empty local repository also prevents uninstall from initiating a refresh.
+        // Qt's installed operations own removal. An empty local repository keeps
+        // maintenance independent of deleted caches and unavailable publishers.
         var repo = Path.Combine(workspace.Path, "empty-repository");
         Directory.CreateDirectory(repo);
         File.WriteAllText(
@@ -928,25 +917,26 @@ public static class Installation
             "<?xml version=\"1.0\"?><Updates></Updates>"
         );
         control.BeginApply();
-        if (inventory.Count > 0)
+        if (selected.Count > 0)
         {
-            await Qt(root, false, "remove", inventory.Keys, [repo], log);
+            await Qt(root, false, "remove", selected, [repo], log);
         }
+        var inventory = Files.Json(Files.Inventory(root));
         Archive.Require(
-            Files.Inventory(root).Count == 0,
-            "Qt did not remove all installed packages"
+            JsonNode.DeepEquals(inventory, expectedInventory),
+            "Qt inventory differs from the approved removal plan"
         );
-        state!["inventory"] = new JsonObject();
-        state["packages"] = new JsonObject();
-        Storage.Write(Path.Combine(root, ".wpilib-manager.json"), InstallationState.Encode(state));
+        Storage.Write(Path.Combine(root, ".wpilib-manager.json"), nextState);
         return new JsonObject
         {
             ["status"] = "ok",
-            ["inventory"] = new JsonObject(),
-            ["changed"] = inventory.Count > 0,
+            ["inventory"] = inventory,
+            ["changed"] = selected.Count > 0,
             ["manager"] = AppPath(root),
             ["message"] =
-                "All packages uninstalled. User files, the maintenance application and verified caches are retained.",
+                command == "uninstall"
+                    ? "All packages uninstalled. User files, the maintenance application and verified caches are retained."
+                    : "Selected packages removed. Other packages, user files and the maintenance application are retained.",
         };
     }
 

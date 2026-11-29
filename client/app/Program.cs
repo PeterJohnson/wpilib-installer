@@ -113,6 +113,7 @@ internal sealed class ManagerWindow : Window
     PackageSelection? selection;
     JsonObject? profiles;
     JsonObject? catalog;
+    bool installedCatalog;
     bool renderingSelection;
     bool initialProfileApplied;
     readonly TextBlock status = new()
@@ -261,6 +262,7 @@ internal sealed class ManagerWindow : Window
                 ("Remove selected", "remove"),
                 ("Uninstall all packages", "uninstall"),
                 ("Clean download cache…", "clean-cache"),
+                ("Installed packages", "list"),
             }
         )
         {
@@ -424,6 +426,10 @@ internal sealed class ManagerWindow : Window
                     rendered = true;
                     if (initial.UiReport is null)
                     {
+                        if (File.Exists(Path.Combine(folder.Text ?? "", ".wpilib-manager.json")))
+                        {
+                            await Launch("list");
+                        }
                         return;
                     }
                     while (!NativeWindowReady() && clock.ElapsedMilliseconds < 10000)
@@ -705,6 +711,7 @@ internal sealed class ManagerWindow : Window
             {
                 bool firstCatalog = catalog is null;
                 catalog = packages;
+                installedCatalog = result["catalog_kind"]?.GetValue<string>() == "installed";
                 UpdateSourceSummary();
                 if (firstCatalog)
                 {
@@ -769,8 +776,9 @@ internal sealed class ManagerWindow : Window
                 }
                 renderingSelection = false;
                 RefreshSelection();
-                status.Text =
-                    (
+                status.Text = installedCatalog
+                    ? $"Showing {packages.Count} installed package(s) from local records. Select packages to remove, or check a source for installation and updates."
+                    : (
                         command is "verify" or "check-updates" ? "Verified package catalog. "
                         : result["changed"]?.GetValue<bool>() == false
                             ? "No package changes were needed. "
@@ -779,8 +787,8 @@ internal sealed class ManagerWindow : Window
             }
             else if (result["inventory"] is JsonObject inventory && catalog is not null)
             {
-                // Uninstall deliberately uses only local records. Update the view
-                // without introducing a repository/cache requirement for removal.
+                // Removal uses local records. Keep the displayed source catalog
+                // but refresh installed status without fetching repositories.
                 foreach (var (id, box) in packageChoices)
                 {
                     box.Tag = PackageLabel(id, catalog[id]!, inventory);
@@ -849,6 +857,7 @@ internal sealed class ManagerWindow : Window
             "remove" => "Retry removal",
             "uninstall" => "Retry uninstall",
             "clean-cache" => "Retry cache cleanup",
+            "list" => "Reload installed packages",
             _ => "Retry package check",
         };
         retryOperation.IsVisible = true;
@@ -878,9 +887,14 @@ internal sealed class ManagerWindow : Window
         }
     }
 
-    static string PackageLabel(string id, JsonNode package, JsonObject inventory)
+    string PackageLabel(string id, JsonNode package, JsonObject inventory)
     {
         var installed = inventory[id]?.GetValue<string>();
+        if (installedCatalog)
+        {
+            return (package["name"]?.GetValue<string>() ?? id)
+                + (installed is null ? " — not installed" : " — installed " + installed);
+        }
         return (package["name"]?.GetValue<string>() ?? id)
             + " — available "
             + Files.Text(package["version"])
@@ -898,9 +912,11 @@ internal sealed class ManagerWindow : Window
 
     void UpdateSourceSummary()
     {
-        var sourceName = source.SelectedItem?.ToString() ?? "Last installation source";
+        var sourceName = installedCatalog
+            ? "Installed packages (local records)"
+            : source.SelectedItem?.ToString() ?? "Last installation source";
         var summary = sourceName + " • " + folder.Text;
-        if (source.SelectedIndex == 1 && !string.IsNullOrEmpty(media.Text))
+        if (!installedCatalog && source.SelectedIndex == 1 && !string.IsNullOrEmpty(media.Text))
         {
             summary += Environment.NewLine + Path.GetFileName(media.Text);
         }
@@ -911,6 +927,7 @@ internal sealed class ManagerWindow : Window
     void InvalidateCatalog()
     {
         ClearRetry();
+        installedCatalog = false;
         UpdateSourceSummary();
         if (catalog is null)
         {
@@ -1022,6 +1039,10 @@ internal sealed class ManagerWindow : Window
             ["source_details_expanded"] = sourceDetails.IsExpanded,
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
             ["profile_visible"] = WithinClient(profile),
+            ["catalog_kind"] =
+                catalog is null ? null
+                : installedCatalog ? "installed"
+                : "available",
             ["status_visible"] = WithinClient(status),
             ["retry_visible"] = retryOperation.IsVisible && WithinClient(retryOperation),
             ["retry_command"] = retryIntent?.Command,
