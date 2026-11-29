@@ -36,3 +36,21 @@ The Desktop suite is also independently dispatchable through `.github/workflows/
 Each desktop exercises native Wayland and X11 through the stock XWayland server: rendered startup, offline installation and upgrade, installed-manager startup, discovery and cached remove/reinstall after deleting original downloads/media. Payload bytes, modes and inventory are checked. Per-process loader traces require graphics and other GUI libraries to come from OS paths, allow only named NativeAOT/Skia/HarfBuzz/OpenSSL libraries and the three X11 keyboard helpers from the private application directory, and require Qt libraries to come from the private worker directory. Reports preserve ISO/application hashes, guest OS/package inventory, timings, screenshots and library origins. Virtual graphics exercise the OS rendering stack; physical Intel/AMD/NVIDIA hardware remains separate coverage.
 
 Windows/macOS hosted runners contain development tools; PATH isolation and import audits do not replace pristine desktop VM acceptance. macOS 14, download quarantine, Windows signing/SmartScreen, macOS notarization, accessibility and launcher integration remain release acceptance work.
+
+## Windows SDK test isolation
+
+SDK acceptance on disposable GitHub runners uses default-deny outbound policy
+with exceptions for the running GitHub agent, OS DNS, and detected Microsoft-signed
+Azure guest agents under `WindowsAzure`. The guest-agent exception is restricted
+to WireServer `168.63.129.16` TCP ports 80/32526, which Microsoft documents as
+[required VM-agent control traffic](https://learn.microsoft.com/azure/virtual-network/what-is-ip-address-168-63-129-16).
+Installer, JVM, browser and other newly launched programs receive no allow rule,
+including for that address. Native tests verify denied child connections and
+exact restoration of pre-existing profiles/rules.
+
+An independent, bounded watchdog restores policy if ordinary cleanup fails to
+run. Recovery writes an invalidation marker: such an operation cannot satisfy
+acceptance even if its application exits successfully. SDK evidence includes the
+saved policy, watchdog log and marker when present. Windows preflight-only runs
+also exercise sustained isolation before downloading and assembling real SDKs.
+This is CI infrastructure isolation, not a firewall installed on users' machines.

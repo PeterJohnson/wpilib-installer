@@ -97,6 +97,24 @@ jobs:
           with socket.create_connection(('github.com', 443), timeout=10):
               pass
           PYTHON
+      - name: Exercise sustained Windows isolation before a full SDK retry
+        if: runner.os == 'Windows' && inputs.preflight_only == true
+        shell: bash
+        run: |
+          python -u - <<'PYTHON'
+          from pathlib import Path
+          import socket, time
+          from installer_tooling.windows_ci_firewall import windows_ci_firewall
+          from tools.check_sdk_packages import verify_network_isolation
+          with windows_ci_firewall(max_seconds=420, diagnostics=Path('build/sdk-browser-preflight/firewall')):
+              for attempt in range(12):
+                  verify_network_isolation()
+                  print(f'Offline policy remains active: {attempt + 1}/12', flush=True)
+                  time.sleep(30)
+          with socket.create_connection(('github.com', 443), timeout=10):
+              pass
+          print('Restored connectivity after sustained isolation', flush=True)
+          PYTHON
       - name: Receive the verified Linux debugger source-build artifact
         if: runner.os == 'Linux' && inputs.preflight_only != true
         uses: actions/download-artifact@v4
@@ -150,6 +168,7 @@ jobs:
           retention-days: 14
           path: |
             build/sdk-browser-preflight/**
+            build/sdk-check/native/firewall/**
             build/sdk-prepare.log
             build/sdk-client-build.log
             build/sdk-check.log

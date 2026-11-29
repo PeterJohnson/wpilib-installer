@@ -299,7 +299,7 @@ def worker(args):
         # and all its children still run with all external traffic blocked.
         context = nullcontext()
         if os.name == 'nt':
-            context = (windows_ci_firewall() if os.environ.get('GITHUB_ACTIONS') == 'true'
+            context = (windows_ci_firewall(max_seconds=timeout + 60, diagnostics=state / 'firewall') if os.environ.get('GITHUB_ACTIONS') == 'true'
                        else windows_firewall([], all_outbound=True))
         try:
             with context:
