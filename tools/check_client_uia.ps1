@@ -69,6 +69,12 @@ function Top-Window([string]$Name, [int]$ProcessId) {
     return [Windows.Automation.AutomationElement]::RootElement.FindFirst(
         [Windows.Automation.TreeScope]::Children, $conditions)
 }
+function Network-Dialog {
+    $dialog = Top-Window 'Network settings' $guiPid
+    if ($null -ne $dialog) { return $dialog }
+    # UIA may attach an owned modal window below its owner rather than desktop.
+    return Find-Control $window 'Network settings' ([Windows.Automation.ControlType]::Window)
+}
 function Invoke-Control($Element) {
     Require ($null -ne $Element) 'Missing accessible action'
     $pattern = $Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
@@ -104,7 +110,7 @@ try {
     $checks.Add('named-editable-installation-folder')
     $network = Find-Control $window ('Network settings' + [char]0x2026) ([Windows.Automation.ControlType]::Button)
     Invoke-Control $network
-    $dialog = Wait-Element { Top-Window 'Network settings' $guiPid } 'network settings dialog'
+    $dialog = Wait-Element { Network-Dialog } 'network settings dialog'
     $checks.Add('external-action-opens-dialog')
     $password = Wait-Element {
         Find-Control $dialog 'Proxy password for this session' ([Windows.Automation.ControlType]::Edit)
@@ -126,7 +132,7 @@ try {
     $checks.Add('password-editable-without-value-or-text-readback')
     Invoke-Control (Find-Control $dialog 'Cancel' ([Windows.Automation.ControlType]::Button))
     Wait-Element {
-        if ($null -eq (Top-Window 'Network settings' $guiPid)) { return $true }
+        if ($null -eq (Network-Dialog)) { return $true }
         return $null
     } 'dialog dismissal' | Out-Null
     Require ([IO.File]::ReadAllText($config) -eq $configText) 'Cancel saved network settings'
@@ -135,6 +141,16 @@ try {
     $result['status'] = 'passed'
 } catch {
     $result['error'] = $_.Exception.Message
+    if ($null -ne $window) {
+        try {
+            $nodes = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+            $result['controls'] = @($nodes | Select-Object -First 200 | ForEach-Object {
+                $name = $_.Current.Name.Replace('disposable-uia-password', '[redacted]').Replace('replacement-uia-fixture', '[redacted]')
+                @{ name = $name; control_type = $_.Current.ControlType.ProgrammaticName;
+                   enabled = $_.Current.IsEnabled; offscreen = $_.Current.IsOffscreen }
+            })
+        } catch { $result['diagnostic_error'] = 'Accessibility tree unavailable after failure' }
+    }
     throw
 } finally {
     if ($null -ne $window) {
