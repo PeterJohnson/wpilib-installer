@@ -8,6 +8,7 @@ import shutil
 import threading
 import zipfile
 
+from network_fixture import wrap_server
 from installer_tooling.bundle import assemble
 from installer_tooling.common import atomic_json, digest, keygen
 from installer_tooling.payload import inventory
@@ -25,12 +26,13 @@ def prepare_sidecars(fixture, ifw):
     work = fixture / 'sidecars'
     store = work / 'store'
     target, port = source['target'], config['port']
-    base = f'http://127.0.0.1:{port}/{target}'
+    scheme = 'https' if config.get('tls') else 'http'
+    base = f'{scheme}://127.0.0.1:{port}/{target}'
     registry = {key: source[key] for key in ('target', 'season', 'channel', 'archive_policy')}
     registry.update(schema=1, online_trust='tuf', bundle_public_key=json.loads((fixture / 'online-registry.json').read_text())['bundle_public_key'],
                     repository_order=['editor'], profiles={'editor': ['org.example.editor'], 'tools': ['org.example.tools']},
                     repositories={'editor': {'url': base + '/editor', 'components': ['org.example.editor', 'org.example.tools'],
-                        'public_key': keygen(work / 'keys/editor.pem'), 'external_origins': [f'http://127.0.0.1:{port}'],
+                        'public_key': keygen(work / 'keys/editor.pem'), 'external_origins': [f'{scheme}://127.0.0.1:{port}'],
                         'tuf': demo_trust(work / 'keys/editor-tuf', 'sidecar-editor-' + target, base + '/editor/tuf')}})
     shutil.copytree(home / 'store' / target / 'registry', store / target / 'registry')
     keys = {role: [Path(p) for p in values] for role, values in config['keys'].items()}
@@ -42,6 +44,10 @@ def prepare_sidecars(fixture, ifw):
         def log_message(self, *_args):
             pass
     server = ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, directory=str(store)))
+    wrap_server(server, config)
+    old_ca = os.environ.get('SSL_CERT_FILE')
+    if config.get('tls'):
+        os.environ['SSL_CERT_FILE'] = str(Path(config['tls']) / 'ca.pem')
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -83,8 +89,12 @@ def prepare_sidecars(fixture, ifw):
             if revision <= 2:
                 assemble(registry, work / ('baseline' if revision == 1 else 'candidate'), home / 'keys/bundle.pem', work / 'assembly-cache',
                          registry_record=view.record, registry_evidence=view.tuf_evidence)
-        atomic_json(work / 'config.json', {'port': port, 'target': target, 'roots': config['roots']})
+        atomic_json(work / 'config.json', {'port': port, 'target': target, 'roots': config['roots'], 'tls': config.get('tls')})
     finally:
+        if old_ca is None:
+            os.environ.pop('SSL_CERT_FILE', None)
+        else:
+            os.environ['SSL_CERT_FILE'] = old_ca
         server.shutdown()
         thread.join()
         server.server_close()

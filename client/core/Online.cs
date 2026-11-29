@@ -14,10 +14,9 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
         roots;
     readonly int budget;
     readonly FileStream gate;
-    readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false })
-    {
-        Timeout = TimeSpan.FromSeconds(30),
-    };
+
+    // Cache-only verification must not depend on proxy credentials or CA files.
+    HttpClient Http => NetworkTransport.Metadata;
     readonly JsonObject floors;
     readonly int rootFloor;
     bool reachedEnd;
@@ -67,7 +66,6 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
         catch
         {
             gate.Dispose();
-            http.Dispose();
             throw;
         }
     }
@@ -249,7 +247,7 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
             {
                 throw new IOException("HTTPS required");
             }
-            using var response = await http.GetAsync(
+            using var response = await Http.GetAsync(
                 new Uri(uri.AbsoluteUri.TrimEnd('/') + "/" + relative),
                 HttpCompletionOption.ResponseHeadersRead,
                 token
@@ -296,7 +294,6 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
 
     public void Dispose()
     {
-        http.Dispose();
         gate.Dispose();
     }
 }

@@ -11,7 +11,7 @@ from prepare_client_fixture import prepare
 from client_trust_checks import generate
 
 
-def online(work, ifw, real=False, port=18765, roots=1030):
+def online(work, ifw, real=False, port=18765, roots=1030, https=False):
     work = Path(work).resolve()
     if not real:
         prepare(ifw, work)
@@ -20,7 +20,8 @@ def online(work, ifw, real=False, port=18765, roots=1030):
     target = source['target']
     origin = home / 'store' / target
     registry = json.loads((origin / 'registry/registry.json').read_text())['signed']['registry']
-    base = f'http://127.0.0.1:{port}/{target}'
+    scheme = 'https' if https else 'http'
+    base = f'{scheme}://127.0.0.1:{port}/{target}'
     for name, repo in registry['repositories'].items():
         repo['url'] = base + '/' + name
         repo['tuf']['url'] = repo['url'] + '/tuf'
@@ -55,8 +56,12 @@ def online(work, ifw, real=False, port=18765, roots=1030):
     publish_registry(registry, source, home / 'keys/renewed-archive.pem', 2, origin / 'registry', tuf_keys=keys)
     atomic_json(work / 'online-source.json', source)
     atomic_json(work / 'online-registry.json', registry)
-    atomic_json(work / 'online-fixture.json', {'home': str(home), 'port': port, 'roots': roots,
-                'keys': {role: [str(p) for p in paths] for role, paths in keys.items()}, 'real': real})
+    config = {'home': str(home), 'port': port, 'roots': roots,
+              'keys': {role: [str(p) for p in paths] for role, paths in keys.items()}, 'real': real}
+    if https:
+        from network_fixture import prepare_tls
+        config['tls'] = prepare_tls(work / 'tls')
+    atomic_json(work / 'online-fixture.json', config)
     if not real:
         from prepare_client_sidecars import prepare_sidecars
         prepare_sidecars(work, ifw)
@@ -68,6 +73,7 @@ if __name__ == '__main__':
     p.add_argument('--work', type=Path, required=True)
     p.add_argument('--ifw', type=Path, required=True)
     p.add_argument('--real', action='store_true')
+    p.add_argument('--https', action='store_true', help='Use disposable TLS trust and authenticated proxy acceptance')
     p.add_argument('--roots', type=int, default=1030)
     a = p.parse_args()
-    online(a.work, a.ifw, a.real, roots=a.roots)
+    online(a.work, a.ifw, a.real, roots=a.roots, https=a.https)

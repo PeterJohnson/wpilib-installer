@@ -12,19 +12,8 @@ namespace Wpilib.Installer;
 /// </summary>
 public static class VerifiedDownloads
 {
-    // Reuse connections across manifests and payloads; redirects remain forbidden.
-    internal static HttpClient Client { get; } =
-        new(
-            new SocketsHttpHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-            }
-        )
-        {
-            Timeout = Timeout.InfiniteTimeSpan,
-        };
+    // Metadata and payloads share proxy/TLS policy, with separate timeout pools.
+    internal static HttpClient Client => NetworkTransport.Payloads;
 
     public static async Task Fetch(
         HttpClient client,

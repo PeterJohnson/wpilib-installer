@@ -68,3 +68,49 @@ installed packages cannot be removed, and unused dependencies are not silently
 removed with their last consumer. Both confirmation and the bound plan are checked
 again before the worker runs. The actual Qt inventory must match the complete
 planned result before the manager saves new state.
+
+## Proxy and TLS settings
+
+Open **Network settings…** beside Package source to choose system proxy settings,
+a direct connection, or a manual HTTP/HTTPS proxy. This one policy covers registry
+and publisher metadata, manifests, package archives and external downloads. Saving
+settings clears the previous catalog/retry so the next operation verifies again.
+Settings can be changed while idle. Offline operations and explicit verified-cache
+operations do not require working proxy settings or an available CA file.
+
+The default settings file is `WPILib/installer/network.json` beneath .NET's
+per-user `LocalApplicationData` directory. Override it with `--network-config PATH`
+or `WPILIB_NETWORK_CONFIG`; a missing explicitly selected file is an error for
+online operations. Relative CA paths resolve against the settings file's folder.
+An example manual configuration is:
+
+```json
+{
+  "schema": 1,
+  "proxy_mode": "manual",
+  "proxy_url": "http://proxy.example.org:8080",
+  "extra_ca_file": "corporate-root.pem"
+}
+```
+
+`proxy_mode` is `system` (default), `direct`, or `manual`. Omit `proxy_url` outside
+manual mode. Proxy URLs cannot contain credentials, paths, queries or fragments.
+System mode uses [.NET's default proxy discovery](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.defaultproxy),
+including its platform/environment configuration; direct mode bypasses proxies.
+
+Manual proxy credentials entered in the GUI last only for the current session.
+For CLI use, set `WPILIB_PROXY_USER` and `WPILIB_PROXY_PASSWORD`, or supply
+`--proxy-user NAME --proxy-password-env VARIABLE_NAME`. The password value is read
+from the named environment variable, never a command-line password argument.
+Credentials are not written to the settings file and are assigned to the proxy,
+not the origin server. A new process needs credentials again. Configurations using
+OS-integrated authentication/PAC still need deployment-specific acceptance.
+
+`extra_ca_file` is optional. It accepts up to 32 currently valid public root CA
+certificates in a bounded PEM file; private keys, intermediates and server
+certificates are rejected. System-valid TLS remains accepted. Additional roots
+can resolve an otherwise unknown issuer, but cannot bypass hostname, expiry,
+server-authentication usage or other certificate-policy failures. They affect only
+this application, not the operating system trust store. There is no disable-TLS
+option. A TLS verification failure does not permit fallback to cached metadata;
+explicit cache verification remains a separate action under normal TUF checks.

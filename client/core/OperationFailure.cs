@@ -22,6 +22,8 @@ public static class OperationFailure
                 "Permission was denied. Check access to the selected files and installation folder.",
             InvalidDataException =>
                 "A package file is incomplete or invalid. Download a complete copy or choose another source.",
+            HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } =>
+                "TLS certificate validation failed. Check the server name, system clock and Network settings. Certificate checks cannot be bypassed.",
             HttpRequestException
             {
                 StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden

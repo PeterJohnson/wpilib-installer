@@ -41,6 +41,17 @@ Develop the real catalog from pinned legacy-installer releases and Maven/upstrea
 
 The native client uses `Tuf` 1.1.1 for online TUF verification; historical proof validation calls its public threshold verifier. It authenticates registry refresh and publisher catalogs, verifies cached metadata again before use, enforces expiration/rollback protection, and rejects invalid metadata rather than treating it as a transport failure. Transport failures may use still-current verified caches. Root catch-up is bounded per operation and resumable from verified progress; expired bootstrap roots and histories longer than 1,024 rotations do not bypass chain verification.
 
+The installed manager shares one transport policy across TUF metadata and payload
+clients. Per-user settings support system/direct/manual proxies and optional public
+PEM root CAs. Manual credentials stay in memory or come from a named environment
+variable; they are never saved with settings or attached to origin requests. The
+application preserves system TLS trust and permits an additional root only when
+issuer trust is the sole outstanding certificate failure. Hostname, validity,
+usage, redirects and TUF verification retain their checks. TLS failures cannot
+trigger availability fallback. Offline and explicit cache operations initialize
+no transport, allowing maintenance after proxy/CA resources disappear. See the
+[network configuration contract](../client/README.md#proxy-and-tls-settings).
+
 Offline bundles use a separate archival authority with explicit indefinite authorization. The signed bundle binds its registry revision/hash, exact publisher manifests and archives, and matching archival trust. No clock adjustment or network connection is needed to use matching old media. An offline bundle cannot silently teach a client to trust a new key, erase newer online cache state, or request a downgrade of an installed component.
 
 An old offline installation can later update online using its original online root and the preserved root history. Online root/key rotation is independent of the archival authority embedded in old media. Disconnected clients cannot learn subsequent revocations; this is an explicit archival policy, not an online expiration exception.

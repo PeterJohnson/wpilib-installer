@@ -19,6 +19,7 @@ from installer_tooling.offline_acceptance import windows_firewall
 from installer_tooling.payload import verify_installed
 from installer_tooling.qt_engine import inventory
 from native_process import run_bounded
+from network_fixture import client_environment, wrap_server
 
 
 def check(a):
@@ -46,6 +47,7 @@ def check(a):
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'CARGO', 'RUSTUP', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
     env.pop('WAYLAND_DISPLAY', None)
     env.update(PATH=str(work / 'no-external-runtimes'), QT_QPA_PLATFORM='offscreen')
+    client_environment(config, work, env)
     checks, requests = [], []
     def record(name, value):
         checks.append({'name': name, 'passed': True, 'response': value})
@@ -159,6 +161,7 @@ def check(a):
                 else:
                     super().do_GET()
         server = ThreadingHTTPServer(('127.0.0.1', config['port']), partial(Handler, directory=str(fixture / 'store')))
+        wrap_server(server, config)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

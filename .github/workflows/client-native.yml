@@ -33,8 +33,8 @@ jobs:
       - run: python tools/bootstrap_ifw.py
       - uses: ./.github/actions/build-client-images
         if: runner.os == 'Linux'
-      - name: Prepare signed HTTP fixtures and long root history
-        run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture
+      - name: Prepare signed HTTPS fixtures and long root history
+        run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture --https
       - name: Build single application
         run: python tools/build_client.py --source build/online-fixture/online-source.json --ifw .tools/ifw --assets build/online-fixture/assets --output build/online-fixture/download
       - name: Native offline installation, upgrade, maintenance and uninstall

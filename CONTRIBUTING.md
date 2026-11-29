@@ -89,7 +89,7 @@ For the offline client lifecycle on Linux:
 xvfb-run -a python tools/check_client_offline.py --app build/client/download/wpilib-manager --baseline build/client-fixture/baseline/*.zip --candidate build/client-fixture/candidate/*.zip --work build/client-fixture/native --report build/client-fixture/report.json
 ```
 
-For authenticated online tests, prepare with `tools/prepare_client_online.py`, build against its `online-source.json`, and invoke `tools/check_client_online.py`. That fixture deliberately uses a loopback HTTP exception and an expired/rotated root history; never use its bootstrap for deployment.
+For authenticated online tests, prepare with `tools/prepare_client_online.py`, build against its `online-source.json`, and invoke `tools/check_client_online.py`. Pass `--https` to the preparation command for disposable TLS roots and authenticated proxy checks, as used by the native client matrix. The default remains loopback HTTP for focused compatibility tests. Both modes use an expired/rotated root history; never use these fixture bootstraps or CA keys for deployment.
 
 For a repeatable preview comparison, use the same signed bundle, selection and matching trust bootstrap with both applications:
 

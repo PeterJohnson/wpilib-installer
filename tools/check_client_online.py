@@ -14,6 +14,7 @@ import threading
 import time
 
 from check_client_offline import app_path, unpack_manifest
+from network_fixture import authenticated_proxy, client_environment, load_certificate, wrap_server
 from installer_tooling.common import atomic_json, digest
 from installer_tooling.qt_engine import inventory
 from installer_tooling.payload import verify_installed
@@ -53,7 +54,9 @@ def check(a):
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'CARGO', 'RUSTUP', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
     env.pop('WAYLAND_DISPLAY', None)
     env.update(PATH=str(work / 'no-runtimes'), QT_QPA_PLATFORM='offscreen')
+    network_settings = client_environment(config, work, env)
     checks, requests = [], []
+    leaked_credentials = []
     mode = {'status': None, 'path': None}
     transfer = {'path': None, 'cut': 0, 'interrupted': False, 'ranges': []}
 
@@ -66,8 +69,16 @@ def check(a):
         def log_message(self, *args):
             pass
 
+        def handle(self):
+            try:
+                super().handle()
+            except (ConnectionResetError, BrokenPipeError):
+                pass  # Native process exit/cancellation closes persistent TLS streams.
+
         def do_GET(self):
             requests.append(self.path)
+            if self.headers.get('Authorization') or self.headers.get('Proxy-Authorization'):
+                leaked_credentials.append(self.path)
             if mode['status'] and (mode['path'] is None or mode['path'] in self.path):
                 self.send_error(mode['status'])
             elif self.path == transfer['path']:
@@ -101,13 +112,13 @@ def check(a):
         # connections while macOS schedules handler threads during short bursts.
         request_queue_size = 64
 
-    server = Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store')))
+    server = wrap_server(Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store'))), config)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
 
     def report():
         atomic_json(a.report, {'schema': 1, 'target': source['target'], 'real_packages': config['real'],
                               'checks': checks, 'requests': requests, 'external_runtime_path': env['PATH'],
-                              'application_sha256': digest(application), 'root_history': config['roots']})
+                              'application_sha256': digest(application), 'root_history': config['roots'], 'tls': bool(config.get('tls'))})
 
     def record(name, response):
         checks.append({'name': name, 'passed': True, 'response': response})
@@ -170,15 +181,29 @@ def check(a):
             path.write_bytes(old)
 
     try:
+        env['WPILIB_NETWORK_CONFIG'] = str(work / 'missing-network.json')
+        cli('offline-verification-without-network-settings', 'verify', '--bundle', baseline)
+        env['WPILIB_NETWORK_CONFIG'] = str(network_settings)
         gui('offline-install-no-server', 'install', '--bundle', baseline,
             '--package', primary, '--package', secondary, '--accept-licenses')
         assert not requests
+        saved_settings = network_settings.read_bytes()
+        gui('network-settings-review-without-saving', 'network-settings')
+        settings_ui = json.loads((work / 'network-settings-review-without-saving.network-settings-ui.json').read_text())
+        assert settings_ui['footer_visible'] and settings_ui['password_masked'] and not settings_ui['configuration_saved']
+        assert network_settings.read_bytes() == saved_settings
         for component in inventory(root):
             verify_installed(root, initial[component])
         archived_state = json.loads((root / '.wpilib-manager.json').read_text())
         shutil.rmtree(download)
         application = app_path(root)
         thread.start()
+        if config.get('tls'):
+            saved_settings = network_settings.read_bytes()
+            atomic_json(network_settings, {'schema': 1, 'proxy_mode': 'direct'})
+            rejected = cli('untrusted-tls-root-rejected', 'verify', '--online', ok=False)
+            assert 'SSL connection' in rejected['message'], rejected
+            network_settings.write_bytes(saved_settings)
         # Root catch-up is bounded per operation, resumable across processes.
         pending = cli('long-root-history-pending', 'check-updates', '--online', ok=False)
         assert 'root-update-pending' in pending['message'], pending
@@ -309,6 +334,25 @@ def check(a):
         assert state['offline_registry'] == archived_state['registry']
         assert state['registry']['registry_revision'] == 2 and state['last_source'] == 'online'
         cli('installed-default-online-source', 'check-updates', implicit=True)
+        if config.get('tls'):
+            # A populated, valid cache must not hide TLS verification failures.
+            for variant in ('wrong-host', 'expired'):
+                load_certificate(server.socket.context, config, variant)
+                try:
+                    rejected = cli('tls-' + variant + '-not-cache-fallback', 'verify', '--online', ok=False)
+                    assert 'SSL connection' in rejected['message'], rejected
+                finally:
+                    load_certificate(server.socket.context, config)
+            saved_settings = network_settings.read_bytes()
+            try:
+                atomic_json(network_settings, {'schema': 1, 'proxy_mode': 'direct'})
+                rejected = cli('untrusted-tls-root-not-cache-fallback', 'verify', '--online', ok=False)
+                assert 'SSL connection' in rejected['message'], rejected
+                atomic_json(network_settings, {'schema': 1, 'proxy_mode': 'direct',
+                                               'extra_ca_file': str(work / 'missing-ca.pem')})
+                cli('cached-verification-without-network-settings', 'verify', '--cached')
+            finally:
+                network_settings.write_bytes(saved_settings)
         # Only availability failures permit current-clock verified fallback.
         mode['status'] = 503
         fallback = cli('http-503-verified-cache', 'verify', '--online')
@@ -393,7 +437,7 @@ def check(a):
         assert inventory(root) == {k: v for k, v in before.items() if k != primary}
         cli('uninstall-after-online-cache-cleanup', 'uninstall', '--accept-licenses')
         assert not inventory(root)
-        server = Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store')))
+        server = wrap_server(Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store'))), config)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         requests.clear()
@@ -401,6 +445,30 @@ def check(a):
         verify_installed(root, current[primary])
         assert any('/releases/' in p and p.endswith('.7z') and not p.endswith('meta.7z') for p in requests)
         assert all(p.is_file() for p in trust_files)
+        if config.get('tls'):
+            # Remove and clear payloads so a successful proxy run must fetch both
+            # signed metadata and verified package bytes through the real app.
+            cli('proxy-remove-before-download', 'remove', '--package', primary, '--accept-licenses')
+            plan = cli('proxy-cache-cleanup-plan', 'plan', '--operation', 'clean-cache')
+            cli('proxy-cache-cleanup', 'clean-cache', '--expected-plan', plan['plan_id'], '--confirm-cache-cleanup')
+            with authenticated_proxy(config['port']) as (url, user, password, counters):
+                atomic_json(network_settings, {'schema': 1, 'proxy_mode': 'manual', 'proxy_url': url,
+                                               'extra_ca_file': str(Path(config['tls']) / 'ca.pem')})
+                env.update(WPILIB_PROXY_USER=user, WPILIB_PROXY_PASSWORD='incorrect-fixture-password')
+                before_proxy = inventory(root)
+                rejected = cli('proxy-authentication-required', 'install', '--online', '--package', primary, '--accept-licenses', ok=False)
+                assert '407' in rejected['message'] and inventory(root) == before_proxy, rejected
+                env['WPILIB_PROXY_PASSWORD'] = password
+                requests.clear()
+                cli('authenticated-proxy-metadata-and-payload', 'install', '--online', '--package', primary, '--accept-licenses')
+                verify_installed(root, current[primary])
+                assert counters['challenges'] > 0 and counters['tunnels'] >= 2, counters
+                assert any('/releases/' in path and path.endswith('.7z') and not path.endswith('meta.7z') for path in requests)
+                assert not leaked_credentials, leaked_credentials
+                assert user not in network_settings.read_text() and password not in network_settings.read_text()
+                record('proxy-credentials-isolated-from-origin-and-settings', counters)
+            client_environment(config, work, env)
+
     finally:
         if thread.is_alive():
             server.shutdown()

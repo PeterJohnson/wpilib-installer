@@ -29,6 +29,11 @@ internal static class Program
                 return Commands.Run(args).GetAwaiter().GetResult();
             }
             Request = Request.Parse(args);
+            NetworkTransport.Initialize(
+                Request.NetworkSettingsPath,
+                Request.ProxyUsername,
+                Request.ProxyPasswordEnvironment
+            );
             if (Request.Command is not null)
             {
                 var value = Installation
@@ -277,7 +282,9 @@ internal sealed class ManagerWindow : Window
         sourceInputs.Children.Add(new TextBlock { Text = "Installation folder" });
         sourceInputs.Children.Add(Row(folder, browseFolder));
         sourceInputs.Children.Add(new TextBlock { Text = "Package source" });
-        sourceInputs.Children.Add(source);
+        var networkSettings = new Button { Content = "Network settings…" };
+        networkSettings.Click += async (_, _) => await Launch("network-settings");
+        sourceInputs.Children.Add(Row(source, networkSettings));
         sourceInputs.Children.Add(new TextBlock { Text = "Offline bundle ZIP" });
         sourceInputs.Children.Add(Row(media, browseBundle));
         sourceInputs.Children.Add(
@@ -501,6 +508,17 @@ internal sealed class ManagerWindow : Window
     {
         if (busy)
         {
+            return;
+        }
+        if (command == "network-settings")
+        {
+            var saved = await new NetworkSettingsWindow(initial.UiReport).ShowDialog<bool>(this);
+            result = new JsonObject { ["status"] = "ok", ["changed"] = saved };
+            if (saved)
+            {
+                InvalidateCatalog();
+                status.Text = "Network settings saved. Check the package source again.";
+            }
             return;
         }
         ClearRetry();

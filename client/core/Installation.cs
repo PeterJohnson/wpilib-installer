@@ -17,6 +17,9 @@ public sealed class Request
     public bool Cached { get; set; }
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
+    public string? NetworkSettingsPath { get; set; }
+    public string? ProxyUsername { get; set; }
+    public string? ProxyPasswordEnvironment { get; set; }
     public string? UiReport { get; set; }
     public string? UiCommand { get; set; }
     public string? UiCancelOn { get; set; }
@@ -30,6 +33,15 @@ public sealed class Request
                 ++i < args.Length ? args[i] : throw new IOException("Missing argument value");
             switch (args[i])
             {
+                case "--network-config":
+                    r.NetworkSettingsPath = Value();
+                    break;
+                case "--proxy-user":
+                    r.ProxyUsername = Value();
+                    break;
+                case "--proxy-password-env":
+                    r.ProxyPasswordEnvironment = Value();
+                    break;
                 case "--command":
                     r.Command = Value();
                     break;
