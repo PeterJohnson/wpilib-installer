@@ -18,9 +18,14 @@ releases carry the same compiler, so they do not constitute a compiler upgrade.
 The normalized Linux compiler can compile and link the C++20 probe in an offline
 Ubuntu 26.04 container. This does not establish that every tool is self-contained:
 the upstream Linux GDB requires `libpython3.10.so.1.0`, which is absent from both
-the archive and that clean container, and `gdb --version` fails there. A pinned
-private debugger Python runtime (or a reviewed upstream build change) is needed
-before enabling this component. All 46 Windows executables currently import only
+the archive and that clean container, and `gdb --version` fails there. The
+[Linux debugger source recipe](linux-gdb/README.md) fixes this by using
+GDB’s supported `--without-python` configure option, matching the existing
+Windows/macOS feature baseline. Its isolated build and real CLI/GDB-MI remote
+target acceptance run in a dedicated workflow. The resulting candidate includes
+corresponding sources; it must be pinned under a new compiler package version
+and pass installed-client lifecycle checks before enabling this component.
+All 46 Windows executables currently import only
 inbox DLLs; native startup and debugger operation still need acceptance on each
 platform. Neither observation is a substitute for installed-client lifecycle
 tests.

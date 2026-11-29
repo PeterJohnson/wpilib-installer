@@ -1,0 +1,80 @@
+name: Linux debugger source and runtime acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packaging/toolchains/linux-gdb/**'
+      - 'tooling/installer_tooling/gdb_rebuild.py'
+      - 'tests/test_gdb_rebuild.py'
+      - 'tools/check_linux_debugger.py'
+      - 'tools/containers/gdb-runtime.Dockerfile'
+      - '.github/workflows/linux-debugger.yml'
+  push:
+    paths:
+      - 'packaging/toolchains/linux-gdb/**'
+      - 'tooling/installer_tooling/gdb_rebuild.py'
+      - 'tests/test_gdb_rebuild.py'
+      - 'tools/check_linux_debugger.py'
+      - 'tools/containers/gdb-runtime.Dockerfile'
+      - '.github/workflows/linux-debugger.yml'
+permissions:
+  contents: read
+jobs:
+  source-and-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - name: Check handoff integrity and failure cleanup
+        run: python -m unittest tests.test_gdb_rebuild -v
+      - name: Prepare build and Python-free runtime images
+        run: |
+          docker build -t wpilib-gdb-builder:22.04 packaging/toolchains/linux-gdb
+          docker build -f tools/containers/gdb-runtime.Dockerfile -t wpilib-gdb-runtime:26.04 .
+      - name: Build pinned debugger with network disabled
+        run: python -u -m installer_tooling.gdb_rebuild --work build/gdb-build --output build/gdb-release --jobs 4
+      - name: Normalize the pinned compiler and apply only the debugger candidate
+        shell: bash
+        run: |
+          python -u -m installer_tooling.toolchain_packages normalize --release v2027-1 --target linux-x64 --output build/original-sdk
+          python - <<'PYTHON'
+          from pathlib import Path
+          import json
+          from installer_tooling.gdb_rebuild import stage_candidate
+          from installer_tooling.payload import inventory
+          from installer_tooling.release_archive import extract
+          # Exercise the artifact transfer format, including executable modes.
+          release = Path('build/gdb-release')
+          extract(release / 'debugger.tar', Path('build/received-debugger/payload'))
+          records = json.loads((release / 'inventory.json').read_text())
+          assert inventory('build/received-debugger/payload') == records
+          Path('build/received-debugger/inventory.json').write_text(json.dumps(records))
+          stage_candidate('build/original-sdk', 'build/received-debugger', 'build/candidate-sdk')
+          PYTHON
+      - name: Require relocation and CLI and MI remote debugging without host Python
+        run: python -u tools/check_linux_debugger.py --sdk build/candidate-sdk/systemcore --work build/gdb-runtime-check
+      - name: Preserve the tested candidate and corresponding sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-gdb-candidate
+          retention-days: 14
+          path: |
+            build/gdb-release/debugger.tar
+            build/gdb-release/inventory.json
+            build/gdb-release/build-report.json
+          if-no-files-found: error
+      - name: Preserve diagnostics even on failure
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-gdb-reports
+          retention-days: 14
+          path: |
+            build/gdb-build/logs/**
+            build/gdb-runtime-check/*.log
+            build/gdb-runtime-check/runtime-report.json
+          if-no-files-found: warn
