@@ -272,6 +272,43 @@ def worker(a):
     cli('empty-uninstall-idempotent', 'uninstall', '--accept-licenses')
     cli('reinstall-after-uninstall', 'install', '--package', primary, '--accept-licenses')
     verify_installed(root, current[primary])
+    # Cleanup needs its own reviewed approval; licenses are not consent to delete
+    # cached media. Run entirely offline using only the retained application.
+    objects = work / '.installation.online/objects'
+    objects.mkdir(parents=True, exist_ok=True)
+    partial = objects / ('a' * 64 + '.partial')
+    partial.write_bytes(b'interrupted download')
+    unknown = objects / 'user-notes.txt'
+    unknown.write_text('Not a reserved cache file')
+    trust = work / '.installation.online/tuf/cleanup-sentinel.json'
+    trust.parent.mkdir(parents=True, exist_ok=True)
+    trust.write_text('Trust history is never a cleanup candidate')
+    saved_state = (root / '.wpilib-manager.json').read_bytes()
+    before = inventory(root)
+    plan = cli('preview-cache-cleanup', 'plan', '--operation', 'clean-cache')
+    paths = [Path(f['path']) for f in plan['files']]
+    assert cache in paths and partial in paths and unknown not in paths and trust not in paths
+    cli('cache-cleanup-distinct-consent', 'clean-cache', '--expected-plan', plan['plan_id'], '--accept-licenses', ok=False)
+    cli('cache-cleanup-stale-plan', 'clean-cache', '--expected-plan', '0' * 64, '--confirm-cache-cleanup', ok=False)
+    assert all(p.is_file() for p in paths)
+    canceled = gui('cancel-cache-cleanup', 'clean-cache', '--accept-licenses')
+    assert canceled['result']['cancelled'] and all(p.is_file() for p in paths)
+    review = json.loads((work / 'cancel-cache-cleanup.cleanup-review-ui.json').read_text())
+    assert not review['apply_enabled'] and not review['confirmed'] and review['footer_visible']
+    cleaned = gui('clean-download-cache', 'clean-cache', '--expected-plan', plan['plan_id'], '--confirm-cache-cleanup')
+    assert cleaned['result']['removed_files'] == len(paths) and all(not p.exists() for p in paths)
+    assert inventory(root) == before and (root / '.wpilib-manager.json').read_bytes() == saved_state
+    assert application.is_file() and sentinel.is_file() and nested_sentinel.is_file()
+    assert unknown.read_text() == 'Not a reserved cache file'
+    assert trust.read_text() == 'Trust history is never a cleanup candidate'
+    verify_installed(root, current[primary])
+    empty = cli('empty-cache-cleanup-plan', 'plan', '--operation', 'clean-cache')
+    assert not empty['files']
+    cli('empty-cache-cleanup-idempotent', 'clean-cache', '--expected-plan', empty['plan_id'], '--confirm-cache-cleanup')
+    cli('uninstall-after-cache-cleanup', 'uninstall', '--accept-licenses')
+    assert not inventory(root) and sentinel.is_file()
+    cli('reinstall-with-new-media-after-cleanup', 'install', '--bundle', a.candidate, '--package', primary, '--accept-licenses')
+    verify_installed(root, current[primary])
     result = {'schema': 1, 'target': sys.platform, 'isolation': a.isolation, 'payload_kind': 'upstream-releases' if real else 'prototype-fixtures',
               'application_sha256': digest(application), 'checks': checks, 'inventory': inventory(root),
               'original_application_deleted': not download.exists(), 'original_media_deleted': not any(media.iterdir()),

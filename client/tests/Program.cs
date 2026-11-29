@@ -360,6 +360,7 @@ DiskSpaceTests.Run();
 await DownloadTests.Run();
 await CancellationTests.Run();
 RetryTests.Run();
+CacheCleanupTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();

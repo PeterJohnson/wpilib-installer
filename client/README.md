@@ -13,7 +13,7 @@ The selected client is one NativeAOT executable (one `.app` on macOS), containin
 
 `Tuf` 1.1.1 verifies online metadata and root thresholds. Historical cache proofs are authenticated from the original pin through the library's public threshold verifier, solely to establish rollback history; obtaining a usable view still requires a new current-clock `TufClient` verification. No cached root becomes an independent trust anchor.
 
-Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`; source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Mutations require `--accept-licenses`. `uninstall` removes every package from installed records without contacting repositories, preserving user files, the manager and caches; this supports later reinstall. A complete manager/cache removal command remains future work.
+Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `uninstall` removes every package from installed records without contacting repositories, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
 
 For packages with separately supplied upstream archives, add repeated `--asset PATH`
 arguments or use **Additional upstream downloads** in the GUI. The archive must
@@ -27,8 +27,34 @@ not require their archives.
 
 `--command plan --operation install|update|remove|uninstall` authenticates source metadata and returns the exact proposed package changes without running Qt or creating an installation. Install/update plans include dependency closure, before/after versions and known selected payload bytes (not a temporary-space estimate). Uninstall planning uses installed records and works without repositories. Metadata/cache verification can still update authenticated trust checkpoints. Offline previews do not extract payloads; Apply verifies the selected archives before Qt runs, while `verify` checks all embedded repository files.
 
-Pass the returned `plan_id` as `--expected-plan ID` on the matching modifying command to reject a changed installation, catalog or selection before running the worker. License acceptance remains separate. The GUI displays these changes in a review window before applying them. Cancel leaves packages untouched, and approval is bound to the displayed plan. Inline license content and the remaining UX gate items are still in progress.
+Pass the returned `plan_id` as `--expected-plan ID` on the matching modifying command to reject a changed installation, catalog or selection before running the worker. License acceptance remains separate. The GUI displays these changes in a review window before applying them. Cancel leaves packages untouched, and approval is bound to the displayed plan. Signed inline license documents are available in the review; other UX gate items remain in progress.
 
-Running a separately downloaded manager with `--root EXISTING_ROOT` does not automatically replace the retained manager until a successful modifying operation. The bootstrap's scope/archival key must match; arbitrary test binaries are not interchangeable.
+Running a separately downloaded manager with `--root EXISTING_ROOT` does not automatically replace the retained manager until a successful install, update or selected-package removal operation. Cache cleanup and all-package uninstall preserve the existing retained executable. The bootstrap's scope/archival key must match; arbitrary test binaries are not interchangeable.
 
 See [architecture](../docs/architecture.md), [acceptance and limitations](../docs/client.md), and [release gates](../docs/production-readiness.md).
+
+## Download cache cleanup
+
+Use `--command plan --operation clean-cache --root PATH` to review downloaded
+files, their logical total size and the consequence for offline reinstallation.
+Then pass `--command clean-cache --expected-plan ID --confirm-cache-cleanup`
+with the same root. License consent does not authorize cache removal. The GUI
+has a separate review and acknowledgment; Cancel removes nothing. Retry always
+creates a fresh plan and requires fresh confirmation.
+
+Cleanup removes recognized bundle ZIPs, content-addressed objects, partial
+downloads and interrupted copies in that installation's reserved cache folders.
+It preserves installed packages, user files, the retained manager/private worker,
+installation state, unknown cache filenames and all TUF roots/checkpoints/proofs.
+It does not recurse through cache subdirectories and rejects linked cache paths.
+The approval fingerprint binds paths, sizes, timestamps and installed inventory,
+not payload contents; corrupt cached downloads can also be removed. Files are
+rechecked before unlinking. An interrupted cleanup can leave some cache files
+behind; review and retry is safe because package installation is not modified.
+
+Offline reinstall may need the original bundle and upstream archives afterward.
+Online reinstall downloads them again while preserving trust and rollback history.
+Package checks and selected-package removal also need source metadata; after cleanup,
+choose a bundle or refresh online. All-package uninstall remains entirely local.
+Reported size is logical file content, not a promise of reclaimed disk space.
+Complete removal of the retained manager and trust state remains separate work.

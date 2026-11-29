@@ -260,6 +260,7 @@ internal sealed class ManagerWindow : Window
                 ("Update selected (empty = all)", "update"),
                 ("Remove selected", "remove"),
                 ("Uninstall all packages", "uninstall"),
+                ("Clean download cache…", "clean-cache"),
             }
         )
         {
@@ -503,7 +504,9 @@ internal sealed class ManagerWindow : Window
             {
                 cancelOperation.IsEnabled = false;
                 status.Text =
-                    "Applying package changes. Cancellation is unavailable until this step finishes.";
+                    command == "clean-cache"
+                        ? "Removing reviewed cache files. Please wait for cleanup to finish."
+                        : "Applying package changes. Cancellation is unavailable until this step finishes.";
             })
         );
         operationControl = control;
@@ -532,7 +535,13 @@ internal sealed class ManagerWindow : Window
                 // Consent is specific to each review; an earlier GUI operation must not
                 // pre-accept terms for another selection. Explicit CLI consent is preserved.
                 AcceptLicenses = initial.AcceptLicenses,
-                ExpectedPlan = command is "install" or "update" or "remove" or "uninstall"
+                ConfirmCacheCleanup = initial.ConfirmCacheCleanup,
+                ExpectedPlan = command
+                    is "install"
+                        or "update"
+                        or "remove"
+                        or "uninstall"
+                        or "clean-cache"
                     ? initial.ExpectedPlan
                     : null,
                 Profile =
@@ -600,6 +609,48 @@ internal sealed class ManagerWindow : Window
                         control
                     )
                 );
+            if (command == "clean-cache")
+            {
+                // Cleanup is local and never needs a selected repository or bundle.
+                req.Bundle = null;
+                req.Online = false;
+                req.Cached = false;
+                status.Text = "Finding downloaded cache files for review…";
+                var plan = await Execute(
+                    new Request
+                    {
+                        Command = "plan",
+                        Operation = "clean-cache",
+                        Root = req.Root,
+                    }
+                );
+                PlanPreview.RequireApproval(plan, req.ExpectedPlan);
+                if (plan["files"]!.AsArray().Count > 0)
+                {
+                    var review = new CacheCleanupReviewWindow(
+                        plan,
+                        req.ConfirmCacheCleanup,
+                        initial.UiReport
+                    );
+                    if (!await review.ShowDialog<bool>(this))
+                    {
+                        result = new JsonObject
+                        {
+                            ["status"] = "ok",
+                            ["changed"] = false,
+                            ["cancelled"] = true,
+                        };
+                        status.Text = "Cache cleanup canceled. No files were removed.";
+                        return;
+                    }
+                }
+                req.ExpectedPlan = Files.Text(plan["plan_id"]);
+                req.ConfirmCacheCleanup = true;
+                result = await Execute(req);
+                status.Text =
+                    $"Removed {result["removed_files"]} cached file(s), {DiskSpace.Display(result["removed_bytes"]!.GetValue<long>())}. Installed packages and trust history are unchanged.";
+                return;
+            }
             if (command is "install" or "update" or "remove" or "uninstall")
             {
                 status.Text = "Preparing package changes for review…";
@@ -759,7 +810,10 @@ internal sealed class ManagerWindow : Window
             Console.Error.WriteLine(e);
             error = e.Message;
             status.Text =
-                "Unable to complete: " + OperationFailure.Summary(e, control.HasStartedApplying);
+                command == "clean-cache"
+                    ? "Cache cleanup did not finish. Installed packages are unchanged. Open details, then retry to review the remaining cache files."
+                    : "Unable to complete: "
+                        + OperationFailure.Summary(e, control.HasStartedApplying);
             // Keep the full error available when the persistent status needs to
             // truncate a long path or diagnostic to fit a small window.
             logs.Text += e + Environment.NewLine;
@@ -783,7 +837,7 @@ internal sealed class ManagerWindow : Window
 
     void OfferRetry(Request request, OperationControl control)
     {
-        if (control.HasStartedApplying)
+        if (control.HasStartedApplying && request.Command != "clean-cache")
         {
             return;
         }
@@ -794,6 +848,7 @@ internal sealed class ManagerWindow : Window
             "update" => "Retry update",
             "remove" => "Retry removal",
             "uninstall" => "Retry uninstall",
+            "clean-cache" => "Retry cache cleanup",
             _ => "Retry package check",
         };
         retryOperation.IsVisible = true;

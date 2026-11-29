@@ -376,6 +376,29 @@ def check(a):
                 for name in package['owned_files']: assert not (root / name).exists(), name
         cli('reinstall-online-cache-after-uninstall', 'install', '--cached', '--package', primary, '--accept-licenses')
         verify_installed(root, current[primary])
+        # Clearing payloads must retain the authenticated root chain, checkpoints
+        # and rollback floors. Online installation can fetch the payloads again.
+        trust_files = {p: p.read_bytes() for p in cache.rglob('*')
+                       if p.is_file() and 'objects' not in p.relative_to(cache).parts}
+        saved_state = (root / '.wpilib-manager.json').read_bytes()
+        before = inventory(root)
+        plan = cli('online-cache-cleanup-plan', 'plan', '--operation', 'clean-cache')
+        assert plan['files'] and trust_files
+        cli('online-cache-cleanup-server-off', 'clean-cache', '--expected-plan', plan['plan_id'], '--confirm-cache-cleanup')
+        assert all(not Path(f['path']).exists() for f in plan['files'])
+        assert all(p.read_bytes() == data for p, data in trust_files.items())
+        assert inventory(root) == before and (root / '.wpilib-manager.json').read_bytes() == saved_state
+        verify_installed(root, current[primary])
+        cli('uninstall-after-online-cache-cleanup', 'uninstall', '--accept-licenses')
+        assert not inventory(root)
+        server = Server(('127.0.0.1', config['port']), partial(Handler, directory=str(home / 'store')))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        requests.clear()
+        cli('online-redownload-after-cache-cleanup', 'install', '--online', '--package', primary, '--accept-licenses')
+        verify_installed(root, current[primary])
+        assert any('/releases/' in p and p.endswith('.7z') and not p.endswith('meta.7z') for p in requests)
+        assert all(p.is_file() for p in trust_files)
     finally:
         if thread.is_alive():
             server.shutdown()

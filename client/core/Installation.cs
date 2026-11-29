@@ -16,6 +16,7 @@ public sealed class Request
     public bool Online { get; set; }
     public bool Cached { get; set; }
     public bool AcceptLicenses { get; set; }
+    public bool ConfirmCacheCleanup { get; set; }
     public string? UiReport { get; set; }
     public string? UiCommand { get; set; }
     public string? UiCancelOn { get; set; }
@@ -58,6 +59,9 @@ public sealed class Request
                     break;
                 case "--cached":
                     r.Cached = true;
+                    break;
+                case "--confirm-cache-cleanup":
+                    r.ConfirmCacheCleanup = true;
                     break;
                 case "--accept-licenses":
                     r.AcceptLicenses = true;
@@ -184,12 +188,14 @@ public static class Installation
             ? request.Operation ?? "install"
             : request.Command ?? throw new IOException("Choose an operation");
         Archive.Require(
-            !preview || command is "install" or "update" or "remove" or "uninstall",
+            !preview
+                || command is "install" or "update" or "remove" or "uninstall" or "clean-cache",
             "Choose an operation to preview"
         );
         Archive.Require(
             request.ExpectedPlan is null
-                || !preview && command is "install" or "update" or "remove" or "uninstall",
+                || !preview
+                    && command is "install" or "update" or "remove" or "uninstall" or "clean-cache",
             "--expected-plan requires a modifying operation"
         );
         var source = Source();
@@ -240,13 +246,29 @@ public static class Installation
                     or "install"
                     or "update"
                     or "remove"
-                    or "uninstall",
+                    or "uninstall"
+                    or "clean-cache",
             "Unsupported command"
         );
         Archive.Require(
             !(request.Online || request.Cached) || request.Bundle is null,
             "Choose online or offline media"
         );
+        if (command == "clean-cache")
+        {
+            InstalledRecords(state, installed);
+            var inventory = Files.Json(installed);
+            return preview
+                ? CacheCleanup.Plan(root, inventory, cancellationToken)
+                : CacheCleanup.Apply(
+                    root,
+                    inventory,
+                    request.ExpectedPlan,
+                    request.ConfirmCacheCleanup,
+                    control,
+                    log
+                );
+        }
         if (command == "uninstall")
         {
             var uninstallPlan = PlanPreview.Create(

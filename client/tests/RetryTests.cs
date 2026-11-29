@@ -14,6 +14,7 @@ internal static class RetryTests
             Profile = "java",
             ExpectedPlan = "approved-plan",
             AcceptLicenses = true,
+            ConfirmCacheCleanup = true,
             UiReport = "report.json",
             UiCommand = "install",
             UiCancelOn = "Downloading",
@@ -38,6 +39,7 @@ internal static class RetryTests
         if (
             replay.ExpectedPlan is not null
             || replay.AcceptLicenses
+            || replay.ConfirmCacheCleanup
             || replay.Operation is not null
             || replay.UiReport is not null
             || replay.UiCommand is not null
