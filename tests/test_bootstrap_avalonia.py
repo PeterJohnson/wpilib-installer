@@ -1,0 +1,105 @@
+"""Source preparations must reject drift and never reuse partial downloads."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools.bootstrap_avalonia import inputs, prepare
+
+
+class AvaloniaSourceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.upstream = self.root / 'upstream'
+        self.upstream.mkdir()
+        self.vendor = self.root / 'vendor'
+        self.vendor.mkdir()
+        self.cache = self.root / 'cache'
+        self.sdk = self.root / 'sdk.json'
+        self.sdk.write_text('{"sdk":{"version":"11.0.100","rollForward":"disable"}}')
+        self.run_git('init', '-q')
+        self.run_git('config', 'user.email', 'fixture@example.invalid')
+        self.run_git('config', 'user.name', 'Fixture')
+        self.run_git('config', 'core.autocrlf', 'false')
+        (self.upstream / 'global.json').write_text('{"sdk":{"version":"10.0.201"},"msbuild-sdks":{"Example":"1"}}\n')
+        (self.upstream / 'peer.txt').write_text('ordinary field\n')
+        self.run_git('add', '.')
+        self.run_git('commit', '-qm', 'Fixture source')
+        commit = self.run_git('rev-parse', 'HEAD').decode().strip()
+        self.run_git('tag', 'fixture')
+        (self.upstream / 'peer.txt').write_text('protected field\n')
+        change = self.run_git('diff')
+        self.run_git('checkout', '--', 'peer.txt')
+        (self.vendor / 'secure-password.patch').write_bytes(change)
+        self.lock = {'schema': 1, 'repository': self.upstream.as_uri(), 'tag': 'fixture',
+                     'commit': commit, 'submodules': {},
+                     'patch_sha256': hashlib.sha256(change).hexdigest()}
+        self.write_lock()
+
+    def run_git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.upstream)
+
+    def write_lock(self):
+        (self.vendor / 'source-lock.json').write_text(json.dumps(self.lock))
+
+    def prepare(self):
+        return prepare(self.cache, vendor=self.vendor, sdk_file=self.sdk)
+
+    def test_reuses_exact_preparation_and_preserves_upstream_settings(self):
+        source = self.prepare()
+        self.assertEqual((source / 'peer.txt').read_text(), 'protected field\n')
+        settings = json.loads((source / 'global.json').read_text())
+        self.assertEqual(settings['sdk']['version'], '11.0.100')
+        self.assertEqual(settings['msbuild-sdks'], {'Example': '1'})
+        self.assertEqual(source, self.prepare())
+
+    def test_rejects_changed_patch_before_clone(self):
+        (self.vendor / 'secure-password.patch').write_text('unexpected patch')
+        with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+            self.prepare()
+        self.assertFalse(self.cache.exists())
+
+    def test_rejects_moved_tag_without_publishing_cache(self):
+        self.lock['commit'] = '0' * 40
+        self.write_lock()
+        with self.assertRaisesRegex(ValueError, 'pinned commit'):
+            self.prepare()
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_rejects_cached_source_edits_without_deleting_them(self):
+        source = self.prepare()
+        (source / 'peer.txt').write_text('local work\n')
+        with self.assertRaisesRegex(ValueError, 'local changes'):
+            self.prepare()
+        self.assertEqual((source / 'peer.txt').read_text(), 'local work\n')
+
+    def test_rejects_untracked_compilation_inputs(self):
+        source = self.prepare()
+        (source / 'Unexpected.cs').write_text('class Unexpected {}')
+        with self.assertRaisesRegex(ValueError, 'untracked files'):
+            self.prepare()
+
+    def test_sdk_change_uses_separate_preparation(self):
+        source = self.prepare()
+        self.sdk.write_text('{"sdk":{"version":"11.0.101","rollForward":"disable"}}')
+        other = self.prepare()
+        self.assertNotEqual(source, other)
+        self.assertTrue(source.is_dir())
+
+    def test_failed_clone_leaves_no_reusable_cache(self):
+        with patch('tools.bootstrap_avalonia.git', side_effect=OSError('fixture download failed')):
+            with self.assertRaisesRegex(OSError, 'download failed'):
+                self.prepare()
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_checked_in_patch_matches_lock(self):
+        inputs()
+
+
+if __name__ == '__main__':
+    unittest.main()

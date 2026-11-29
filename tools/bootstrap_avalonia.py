@@ -1,0 +1,127 @@
+"""Prepare the pinned Avalonia sources with the installer's secure-password patch.
+
+This is build tooling, never an installed-client dependency. Existing source
+caches are checked before reuse; edited caches fail instead of being reset.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+REPO = Path(__file__).resolve().parents[1]
+VENDOR = REPO / 'client/vendor/avalonia'
+
+
+def git(source, *args):
+    return subprocess.check_output(
+        ['git', '-c', 'core.autocrlf=false', '-c', 'core.filemode=false',
+         '-c', 'core.longpaths=true', *args], cwd=source)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def inputs(vendor=VENDOR, sdk_file=REPO / 'client/global.json'):
+    lock_bytes = (vendor / 'source-lock.json').read_bytes()
+    lock = json.loads(lock_bytes)
+    patch = (vendor / 'secure-password.patch').read_bytes()
+    if lock['schema'] != 1 or digest(patch) != lock['patch_sha256']:
+        raise ValueError('Avalonia source lock or patch hash mismatch')
+    sdk = json.loads(sdk_file.read_bytes())['sdk']
+    # SDK choice and preparation logic are build inputs too. A new input gets a
+    # separate cache, leaving any concurrent or previous checkout untouched.
+    fingerprint = digest(lock_bytes + patch + json.dumps(sdk, sort_keys=True).encode()
+                         + Path(__file__).read_bytes())
+    return lock, patch, sdk, fingerprint
+
+
+def verify_checkout(source, lock):
+    if git(source, 'rev-parse', 'HEAD').decode().strip() != lock['commit']:
+        raise ValueError('Avalonia checkout does not match the pinned commit')
+    modules = git(source, 'submodule', 'status', '--recursive').decode().splitlines()
+    actual = {}
+    for line in modules:
+        if not line.startswith(' '):
+            raise ValueError('Avalonia submodule is missing or differs from its gitlink')
+        commit, path, *_ = line.split()
+        actual[path] = commit
+    if actual != lock['submodules']:
+        raise ValueError('Avalonia submodules do not match the source lock')
+    for path in actual:
+        if git(source / path, 'status', '--porcelain', '--untracked-files=normal').strip():
+            raise ValueError(f'Avalonia submodule has local changes: {path}')
+    if git(source, 'ls-files', '--others', '--exclude-standard').strip():
+        raise ValueError('Avalonia source cache contains untracked files')
+
+
+def tree_diff(source):
+    return git(source, 'diff', '--no-ext-diff', '--binary', 'HEAD')
+
+
+def verify_cache(directory, lock, fingerprint):
+    source = directory / 'source'
+    record = json.loads((directory / 'source.json').read_bytes())
+    if record['inputs_sha256'] != fingerprint:
+        raise ValueError('Avalonia source cache has different build inputs')
+    verify_checkout(source, lock)
+    if digest(tree_diff(source)) != record['diff_sha256']:
+        raise ValueError('Avalonia source cache has local changes; use a new cache directory')
+    return source
+
+
+def prepare(cache=REPO / '.tools/avalonia', *, vendor=VENDOR,
+            sdk_file=REPO / 'client/global.json'):
+    lock, patch, sdk, fingerprint = inputs(vendor, sdk_file)
+    cache = Path(cache).resolve()
+    directory = cache / fingerprint[:16]
+    if directory.exists():
+        return verify_cache(directory, lock, fingerprint)
+    cache.mkdir(parents=True, exist_ok=True)
+    # Publish only complete preparations. A failed clone/patch cannot become a
+    # reusable cache, and a concurrent preparation never replaces another one.
+    with tempfile.TemporaryDirectory(prefix='.prepare-', dir=cache) as temporary:
+        stage = Path(temporary)
+        source = stage / 'source'
+        git(stage, 'clone', '--config', 'core.autocrlf=false', '--config', 'core.longpaths=true',
+            '--depth', '1', '--branch', lock['tag'], lock['repository'], str(source))
+        git(source, 'submodule', 'update', '--init', '--recursive', '--depth', '1')
+        verify_checkout(source, lock)
+        patch_file = stage / 'secure-password.patch'
+        patch_file.write_bytes(patch)
+        git(source, 'apply', '--check', str(patch_file))
+        git(source, 'apply', str(patch_file))
+        patch_file.unlink()
+        # Preserve upstream MSBuild SDK and test-runner settings while selecting
+        # the same .NET SDK as the installer. This is separate from the API patch.
+        global_json = source / 'global.json'
+        settings = json.loads(global_json.read_bytes())
+        settings['sdk'] = sdk
+        global_json.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')
+        record = {'schema': 1, 'inputs_sha256': fingerprint,
+                  'commit': lock['commit'], 'submodules': lock['submodules'],
+                  'patch_sha256': lock['patch_sha256'], 'sdk': sdk,
+                  'diff_sha256': digest(tree_diff(source))}
+        (stage / 'source.json').write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
+        verify_cache(stage, lock, fingerprint)
+        try:
+            stage.rename(directory)
+        except OSError:
+            if not directory.exists():
+                raise
+            # Another successful preparation may have won the rename race.
+            verify_cache(directory, lock, fingerprint)
+    return verify_cache(directory, lock, fingerprint)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cache', type=Path, default=REPO / '.tools/avalonia')
+    args = parser.parse_args()
+    print(prepare(args.cache))
+
+
+if __name__ == '__main__':
+    main()
