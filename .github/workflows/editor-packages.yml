@@ -21,6 +21,8 @@ on:
       - 'tools/check_editor_startup.py'
       - 'tools/check_tool_windows.py'
       - 'tools/native_process.py'
+      - 'tooling/installer_tooling/macos_ci_firewall.py'
+      - 'tests/test_macos_ci_firewall.py'
       - 'tools/containers/editor-runtime.Dockerfile*'
       - 'client/**'
       - 'tools/build_client.py'
@@ -51,6 +53,8 @@ on:
       - 'tools/check_editor_startup.py'
       - 'tools/check_tool_windows.py'
       - 'tools/native_process.py'
+      - 'tooling/installer_tooling/macos_ci_firewall.py'
+      - 'tests/test_macos_ci_firewall.py'
       - 'tools/containers/editor-runtime.Dockerfile*'
       - 'client/**'
       - 'tools/build_client.py'
@@ -92,7 +96,7 @@ jobs:
       - uses: ./.github/actions/build-client-images
         if: runner.os == 'Linux'
       - name: Verify metadata-only recipe and source rejection checks
-        run: python -m unittest -v tests.test_editor_packages tests.test_package_validation tests.test_editor_startup
+        run: python -m unittest -v tests.test_editor_packages tests.test_package_validation tests.test_editor_startup tests.test_macos_ci_firewall
       - name: Require native offline installation and same-version maintenance
         shell: bash
         run: |

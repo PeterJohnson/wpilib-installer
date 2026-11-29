@@ -17,12 +17,12 @@ import tempfile
 if __package__:
     from .check_client_offline import app_path, unpack_manifest
     from .check_editor_startup import check as editor_startup
-    from .check_sdk_packages import MACOS_OFFLINE_POLICY, verify_network_isolation
+    from .check_sdk_packages import verify_network_isolation
     from .native_process import run_bounded
 else:
     from check_client_offline import app_path, unpack_manifest
     from check_editor_startup import check as editor_startup
-    from check_sdk_packages import MACOS_OFFLINE_POLICY, verify_network_isolation
+    from check_sdk_packages import verify_network_isolation
     from native_process import run_bounded
 
 from installer_tooling.common import atomic_json, digest
@@ -32,6 +32,7 @@ from installer_tooling.package_validation import verify_package
 from installer_tooling.payload import inventory as file_inventory
 from installer_tooling.qt_engine import inventory
 from installer_tooling.windows_ci_firewall import windows_ci_firewall
+from installer_tooling.macos_ci_firewall import macos_ci_firewall
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -47,7 +48,7 @@ def worker(args):
 def exercise(args, profile):
     if args.isolation == 'none':
         raise ValueError('Real editor acceptance requires OS network isolation')
-    verify_network_isolation()
+    verify_network_isolation(macos_sandbox=args.isolation != 'group-scoped-pf')
     if args.isolation == 'docker-network-none':
         Path(os.environ['HOME']).mkdir(parents=True, exist_ok=True)
     fixture, work, report = args.fixture.resolve(), args.work.resolve(), args.report.resolve()
@@ -249,20 +250,24 @@ def main():
         command = ['docker', 'run', '--rm', '--init', '--network', 'none',
             '--security-opt', 'seccomp=unconfined',
             '--user', f'{os.getuid()}:{os.getgid()}', '-v', f'{REPO}:{REPO}',
+            '-v', '/etc/passwd:/etc/passwd:ro', '-v', '/etc/group:/etc/group:ro',
             '-v', f'{args.fixture}:{args.fixture}', '-v', f'{args.work.parent}:{args.work.parent}',
             '-w', str(REPO), '-e', 'HOME=/tmp/editor-home', '-e', 'PYTHONPATH=tooling',
             '-e', 'AVALONIA_TELEMETRY_OPTOUT=1', 'wpilib-editor-runtime:26.04',
             'dbus-run-session', '--', 'xvfb-run', '-a', 'python3', str(Path(__file__).resolve()), 'worker',
             *command[3:], '--isolation', 'docker-network-none']
     elif sys.platform == 'darwin':
-        command = ['sandbox-exec', '-p', MACOS_OFFLINE_POLICY, *command, '--isolation', 'sandbox-exec-local-ipc-only']
+        # Electron must initialize its own Seatbelt sandbox. An inherited
+        # sandbox-exec policy prevents that, so isolate the child's socket group.
+        context = macos_ci_firewall()
+        command += ['--isolation', 'group-scoped-pf']
     elif os.name == 'nt':
         context = windows_ci_firewall()
         command += ['--isolation', 'test-application-firewall']
     else:
         raise ValueError('No real editor isolation available on this host')
-    with context:
-        subprocess.run(command, check=True, timeout=2700)
+    with context as prefix:
+        subprocess.run([*(prefix or []), *command], check=True, timeout=2700)
 
 
 if __name__ == '__main__':

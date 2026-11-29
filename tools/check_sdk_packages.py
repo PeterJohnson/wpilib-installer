@@ -211,12 +211,12 @@ def prepare(args):
     print(work / 'registry-source.json', flush=True)
 
 
-def verify_network_isolation():
+def verify_network_isolation(*, macos_sandbox=True):
     try:
         with socket.create_connection(('1.1.1.1', 443), timeout=3):
             pass
     except OSError as error:
-        if sys.platform == 'darwin' and error.errno not in (errno.EPERM, errno.EACCES):
+        if sys.platform == 'darwin' and macos_sandbox and error.errno not in (errno.EPERM, errno.EACCES):
             raise ValueError('macOS outbound probe did not demonstrate sandbox denial') from error
     else:
         raise ValueError('Offline network restriction did not block outbound TCP')
