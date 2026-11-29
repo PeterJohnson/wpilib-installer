@@ -120,8 +120,15 @@ The peer API and Windows bridge in 12.2.0 still lack this capability, so an upst
 version upgrade alone does not replace the patch. Retire the patch only after a
 reviewed upstream release passes these same checks.
 
-Fresh cross-platform native acceptance is required for the source-build change.
-Screen-reader speech, physical keyboard layouts and high-contrast acceptance
+The Linux AT-SPI probe currently covers the X11 backend. The pinned native
+Wayland backend does not initialize the AT-SPI server or register its windows,
+so native Wayland accessibility remains incomplete despite successful graphics
+and installation checks on Wayland desktops. It needs bridge initialization,
+window lifecycle integration, and an external probe in a Wayland session before
+it can satisfy the client UX gate.
+
+Fresh cross-platform native acceptance is required after changing the framework
+patch. Screen-reader speech, physical keyboard layouts and high-contrast acceptance
 remain release work.
 
 ## UI language resources
