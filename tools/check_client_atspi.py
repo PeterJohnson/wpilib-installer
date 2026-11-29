@@ -23,7 +23,7 @@ def worker(args):
     checks = []
     with args.app.open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-    report = {'schema': 1, 'platform': 'linux-x64', 'bridge': 'AT-SPI2',
+    report = {'schema': 1, 'platform': 'linux-x64', 'bridge': 'AT-SPI2', 'backend': args.backend,
               'application_sha256': digest, 'checks': checks}
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     # These properties belong only to this process's isolated session bus.
@@ -123,6 +123,19 @@ def worker(args):
                 assert config.read_bytes() == original, 'Cancel saved network settings'
                 assert not (args.work / 'installation').exists(), 'Accessibility check modified installation'
                 checks.append('external-cancel-preserves-settings')
+                # A second modal exercises removal of the closed root and late
+                # registration after the accessibility connection is already live.
+                invoke(button)
+                reopened = wait_for(lambda: named(app, 'Network settings', Atspi.Role.FRAME),
+                                    'reopened network dialog')
+                assert sum(node.get_name() == 'Network settings' and node.get_role() == Atspi.Role.FRAME
+                           for node in nodes(app)) == 1, 'Duplicate or stale dialog roots'
+                assert named(reopened, 'Proxy password for this session', Atspi.Role.PASSWORD_TEXT) is not None
+                invoke(named(reopened, 'Cancel', Atspi.Role.PUSH_BUTTON))
+                wait_for(lambda: True if named(app, 'Network settings', Atspi.Role.FRAME) is None
+                         else None, 'reopened dialog dismissal')
+                assert config.read_bytes() == original, 'Repeated Cancel saved settings'
+                checks.append('reopened-dialog-registers-without-stale-roots')
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGTERM)
@@ -147,18 +160,23 @@ def main():
     parser.add_argument('--app', type=Path, required=True)
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--backend', choices=('x11', 'wayland'), default='x11')
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.app, args.work, args.report = args.app.resolve(), args.work.resolve(), args.report.resolve()
     if sys.platform != 'linux' or not args.app.is_file() or args.timeout <= 0:
         parser.error('Requires Linux, an existing native app, and a positive timeout')
+    if args.backend == 'wayland' and not os.environ.get('WAYLAND_DISPLAY'):
+        parser.error('Wayland checks require an existing WAYLAND_DISPLAY and compositor')
     if args.worker:
         worker(args)
         return
     args.work.mkdir(parents=True, exist_ok=False)
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(('WPILIB_', 'PYTHON')) and key != 'WAYLAND_DISPLAY'}
+           if not key.startswith(('WPILIB_', 'PYTHON'))}
+    # Never allow a Wayland probe to pass by falling back to X11.
+    env.pop('DISPLAY' if args.backend == 'wayland' else 'WAYLAND_DISPLAY', None)
     for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
         directory = args.work / key.lower()
         directory.mkdir()
@@ -166,7 +184,7 @@ def main():
     env['XDG_CURRENT_DESKTOP'] = 'generic'
     command = ['dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()),
                '--worker', '--app', str(args.app), '--work', str(args.work),
-               '--report', str(args.report), '--timeout', str(args.timeout)]
+               '--report', str(args.report), '--timeout', str(args.timeout), '--backend', args.backend]
     subprocess.run(command, env=env, check=True, timeout=args.timeout * 6 + 30)
 
 

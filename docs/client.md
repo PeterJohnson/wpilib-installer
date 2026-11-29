@@ -72,8 +72,9 @@ OS accessibility bridges, physical keyboard layouts or high-contrast behavior.
 The proxy password uses a dedicated masked input: its automation peer supports
 writing but returns an empty value, publishes no text-change values and exports no
 text-presenter children. This protects the value beyond visual masking. The pinned
-framework does not expose a password-role flag through its peer API; OS-specific
-secure-field semantics and screen-reader speech still require platform acceptance.
+source patches add the protected role to the framework peer API and desktop
+bridges. External OS probes verify this independently of managed peer tests;
+screen-reader speech still requires platform acceptance.
 The Linux native matrix also invokes `tools/check_client_atspi.py` through an
 isolated D-Bus session. An external AT-SPI client discovers the shipped application,
 reads the named editable installation field, opens Network settings through its
@@ -90,7 +91,7 @@ template descendants, then cancels without saving. Owned dialogs can appear belo
 the main window in the UIA tree. The harness scopes lookup to the launched process
 and records the executable hash; it does not drive application test hooks.
 
-The client builds against a [small pinned Avalonia source patch](../client/vendor/avalonia/README.md)
+The client builds against [small pinned Avalonia source patches](../client/vendor/avalonia/README.md)
 for secure password roles. The custom password peer opts into `IsPassword` while
 retaining its write-only value provider and hiding template descendants. Windows
 maps this to UIA `IsPassword`, Linux to AT-SPI `PasswordText`, and macOS to
@@ -120,12 +121,15 @@ The peer API and Windows bridge in 12.2.0 still lack this capability, so an upst
 version upgrade alone does not replace the patch. Retire the patch only after a
 reviewed upstream release passes these same checks.
 
-The Linux AT-SPI probe currently covers the X11 backend. The pinned native
-Wayland backend does not initialize the AT-SPI server or register its windows,
-so native Wayland accessibility remains incomplete despite successful graphics
-and installation checks on Wayland desktops. It needs bridge initialization,
-window lifecycle integration, and an external probe in a Wayland session before
-it can satisfy the client UX gate.
+A second pinned patch registers native Wayland windows with Avalonia's existing
+AT-SPI server and removes their roots when hidden or disposed. The external Linux
+probe selects X11 or Wayland explicitly, including dismissal and reopening of the
+Network settings dialog. Wayland checks remove `DISPLAY` so they cannot silently
+pass through X11. Native CI runs both backends; the stock Ubuntu Desktop VM harness
+also requires both probes using preinstalled OS accessibility libraries, without
+adding guest packages. Local Linux NativeAOT checks pass on both backends; the
+new patch's cross-platform CI and clean-desktop acceptance are pending. Managed
+checks alone do not close this gate.
 
 Fresh cross-platform native acceptance is required after changing the framework
 patch. Screen-reader speech, physical keyboard layouts and high-contrast acceptance

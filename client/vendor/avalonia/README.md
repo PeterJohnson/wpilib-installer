@@ -1,7 +1,7 @@
-# Avalonia secure-password support
+# Avalonia accessibility patches
 
-`source-lock.json` pins Avalonia 12.1.6, both source submodules, and the SHA-256 of
-`secure-password.patch`. The patch adds `AutomationPeer.IsPassword()` with a
+`source-lock.json` pins Avalonia 12.1.6, both source submodules, and an ordered list of
+SHA-256-pinned patches. `secure-password.patch` adds `AutomationPeer.IsPassword()` with a
 protected override, then maps it to Windows UIA `IsPassword`, Linux AT-SPI
 `PasswordText`, and macOS `AXSecureTextField`. The default is false. The installer
 must opt its always-masked password peer into the role; ordinary text fields keep
@@ -20,6 +20,19 @@ Keep it small and remove it when a reviewed upstream release supplies the same
 behavior and passes the external OS accessibility acceptance checks. Avalonia's
 MIT license is preserved in `LICENSE.txt`.
 
+`wayland-accessibility.patch` connects native Wayland windows to the existing
+AT-SPI server. One service tracks visible window roots, including windows opened
+before its asynchronous connection completes. Hide and disposal unregister roots;
+reopened dialogs must not leave stale or duplicate roots. Failed startup is logged
+and can retry when accessibility is enabled. The X11 bridge is unchanged.
+
+The external probe selects the display backend explicitly and removes `DISPLAY`
+for Wayland, preventing an X11 fallback from satisfying the check. It covers
+registration, editable fields, dialog actions, password privacy, cancellation and
+reopening. It does not establish screen-reader speech, popup navigation, magnifier
+coordinates or physical-keyboard behavior. Remove this patch only when a reviewed
+upstream implementation passes the same native and clean-desktop checks.
+
 Prepare the source with:
 
 ```sh
@@ -27,9 +40,9 @@ python tools/bootstrap_avalonia.py
 ```
 
 The command prints the source directory. It verifies the source commit and
-submodule revisions, applies the hash-pinned patch, and selects the installer's
+submodule revisions, applies the hash-pinned patches in order, and selects the installer's
 SDK from `client/global.json` while preserving other upstream build settings.
-Preparation is atomic. The cache key covers the lock, patch, SDK and preparation
+Preparation is atomic. The cache key covers the lock, all patches, SDK and preparation
 tool; changed inputs receive a separate checkout. Cache reuse checks the source
 revisions and tracked changes and rejects untracked source files. An edited cache
 is never reset automatically. Build output ignored by upstream Git rules is
@@ -45,7 +58,7 @@ The SDK/compiler/Git remain build dependencies and are never installed for users
 Direct app builds must supply the prepared source and XAML compiler paths; the
 supported scripts handle this and reject an absent source path.
 
-Native delivery includes the patch, source lock, build-input record, and Avalonia
+Native delivery includes all patches, source lock, build-input record, and Avalonia
 and D-Bus licenses inside the private application. No independently downloaded
 Avalonia platform binary is substituted for the patched source. On macOS the same
 build generates the bridge header and builds the matching native dylib.
@@ -53,5 +66,5 @@ build generates the bridge header and builds the matching native dylib.
 The external AT-SPI, UIA and AX probes require both the OS protected role and
 password value privacy. Managed UI checks alone do not establish NativeAOT or OS
 bridge correctness; run fresh native builds on all four supported targets after
-changing this patch. Native-role checks do not replace screen-reader speech,
+changing these patches. Native-role checks do not replace screen-reader speech,
 physical-keyboard and high-contrast acceptance.

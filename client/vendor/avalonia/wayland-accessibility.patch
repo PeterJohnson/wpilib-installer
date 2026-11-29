@@ -1,0 +1,226 @@
+diff --git a/src/Avalonia.FreeDesktop.AtSpi/Avalonia.FreeDesktop.AtSpi.csproj b/src/Avalonia.FreeDesktop.AtSpi/Avalonia.FreeDesktop.AtSpi.csproj
+index afa5ff0..943f33f 100644
+--- a/src/Avalonia.FreeDesktop.AtSpi/Avalonia.FreeDesktop.AtSpi.csproj
++++ b/src/Avalonia.FreeDesktop.AtSpi/Avalonia.FreeDesktop.AtSpi.csproj
+@@ -33,6 +33,7 @@
+   <ItemGroup Label="InternalsVisibleTo">
+     <InternalsVisibleTo Include="Avalonia.Controls.UnitTests, PublicKey=$(AvaloniaPublicKey)" />
+     <InternalsVisibleTo Include="Avalonia.X11, PublicKey=$(AvaloniaPublicKey)" />
++    <InternalsVisibleTo Include="Avalonia.Wayland, PublicKey=$(AvaloniaPublicKey)" />
+   </ItemGroup>
+ 
+   <ItemGroup>
+diff --git a/src/Avalonia.Wayland/Avalonia.Wayland.csproj b/src/Avalonia.Wayland/Avalonia.Wayland.csproj
+index a8f1182..be5d35e 100644
+--- a/src/Avalonia.Wayland/Avalonia.Wayland.csproj
++++ b/src/Avalonia.Wayland/Avalonia.Wayland.csproj
+@@ -14,6 +14,7 @@
+     <ProjectReference Include="..\..\packages\Avalonia\Avalonia.csproj" />
+     <ProjectReference Include="..\Avalonia.Dialogs\Avalonia.Dialogs.csproj" />
+     <ProjectReference Include="..\Avalonia.FreeDesktop\Avalonia.FreeDesktop.csproj" />
++    <ProjectReference Include="..\Avalonia.FreeDesktop.AtSpi\Avalonia.FreeDesktop.AtSpi.csproj" />
+     <Compile Include="..\Shared\RawEventGrouping.cs" />
+     <Compile Include="..\Avalonia.X11\X11IconLoader.cs" />
+     <Compile Include="..\Avalonia.X11\Selections\UriListHelper.cs" />
+diff --git a/src/Avalonia.Wayland/WaylandAtSpiAccessibility.cs b/src/Avalonia.Wayland/WaylandAtSpiAccessibility.cs
+new file mode 100644
+index 0000000..3a4500f
+--- /dev/null
++++ b/src/Avalonia.Wayland/WaylandAtSpiAccessibility.cs
+@@ -0,0 +1,115 @@
++using System;
++using System.Collections.Generic;
++using System.Threading.Tasks;
++using Avalonia.Automation.Peers;
++using Avalonia.FreeDesktop.AtSpi;
++using Avalonia.Logging;
++using Avalonia.Threading;
++
++namespace Avalonia.Wayland;
++
++/// <summary>
++/// Connects visible Wayland windows to the existing desktop AT-SPI service.
++/// All peer and server access is confined to the Avalonia UI thread.
++/// </summary>
++internal sealed class WaylandAtSpiAccessibility
++{
++    private readonly HashSet<AutomationPeer> _visible = new();
++    private readonly AtSpiAccessibilityWatcher _watcher = new();
++    private AtSpiServer? _server;
++    private Task<bool>? _starting;
++
++    public WaylandAtSpiAccessibility()
++    {
++        // Platform registration happens before the UI loop and Application peers
++        // are ready. Deferring also avoids the X11 bridge's former startup race.
++        Dispatcher.UIThread.Post(Initialize, DispatcherPriority.ContextIdle);
++    }
++
++    public void Show(AutomationPeer peer)
++    {
++        Dispatcher.UIThread.VerifyAccess();
++        if (_visible.Add(peer))
++            _server?.AddWindow(peer);
++    }
++
++    public void Hide(AutomationPeer peer)
++    {
++        Dispatcher.UIThread.VerifyAccess();
++        if (_visible.Remove(peer))
++            _server?.RemoveWindow(peer);
++    }
++
++    private async void Initialize()
++    {
++        try
++        {
++            // As in GTK4 and Avalonia's X11 bridge, try connecting regardless of
++            // whether a screen reader was enabled before application startup.
++            if (await EnsureStartedAsync())
++                return;
++            await _watcher.InitAsync();
++            _watcher.IsEnabledChanged += (_, enabled) =>
++            {
++                if (enabled)
++                    Dispatcher.UIThread.Post(async () => await EnsureStartedAsync());
++            };
++            if (_watcher.IsEnabled)
++                await EnsureStartedAsync();
++        }
++        catch (Exception error)
++        {
++            Log(error);
++        }
++    }
++
++    private async Task<bool> EnsureStartedAsync()
++    {
++        Dispatcher.UIThread.VerifyAccess();
++        if (_server is not null)
++            return true;
++        if (_starting is not null)
++            return await _starting;
++        _starting = StartServerAsync();
++        try
++        {
++            return await _starting;
++        }
++        finally
++        {
++            _starting = null;
++        }
++    }
++
++    private async Task<bool> StartServerAsync()
++    {
++        var server = new AtSpiServer();
++        try
++        {
++            await server.StartAsync();
++            foreach (var peer in _visible)
++                server.AddWindow(peer);
++            _server = server;
++            // Keep the connection for the application lifetime. The shared server
++            // suppresses events when no accessibility clients are listening.
++            return true;
++        }
++        catch (Exception error)
++        {
++            Log(error);
++            try
++            {
++                await server.DisposeAsync();
++            }
++            catch (Exception cleanupError)
++            {
++                Log(cleanupError);
++            }
++            return false;
++        }
++    }
++
++    private void Log(Exception error) =>
++        Logger.TryGet(LogEventLevel.Warning, LogArea.FreeDesktopPlatform)?
++            .Log(this, "Wayland AT-SPI initialization failed: {Exception}", error);
++}
+diff --git a/src/Avalonia.Wayland/WaylandTopLevelFactory.cs b/src/Avalonia.Wayland/WaylandTopLevelFactory.cs
+index acc8176..234ac71 100644
+--- a/src/Avalonia.Wayland/WaylandTopLevelFactory.cs
++++ b/src/Avalonia.Wayland/WaylandTopLevelFactory.cs
+@@ -11,13 +11,14 @@ namespace Avalonia.Wayland;
+ class WaylandTopLevelFactory : IWindowingPlatform
+ {
+     private readonly WaylandWorkerClient _client;
++    private readonly WaylandAtSpiAccessibility _accessibility = new();
+ 
+     public WaylandTopLevelFactory(WaylandWorkerClient client)
+     {
+         _client = client;
+     }
+ 
+-    public IWindowImpl CreateWindow() => new WindowImpl(_client);
++    public IWindowImpl CreateWindow() => new WindowImpl(_client, _accessibility);
+ 
+     public ITopLevelImpl CreateEmbeddableTopLevel() => throw new System.NotSupportedException();
+ 
+diff --git a/src/Avalonia.Wayland/WindowImpl.cs b/src/Avalonia.Wayland/WindowImpl.cs
+index 52c8e37..31dedab 100644
+--- a/src/Avalonia.Wayland/WindowImpl.cs
++++ b/src/Avalonia.Wayland/WindowImpl.cs
+@@ -1,6 +1,7 @@
+ using System;
+ using System.Collections.Generic;
+ using System.Threading.Tasks;
++using Avalonia.Automation.Peers;
+ using Avalonia.Controls;
+ using Avalonia.Controls.Platform;
+ using Avalonia.Dialogs;
+@@ -39,8 +40,12 @@ internal partial class WindowImpl : WindowBaseImpl, IWindowImpl, IWaylandOptions
+     private string? _appId;
+     private FallbackStorageProvider? _storageProvider;
+ 
+-    public WindowImpl(WaylandWorkerClient client) : base(client)
++    private readonly WaylandAtSpiAccessibility _accessibility;
++    private AutomationPeer? _accessibilityPeer;
++
++    public WindowImpl(WaylandWorkerClient client, WaylandAtSpiAccessibility accessibility) : base(client)
+     {
++        _accessibility = accessibility;
+         CurrentSink = new Sink(this, false);
+     }
+ 
+@@ -188,6 +193,34 @@ public override void Show(bool activate, bool isDialog)
+         }
+ 
+         Client.AnyThreadWakeupRenderLoop();
++        if (InputRoot?.FocusRoot is Control control)
++        {
++            var peer = ControlAutomationPeer.CreatePeerForElement(control);
++            _accessibilityPeer = peer.GetAutomationRoot() ?? peer;
++            _accessibility.Show(_accessibilityPeer);
++        }
++    }
++
++    public override void Hide()
++    {
++        RemoveAccessibilityPeer();
++        base.Hide();
++    }
++
++    public override void Dispose()
++    {
++        // Remove the peer before Closed callbacks dispose the managed window.
++        RemoveAccessibilityPeer();
++        base.Dispose();
++    }
++
++    private void RemoveAccessibilityPeer()
++    {
++        if (_accessibilityPeer is not null)
++        {
++            _accessibility.Hide(_accessibilityPeer);
++            _accessibilityPeer = null;
++        }
+     }
+ 
+     public override Size MaxAutoSizeHint => _maxAutoSizeHint;

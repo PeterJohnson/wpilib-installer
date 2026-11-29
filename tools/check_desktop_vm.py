@@ -1,5 +1,5 @@
 """Install stock Ubuntu Desktop from a pinned ISO and run the manager offline.
-No packages are added to the guest. Test tooling is its preinstalled Python stdlib.
+No packages are added to the guest. Test tooling uses preinstalled Python and AT-SPI libraries.
 QEMU/KVM and xorriso are host-only dependencies; use --tcg for local debugging.
 """
 import argparse
@@ -32,7 +32,8 @@ def check(a):
     work=a.work.resolve();work.mkdir(parents=True)
     share=work/'share';share.mkdir();share.chmod(0o777)
     for name,p in [('wpilib-manager',a.app),('baseline.zip',a.baseline),('candidate.zip',a.candidate),
-                   ('check_desktop_guest.py',Path(__file__).with_name('check_desktop_guest.py'))]:
+                   ('check_desktop_guest.py',Path(__file__).with_name('check_desktop_guest.py')),
+                   ('check_client_atspi.py',Path(__file__).with_name('check_client_atspi.py'))]:
         shutil.copy2(p,share/name)
     (share/'wpilib-manager').chmod(0o755)
     (share/'acceptance.json').write_text(json.dumps({'require_real':a.require_real}))
@@ -149,7 +150,8 @@ touch /mnt/wpilib-test/installed
     assert not a.require_real or report['real_packages'],report
     assert report['application_sha256']==evidence['application_sha256']
     assert f'VERSION_ID="{series}"' in report['os_release'],report['os_release']
-    assert len(report['checks'])==(26 if report['real_packages'] else 22) and all(c['passed'] for c in report['checks']),report
+    assert len(report['checks'])==(28 if report['real_packages'] else 24) and all(c['passed'] for c in report['checks']),report
+    assert {'wayland-native-accessibility', 'x11-native-accessibility'} <= {c['name'] for c in report['checks']}, report
     evidence['result']='passed';evidence['guest']=report
     (work/'report.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(f'PASS Ubuntu Desktop {a.release}: {len(report["checks"])} checks',flush=True)

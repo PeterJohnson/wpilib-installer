@@ -1,4 +1,4 @@
-"""Prepare the pinned Avalonia sources with the installer's secure-password patch.
+"""Prepare the pinned Avalonia sources with the installer's accessibility patches.
 
 This is build tooling, never an installed-client dependency. Existing source
 caches are checked before reuse; edited caches fail instead of being reset.
@@ -28,15 +28,26 @@ def digest(data):
 def inputs(vendor=VENDOR, sdk_file=REPO / 'client/global.json'):
     lock_bytes = (vendor / 'source-lock.json').read_bytes()
     lock = json.loads(lock_bytes)
-    patch = (vendor / 'secure-password.patch').read_bytes()
-    if lock['schema'] != 1 or digest(patch) != lock['patch_sha256']:
-        raise ValueError('Avalonia source lock or patch hash mismatch')
+    if lock['schema'] != 2 or not lock['patches']:
+        raise ValueError('Avalonia source lock has no supported patch list')
+    patches = []
+    names = set()
+    for record in lock['patches']:
+        name = record['path']
+        if Path(name).name != name or '\\' in name or not name.endswith('.patch') or name in names:
+            raise ValueError('Avalonia patch must have a unique local filename')
+        names.add(name)
+        patch = (vendor / name).read_bytes()
+        if digest(patch) != record['sha256']:
+            raise ValueError('Avalonia source lock or patch hash mismatch')
+        patches.append((name, patch))
     sdk = json.loads(sdk_file.read_bytes())['sdk']
     # SDK choice and preparation logic are build inputs too. A new input gets a
     # separate cache, leaving any concurrent or previous checkout untouched.
-    fingerprint = digest(lock_bytes + patch + json.dumps(sdk, sort_keys=True).encode()
+    fingerprint = digest(lock_bytes + b''.join(data for _, data in patches)
+                         + json.dumps(sdk, sort_keys=True).encode()
                          + Path(__file__).read_bytes())
-    return lock, patch, sdk, fingerprint
+    return lock, patches, sdk, fingerprint
 
 
 def verify_checkout(source, lock):
@@ -65,7 +76,7 @@ def tree_diff(source):
 def verify_cache(directory, lock, fingerprint):
     source = directory / 'source'
     record = json.loads((directory / 'source.json').read_bytes())
-    if record['inputs_sha256'] != fingerprint:
+    if record['schema'] != 2 or record['inputs_sha256'] != fingerprint:
         raise ValueError('Avalonia source cache has different build inputs')
     verify_checkout(source, lock)
     if digest(tree_diff(source)) != record['diff_sha256']:
@@ -75,7 +86,7 @@ def verify_cache(directory, lock, fingerprint):
 
 def prepare(cache=REPO / '.tools/avalonia', *, vendor=VENDOR,
             sdk_file=REPO / 'client/global.json'):
-    lock, patch, sdk, fingerprint = inputs(vendor, sdk_file)
+    lock, patches, sdk, fingerprint = inputs(vendor, sdk_file)
     cache = Path(cache).resolve()
     directory = cache / fingerprint[:16]
     if directory.exists():
@@ -90,20 +101,24 @@ def prepare(cache=REPO / '.tools/avalonia', *, vendor=VENDOR,
             '--depth', '1', '--branch', lock['tag'], lock['repository'], str(source))
         git(source, 'submodule', 'update', '--init', '--recursive', '--depth', '1')
         verify_checkout(source, lock)
-        patch_file = stage / 'secure-password.patch'
-        patch_file.write_bytes(patch)
-        git(source, 'apply', '--check', str(patch_file))
-        git(source, 'apply', str(patch_file))
-        patch_file.unlink()
+        for name, data in patches:
+            patch_file = stage / name
+            patch_file.write_bytes(data)
+            git(source, 'apply', '--check', str(patch_file))
+            git(source, 'apply', str(patch_file))
+            patch_file.unlink()
+        # Approved patches may add source files. Include those in the recorded
+        # diff so later edits are checked just like edits to upstream files.
+        git(source, 'add', '--intent-to-add', '--all')
         # Preserve upstream MSBuild SDK and test-runner settings while selecting
         # the same .NET SDK as the installer. This is separate from the API patch.
         global_json = source / 'global.json'
         settings = json.loads(global_json.read_bytes())
         settings['sdk'] = sdk
         global_json.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')
-        record = {'schema': 1, 'inputs_sha256': fingerprint,
+        record = {'schema': 2, 'inputs_sha256': fingerprint,
                   'commit': lock['commit'], 'submodules': lock['submodules'],
-                  'patch_sha256': lock['patch_sha256'], 'sdk': sdk,
+                  'patches': lock['patches'], 'sdk': sdk,
                   'diff_sha256': digest(tree_diff(source))}
         (stage / 'source.json').write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
         verify_cache(stage, lock, fingerprint)

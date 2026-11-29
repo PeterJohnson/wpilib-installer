@@ -48,7 +48,8 @@ def publish(assets, work):
     for name, original in (('Avalonia-LICENSE.txt', 'licence.md'),
                            ('DBus-LICENSE.txt', 'external/Avalonia.DBus/LICENSE.md')):
         shutil.copy2(source / original, notices / name)
-    for name in ('source-lock.json', 'secure-password.patch'):
+    lock = json.loads((REPO / 'client/vendor/avalonia/source-lock.json').read_text())
+    for name in ['source-lock.json', *(patch['path'] for patch in lock['patches'])]:
         shutil.copy2(REPO / 'client/vendor/avalonia' / name, notices / name)
     if sys.platform == 'linux':
         for name in ('libssl.so.3','libcrypto.so.3'):

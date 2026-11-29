@@ -1,11 +1,20 @@
 {
-  "schema": 1,
+  "schema": 2,
   "repository": "https://github.com/AvaloniaUI/Avalonia.git",
   "tag": "12.1.6",
   "commit": "cf8e564674700348947e93ab19105f27afe859a9",
-  "patch_sha256": "686a45b38b2fb17fd11b4c718c0becc4d02d91a90db07d6fbcf822e1543eb830",
   "submodules": {
     "external/Avalonia.DBus": "cada3ecfc153a9efbc8d64f530136d737c1a7eec",
     "external/XamlX": "d7e37ca63dc9b13cdc95ca165938d4904fa0eddf"
-  }
+  },
+  "patches": [
+    {
+      "path": "secure-password.patch",
+      "sha256": "686a45b38b2fb17fd11b4c718c0becc4d02d91a90db07d6fbcf822e1543eb830"
+    },
+    {
+      "path": "wayland-accessibility.patch",
+      "sha256": "9d53ff935e543766021db083b7a1cfa01324fce8836c8683d677d0473968c64a"
+    }
+  ]
 }

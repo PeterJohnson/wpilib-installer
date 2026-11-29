@@ -144,10 +144,13 @@ jobs:
         run: unzip -q build/accessibility-input/manager-application.zip -d build/accessibility-input/application
       - name: Prepare Linux accessibility tooling
         if: runner.os == 'Linux'
-        run: bash .github/scripts/install-linux-dependencies.sh xvfb libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core
+        run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core
       - name: Native Linux accessibility bridge
         if: runner.os == 'Linux'
         run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --app build/accessibility-input/application/wpilib-manager --work build/accessibility-input/atspi --report build/accessibility-input/atspi-report.json
+      - name: Native Wayland accessibility bridge
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/check-wayland-accessibility.sh build/accessibility-input/application/wpilib-manager build/accessibility-input/wayland-atspi build/accessibility-input/wayland-atspi-report.json
       - name: Native macOS accessibility bridge
         if: runner.os == 'macOS'
         run: |
@@ -164,5 +167,6 @@ jobs:
           path: |
             build/accessibility-input/source.json
             build/accessibility-input/*-report.json
+            build/accessibility-input/*.weston.log
             build/accessibility-input/*/application.log
           if-no-files-found: warn

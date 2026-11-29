@@ -49,7 +49,7 @@ def main(shared):
               'kernel_cmdline': Path('/proc/cmdline').read_text(),
               'root_mount': next(line for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1] == '/'),
               'network_interfaces': sorted(p.name for p in Path('/sys/class/net').iterdir()),
-              'test_tooling': 'OS Python stdlib only; no guest packages installed for tests; client PATH empty'}
+              'test_tooling': 'OS Python and preinstalled GI/AT-SPI test libraries; no guest packages installed; lifecycle client PATH empty'}
     work = Path.home()/'wpilib-acceptance'; work.mkdir()
     (shared/'base-packages.txt').write_text(subprocess.check_output(['/usr/bin/dpkg-query','-W'],text=True))
     assert result['network_interfaces'] == ['lo'], result
@@ -94,6 +94,26 @@ def main(shared):
         child_env = env.copy()
         child_env.pop('DISPLAY' if backend == 'wayland' else 'WAYLAND_DISPLAY',None)
         child_env['LD_DEBUG'] = 'libs'
+
+        # The external probe uses stock OS test libraries and its own D-Bus
+        # session. Lifecycle invocations below still use an empty client PATH.
+        probe_env = child_env.copy()
+        probe_env.pop('LD_DEBUG', None)
+        probe_env['PATH'] = '/usr/bin:/bin'
+        probe_report = shared / (backend + '-atspi-report.json')
+        with (shared / (backend + '-atspi.log')).open('w') as probe_log:
+            probe = subprocess.run(['/usr/bin/python3', str(shared / 'check_client_atspi.py'),
+                                    '--backend', backend, '--app', str(app),
+                                    '--work', str(case / 'atspi'), '--report', str(probe_report)],
+                                   env=probe_env, stdout=probe_log, stderr=subprocess.STDOUT, timeout=300)
+        if (case / 'atspi/application.log').exists():
+            shutil.copy2(case / 'atspi/application.log', shared / (backend + '-atspi-application.log'))
+        assert probe.returncode == 0, (backend, 'external AT-SPI probe failed')
+        accessibility = json.loads(probe_report.read_text())
+        assert accessibility['status'] == 'passed' and accessibility['backend'] == backend, accessibility
+        assert accessibility['application_sha256'] == result['application_sha256'], accessibility
+        result['checks'].append({'name': backend + '-native-accessibility', 'passed': True,
+                                 'checks': accessibility['checks']})
 
         def invoke(name, command=None, *extra, gui=True, worker=False):
             label = backend+'-'+name

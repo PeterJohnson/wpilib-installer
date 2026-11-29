@@ -14,7 +14,7 @@ class AvaloniaSourceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.upstream = self.root / 'upstream'
         self.upstream.mkdir()
         self.vendor = self.root / 'vendor'
@@ -36,9 +36,10 @@ class AvaloniaSourceTests(unittest.TestCase):
         change = self.run_git('diff')
         self.run_git('checkout', '--', 'peer.txt')
         (self.vendor / 'secure-password.patch').write_bytes(change)
-        self.lock = {'schema': 1, 'repository': self.upstream.as_uri(), 'tag': 'fixture',
+        self.lock = {'schema': 2, 'repository': self.upstream.as_uri(), 'tag': 'fixture',
                      'commit': commit, 'submodules': {},
-                     'patch_sha256': hashlib.sha256(change).hexdigest()}
+                     'patches': [{'path': 'secure-password.patch',
+                                  'sha256': hashlib.sha256(change).hexdigest()}]}
         self.write_lock()
 
     def run_git(self, *args):
@@ -111,18 +112,48 @@ class AvaloniaSourceTests(unittest.TestCase):
         self.assertEqual(env['AVALONIA_TELEMETRY_OPTOUT'], '1')
 
     def test_windows_checkout_preserves_authenticated_patch_bytes(self):
-        relative = Path('client/vendor/avalonia/secure-password.patch')
-        source = self.upstream / relative
-        source.parent.mkdir(parents=True)
-        expected = (VENDOR / 'secure-password.patch').read_bytes()
-        source.write_bytes(expected)
+        patches = json.loads((VENDOR / 'source-lock.json').read_text())['patches']
+        expected = {}
+        for entry in patches:
+            relative = Path('client/vendor/avalonia') / entry['path']
+            source = self.upstream / relative
+            source.parent.mkdir(parents=True, exist_ok=True)
+            expected[relative] = (VENDOR / entry['path']).read_bytes()
+            source.write_bytes(expected[relative])
+            self.run_git('add', relative.as_posix())
         (self.upstream / '.gitattributes').write_bytes((REPO / '.gitattributes').read_bytes())
-        self.run_git('add', '.gitattributes', relative.as_posix())
+        self.run_git('add', '.gitattributes')
         checkout = self.root / 'windows-checkout'
         checkout.mkdir()
         self.run_git('-c', 'core.autocrlf=true', 'checkout-index', '--all',
                      '--prefix=' + checkout.as_posix() + '/')
-        self.assertEqual((checkout / relative).read_bytes(), expected)
+        for relative, content in expected.items():
+            with self.subTest(patch=relative.name):
+                self.assertEqual((checkout / relative).read_bytes(), content)
+
+    def test_ordered_patches_can_add_verified_source_files(self):
+        second = ("diff --git a/peer.txt b/peer.txt\n--- a/peer.txt\n+++ b/peer.txt\n"
+                  "@@ -1 +1 @@\n-protected field\n+protected window\n"
+                  "diff --git a/window.cs b/window.cs\nnew file mode 100644\n"
+                  "--- /dev/null\n+++ b/window.cs\n@@ -0,0 +1 @@\n+class Window {}\n").encode()
+        (self.vendor / 'window.patch').write_bytes(second)
+        self.lock['patches'].append({'path': 'window.patch', 'sha256': hashlib.sha256(second).hexdigest()})
+        self.write_lock()
+        source = self.prepare()
+        self.assertEqual((source / 'peer.txt').read_text(), 'protected window\n')
+        self.assertEqual(source, self.prepare())
+        (source / 'window.cs').write_text('class Changed {}')
+        with self.assertRaisesRegex(ValueError, 'local changes'):
+            self.prepare()
+
+    def test_failed_later_patch_does_not_publish_partial_source(self):
+        second = b'diff --git a/missing b/missing\n--- a/missing\n+++ b/missing\n@@ -1 +1 @@\n-old\n+new\n'
+        (self.vendor / 'broken.patch').write_bytes(second)
+        self.lock['patches'].append({'path': 'broken.patch', 'sha256': hashlib.sha256(second).hexdigest()})
+        self.write_lock()
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.prepare()
+        self.assertEqual(list(self.cache.iterdir()), [])
 
     def test_checked_in_patch_matches_lock(self):
         inputs()

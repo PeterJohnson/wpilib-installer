@@ -84,6 +84,16 @@ For the Linux OS accessibility bridge, install test-host packages `dbus-x11`,
 xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --app build/client/download/wpilib-manager --work build/client-atspi --report build/client-atspi-report.json
 ```
 
+For an existing Wayland session, add `--backend wayland`; the probe removes
+`DISPLAY` to reject X11 fallback. On a test host with Weston installed, run:
+
+```sh
+bash .github/scripts/check-wayland-accessibility.sh build/client/download/wpilib-manager build/client-wayland-atspi build/client-wayland-atspi-report.json
+```
+
+The helper owns and cleans up a headless compositor. Both Linux backends also run
+in the clean Desktop VMs using only preinstalled test libraries.
+
 Use a fresh work directory. The harness creates a private D-Bus session and XDG
 settings directories, exercises the actual native application's accessible actions,
 and never saves the disposable proxy credentials. These packages are acceptance
