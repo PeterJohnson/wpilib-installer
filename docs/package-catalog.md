@@ -65,6 +65,25 @@ network fetch during offline installation. This external-asset path is still
 implementation work. Replacing Microsoft VS Code with a source-derived editor is
 a separate compatibility decision, including the licenses of its language extensions.
 
+Qt IFW can consume the original ZIP/tar.gz as its data archive without recompression.
+A generated component script can scope its extraction to a package-owned directory;
+Qt still records the extracted files for removal. Use that mechanism for the external
+asset path, preserving the signed upstream archive digest through acquisition and
+installation. It avoids introducing a second extraction/install engine in the client.
+
+The external-asset contract must bind each archive's repository filename, HTTPS
+source, browser download name, length and SHA-256 to the authenticated publisher
+manifest and authority-approved source policy. Only declared data archives may be
+external; repository indexes, scripts and trust metadata remain ordinary verified
+publisher files. Publication and offline assembly must omit external archive bytes
+from hosted output while preserving the exact required identities. Offline clients
+must verify local sidecars or retained cache entries before invoking Qt, and must
+never turn missing local media into an implicit online fetch. Reject unsupported
+manifest/bundle formats in older clients. Exercise wrong-file/corruption rejection,
+selection of packages that need no sidecar, offline install and upgrade, and
+maintenance after both the original bundle and sidecars are removed before enabling
+this recipe in the catalog. These transport/client changes are not implemented yet.
+
 The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
 from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a
 fixed `2027_alpha7` SDK location in its bundled `extension/out/extension.js`:
