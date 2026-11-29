@@ -22,28 +22,28 @@ def check(args):
         _fields_ = [('size', wintypes.UINT), ('flags', wintypes.DWORD), ('scheme', ctypes.c_void_p)]
 
     user32 = ctypes.WinDLL('user32', use_last_error=True)
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
     user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
     user32.SystemParametersInfoW.restype = wintypes.BOOL
-    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
-    kernel32.LocalFree.restype = ctypes.c_void_p
 
     def read():
         print('Reading Windows high-contrast settings', flush=True)
         value = HighContrast(size=ctypes.sizeof(HighContrast))
         if not user32.SystemParametersInfoW(0x0042, value.size, ctypes.byref(value), 0):
             raise ctypes.WinError(ctypes.get_last_error())
-        try:
-            return value.flags, ctypes.wstring_at(value.scheme) if value.scheme else None
-        finally:
-            if value.scheme:
-                print('Releasing Windows scheme buffer', flush=True)
-                kernel32.LocalFree(value.scheme)
-                print('Released Windows scheme buffer', flush=True)
+        # Keep the small native scheme buffer for this short-lived process.
+        # LocalFree after a repeated GET following SET caused heap corruption
+        # (0xc0000374) on Windows Server 2022, despite the API documentation.
+        # Copy the string immediately; never retain or mutate the native pointer.
+        return value.flags, ctypes.wstring_at(value.scheme) if value.scheme else None
+
+    scheme_buffers = []
 
     def apply(flags, scheme):
         print(f'Applying Windows contrast flags={flags:#x}, scheme={scheme!r}', flush=True)
         text = ctypes.create_unicode_buffer(scheme) if scheme is not None else None
+        # Preserve setter input buffers through every transition as well.
+        if text is not None:
+            scheme_buffers.append(text)
         value = HighContrast(ctypes.sizeof(HighContrast), flags,
                              ctypes.cast(text, ctypes.c_void_p).value if text is not None else None)
         # SPIF_SENDCHANGE notifies the existing window; omit UPDATEINIFILE.
