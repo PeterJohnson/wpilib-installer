@@ -13,7 +13,7 @@ internal sealed class CacheCleanupReviewWindow : Window
 {
     public CacheCleanupReviewWindow(JsonObject plan, bool confirmed, string? testReport)
     {
-        Title = "Review download cache cleanup";
+        Title = T("Review download cache cleanup");
         Width = 740;
         Height = 620;
         MinWidth = 600;
@@ -31,13 +31,16 @@ internal sealed class CacheCleanupReviewWindow : Window
         content.Children.Add(
             new TextBlock
             {
-                Text =
-                    $"{files.Count} cached file(s), {DiskSpace.Display(plan["selected_cache_bytes"]!.GetValue<long>())} of file contents. Actual disk space recovered may differ.",
+                Text = F(
+                    "{0} cached file(s), {1} of file contents. Actual disk space recovered may differ.",
+                    files.Count,
+                    DiskSpace.Display(plan["selected_cache_bytes"]!.GetValue<long>())
+                ),
                 TextWrapping = TextWrapping.Wrap,
             }
         );
         content.Children.Add(
-            new TextBlock { Text = CacheCleanup.Consequence, TextWrapping = TextWrapping.Wrap }
+            new TextBlock { Text = T(CacheCleanup.Consequence), TextWrapping = TextWrapping.Wrap }
         );
         // Keep very large caches usable in the GUI. The CLI plan lists every file;
         // its fingerprint binds the complete selection, including undisplayed rows.
@@ -46,7 +49,7 @@ internal sealed class CacheCleanupReviewWindow : Window
             content.Children.Add(
                 new TextBlock
                 {
-                    Text = $"{Files.Text(file!["kind"])}: {Files.Text(file["path"])}",
+                    Text = F("{0}: {1}", Files.Text(file!["kind"]), Files.Text(file["path"])),
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
@@ -56,8 +59,10 @@ internal sealed class CacheCleanupReviewWindow : Window
             content.Children.Add(
                 new TextBlock
                 {
-                    Text =
-                        $"And {files.Count - 200} more cache files. The CLI cleanup plan lists every path.",
+                    Text = F(
+                        "And {0} more cache files. The CLI cleanup plan lists every path.",
+                        files.Count - 200
+                    ),
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
@@ -66,14 +71,17 @@ internal sealed class CacheCleanupReviewWindow : Window
         {
             Content = new TextBlock
             {
-                Text = "I understand that offline reinstall may need the original downloads.",
+                Text = T("I understand that offline reinstall may need the original downloads."),
                 TextWrapping = TextWrapping.Wrap,
             },
             IsChecked = confirmed,
         };
-        AutomationProperties.SetName(acceptance, "Confirm loss of cached offline reinstall files");
-        var apply = new Button { Content = "Remove cached downloads", IsEnabled = confirmed };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        AutomationProperties.SetName(
+            acceptance,
+            T("Confirm loss of cached offline reinstall files")
+        );
+        var apply = new Button { Content = T("Remove cached downloads"), IsEnabled = confirmed };
+        var cancel = new Button { Content = T("Cancel"), IsCancel = true };
         acceptance.IsCheckedChanged += (_, _) => apply.IsEnabled = acceptance.IsChecked == true;
         apply.Click += (_, _) => Close(true);
         cancel.Click += (_, _) => Close(false);
@@ -93,7 +101,7 @@ internal sealed class CacheCleanupReviewWindow : Window
             }
         );
         var scroll = new ScrollViewer { Content = content, Focusable = true };
-        AutomationProperties.SetName(scroll, "Cache files and offline reinstall consequences");
+        AutomationProperties.SetName(scroll, T("Cache files and offline reinstall consequences"));
         Grid.SetRow(scroll, 1);
         grid.Children.Add(scroll);
         var footer = new StackPanel

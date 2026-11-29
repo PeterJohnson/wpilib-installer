@@ -14,7 +14,7 @@ internal sealed class NetworkSettingsWindow : Window
 {
     public NetworkSettingsWindow(string? testReport)
     {
-        Title = "Network settings";
+        Title = T("Network settings");
         Width = 740;
         Height = 680;
         MinWidth = 600;
@@ -24,29 +24,32 @@ internal sealed class NetworkSettingsWindow : Window
         {
             ItemsSource = new[]
             {
-                "System proxy settings",
-                "Direct connection (no proxy)",
-                "Manual proxy",
+                T("System proxy settings"),
+                T("Direct connection (no proxy)"),
+                T("Manual proxy"),
             },
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var proxy = new TextBox { PlaceholderText = "http://proxy.example.org:8080" };
+        var proxy = new TextBox { PlaceholderText = T("http://proxy.example.org:8080") };
         var username = new TextBox();
         var password = new TextBox { PasswordChar = '●' };
-        var caFile = new TextBox { PlaceholderText = "Optional public root CA certificate file" };
+        var caFile = new TextBox
+        {
+            PlaceholderText = T("Optional public root CA certificate file"),
+        };
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 4 };
-        var browse = new Button { Content = "Browse…" };
-        var save = new Button { Content = "Save settings" };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
-        var defaults = new Button { Content = "Use system defaults" };
+        var browse = new Button { Content = T("Browse…") };
+        var save = new Button { Content = T("Save settings") };
+        var cancel = new Button { Content = T("Cancel"), IsCancel = true };
+        var defaults = new Button { Content = T("Use system defaults") };
         bool saving = false;
         void Name(Control control, string name) => AutomationProperties.SetName(control, name);
-        Name(mode, "Proxy mode");
-        Name(proxy, "Proxy server URL");
-        Name(username, "Proxy username for this session");
-        Name(password, "Proxy password for this session");
-        Name(caFile, "Additional TLS root CA PEM file");
-        UiAccessibility.Text(error, "Network settings status", announce: true);
+        Name(mode, T("Proxy mode"));
+        Name(proxy, T("Proxy server URL"));
+        Name(username, T("Proxy username for this session"));
+        Name(password, T("Proxy password for this session"));
+        Name(caFile, T("Additional TLS root CA PEM file"));
+        UiAccessibility.Text(error, T("Network settings status"), announce: true);
         try
         {
             var options = NetworkTransport.EditableOptions;
@@ -66,8 +69,9 @@ internal sealed class NetworkSettingsWindow : Window
         {
             mode.SelectedIndex = 0;
             error.Text =
-                "Saved settings could not be loaded. Correct the settings and save to replace them. "
-                + exception.Message;
+                T(
+                    "Saved settings could not be loaded. Correct the settings and save to replace them. "
+                ) + T(exception.Message);
         }
         void UpdateMode()
         {
@@ -79,18 +83,18 @@ internal sealed class NetworkSettingsWindow : Window
         {
             mode.SelectedIndex = 0;
             proxy.Text = username.Text = password.Text = caFile.Text = "";
-            error.Text = "System defaults selected. Save to apply them.";
+            error.Text = T("System defaults selected. Save to apply them.");
         };
         browse.Click += async (_, _) =>
         {
             var picked = await StorageProvider.OpenFilePickerAsync(
                 new FilePickerOpenOptions
                 {
-                    Title = "Choose public root CA certificates",
+                    Title = T("Choose public root CA certificates"),
                     AllowMultiple = false,
                     FileTypeFilter =
                     [
-                        new FilePickerFileType("PEM certificates")
+                        new FilePickerFileType(T("PEM certificates"))
                         {
                             Patterns = ["*.pem", "*.crt", "*.cer"],
                         },
@@ -102,7 +106,7 @@ internal sealed class NetworkSettingsWindow : Window
                 caFile.Text = picked[0].TryGetLocalPath();
                 if (caFile.Text is null)
                 {
-                    error.Text = "Choose a local PEM certificate file.";
+                    error.Text = T("Choose a local PEM certificate file.");
                 }
             }
         };
@@ -110,7 +114,7 @@ internal sealed class NetworkSettingsWindow : Window
         {
             saving = true;
             save.IsEnabled = cancel.IsEnabled = defaults.IsEnabled = false;
-            error.Text = "Checking and saving network settings…";
+            error.Text = T("Checking and saving network settings…");
             try
             {
                 var options = new NetworkOptions
@@ -130,7 +134,7 @@ internal sealed class NetworkSettingsWindow : Window
                     mode.SelectedIndex != 2
                         || string.IsNullOrEmpty(password.Text)
                         || !string.IsNullOrWhiteSpace(username.Text),
-                    "Enter a proxy username or clear the password"
+                    T("Enter a proxy username or clear the password")
                 );
                 var credentials =
                     mode.SelectedIndex == 2 && !string.IsNullOrWhiteSpace(username.Text)
@@ -142,7 +146,7 @@ internal sealed class NetworkSettingsWindow : Window
             }
             catch (Exception exception)
             {
-                error.Text = "Could not save settings. " + exception.Message;
+                error.Text = T("Could not save settings. ") + T(exception.Message);
             }
             finally
             {
@@ -156,20 +160,24 @@ internal sealed class NetworkSettingsWindow : Window
         void Text(string text) =>
             body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
         Text(
-            "These settings apply to package checks and downloads. System mode uses configured proxies and trusted certificates."
+            T(
+                "These settings apply to package checks and downloads. System mode uses configured proxies and trusted certificates."
+            )
         );
-        Text("Proxy connection");
+        Text(T("Proxy connection"));
         body.Children.Add(mode);
-        Text("Proxy server URL");
+        Text(T("Proxy server URL"));
         body.Children.Add(proxy);
-        Text("Proxy username (this session only)");
+        Text(T("Proxy username (this session only)"));
         body.Children.Add(username);
-        Text("Proxy password (this session only)");
+        Text(T("Proxy password (this session only)"));
         body.Children.Add(password);
         Text(
-            "Proxy credentials stay in memory and are not saved. System mode can also use credentials provided by your environment's proxy settings."
+            T(
+                "Proxy credentials stay in memory and are not saved. System mode can also use credentials provided by your environment's proxy settings."
+            )
         );
-        Text("Additional root CA certificates (PEM, optional)");
+        Text(T("Additional root CA certificates (PEM, optional)"));
         var caRow = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
@@ -180,7 +188,9 @@ internal sealed class NetworkSettingsWindow : Window
         caRow.Children.Add(browse);
         body.Children.Add(caRow);
         Text(
-            "The app can also trust certificates issued by these roots. Hostname, expiry and server-authentication checks remain enabled. This does not change the operating system's trust store."
+            T(
+                "The app can also trust certificates issued by these roots. Hostname, expiry and server-authentication checks remain enabled. This does not change the operating system's trust store."
+            )
         );
         var grid = new Grid
         {

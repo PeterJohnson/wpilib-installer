@@ -44,6 +44,7 @@ internal static class Program
                 Console.WriteLine(value.ToJsonString());
                 return 0;
             }
+            Wpilib.Installer.Ui.UiText.Initialize(Request.UiLanguage, Request.UiReport is not null);
             var builder = AppBuilder.Configure<ManagerApp>().UsePlatformDetect();
             if (
                 OperatingSystem.IsLinux()
@@ -101,16 +102,16 @@ internal sealed class ManagerWindow : Window
     {
         ItemsSource = new[]
         {
-            "Last installation source",
-            "Offline bundle",
-            "Online repositories",
-            "Verified online cache",
+            T("Last installation source"),
+            T("Offline bundle"),
+            T("Online repositories"),
+            T("Verified online cache"),
         },
         SelectedIndex = 0,
     };
     readonly ComboBox profile = new()
     {
-        ItemsSource = new[] { "Individual packages" },
+        ItemsSource = new[] { T("Individual packages") },
         SelectedIndex = 0,
     };
     readonly StackPanel packageList = new() { Spacing = 4 };
@@ -124,7 +125,7 @@ internal sealed class ManagerWindow : Window
     bool initialProfileApplied;
     readonly TextBlock status = new()
     {
-        Text = "Choose a source and check the available packages.",
+        Text = T("Choose a source and check the available packages."),
         TextWrapping = TextWrapping.Wrap,
         TextTrimming = TextTrimming.CharacterEllipsis,
         MaxLines = 3,
@@ -137,8 +138,8 @@ internal sealed class ManagerWindow : Window
         TextWrapping = TextWrapping.Wrap,
     };
     readonly WrapPanel actions = new() { Orientation = Orientation.Horizontal };
-    readonly Button cancelOperation = new() { Content = "Cancel", IsVisible = false };
-    readonly Button retryOperation = new() { Content = "Try again", IsVisible = false };
+    readonly Button cancelOperation = new() { Content = T("Cancel"), IsVisible = false };
+    readonly Button retryOperation = new() { Content = T("Try again"), IsVisible = false };
     OperationRetry? retryIntent;
     int retryAttempts;
     OperationControl? operationControl;
@@ -149,11 +150,11 @@ internal sealed class ManagerWindow : Window
         IsVisible = false,
         Height = 4,
     };
-    readonly Expander details = new() { Header = "Show details", IsExpanded = false };
+    readonly Expander details = new() { Header = T("Show details"), IsExpanded = false };
     readonly StackPanel inputs = new() { Spacing = 12 };
     readonly Expander sourceDetails = new()
     {
-        Header = "Source and installation folder",
+        Header = T("Source and installation folder"),
         IsExpanded = true,
     };
     readonly TextBlock sourceSummary = new()
@@ -176,27 +177,30 @@ internal sealed class ManagerWindow : Window
         assets.AddRange(request.Assets);
         ShowAssets();
         selected = new HashSet<string>(request.Packages);
-        Title = "WPILib Manager";
+        Title = T("WPILib Manager");
         Width = 940;
         Height = 780;
         MinWidth = 740;
         MinHeight = 640;
         folder.Text = request.Root;
         media.Text = request.Bundle ?? "";
-        Avalonia.Automation.AutomationProperties.SetName(folder, "Installation folder");
-        Avalonia.Automation.AutomationProperties.SetName(media, "Offline bundle ZIP");
-        Avalonia.Automation.AutomationProperties.SetName(source, "Package source");
-        Avalonia.Automation.AutomationProperties.SetName(profile, "Installation use case");
-        Avalonia.Automation.AutomationProperties.SetName(logs, "Operation log");
-        UiAccessibility.Text(status, "Operation status", announce: true);
-        UiAccessibility.Text(selectionSummary, "Package selection", announce: true);
-        Avalonia.Automation.AutomationProperties.SetName(progress, "Package operation in progress");
+        Avalonia.Automation.AutomationProperties.SetName(folder, T("Installation folder"));
+        Avalonia.Automation.AutomationProperties.SetName(media, T("Offline bundle ZIP"));
+        Avalonia.Automation.AutomationProperties.SetName(source, T("Package source"));
+        Avalonia.Automation.AutomationProperties.SetName(profile, T("Installation use case"));
+        Avalonia.Automation.AutomationProperties.SetName(logs, T("Operation log"));
+        UiAccessibility.Text(status, T("Operation status"), announce: true);
+        UiAccessibility.Text(selectionSummary, T("Package selection"), announce: true);
+        Avalonia.Automation.AutomationProperties.SetName(
+            progress,
+            T("Package operation in progress")
+        );
         source.SelectedIndex =
             request.Cached ? 3
             : request.Online ? 2
             : request.Bundle is not null ? 1
             : 0;
-        var browseFolder = new Button { Content = "Browse folder…" };
+        var browseFolder = new Button { Content = T("Browse folder…") };
         browseFolder.Click += async (_, _) =>
         {
             var paths = await StorageProvider.OpenFolderPickerAsync(
@@ -207,7 +211,7 @@ internal sealed class ManagerWindow : Window
                 folder.Text = paths[0].TryGetLocalPath();
             }
         };
-        var browseBundle = new Button { Content = "Browse bundle…" };
+        var browseBundle = new Button { Content = T("Browse bundle…") };
         browseBundle.Click += async (_, _) =>
         {
             var paths = await StorageProvider.OpenFilePickerAsync(
@@ -216,7 +220,7 @@ internal sealed class ManagerWindow : Window
                     AllowMultiple = false,
                     FileTypeFilter =
                     [
-                        new FilePickerFileType("Offline bundle") { Patterns = ["*.zip"] },
+                        new FilePickerFileType(T("Offline bundle")) { Patterns = ["*.zip"] },
                     ],
                 }
             );
@@ -226,7 +230,7 @@ internal sealed class ManagerWindow : Window
                 source.SelectedIndex = 1;
             }
         };
-        var browseAssets = new Button { Content = "Choose downloaded archives…" };
+        var browseAssets = new Button { Content = T("Choose downloaded archives…") };
         browseAssets.Click += async (_, _) =>
         {
             var paths = await StorageProvider.OpenFilePickerAsync(
@@ -235,7 +239,7 @@ internal sealed class ManagerWindow : Window
                     AllowMultiple = true,
                     FileTypeFilter =
                     [
-                        new FilePickerFileType("Upstream archives")
+                        new FilePickerFileType(T("Upstream archives"))
                         {
                             Patterns = ["*.zip", "*.tar.gz"],
                         },
@@ -247,27 +251,27 @@ internal sealed class ManagerWindow : Window
                     assets.Add(path);
             ShowAssets();
         };
-        var clearAssets = new Button { Content = "Clear archive selection" };
+        var clearAssets = new Button { Content = T("Clear archive selection") };
         clearAssets.Click += (_, _) =>
         {
             assets.Clear();
             ShowAssets();
         };
-        UiAccessibility.Text(assetSummary, "Selected upstream archives");
+        UiAccessibility.Text(assetSummary, T("Selected upstream archives"));
         Avalonia.Automation.AutomationProperties.SetName(
             upstreamDownloads,
-            "Required upstream downloads"
+            T("Required upstream downloads")
         );
         foreach (
             var (label, command) in new[]
             {
-                ("Check packages / updates", "verify"),
-                ("Install selected / profile", "install"),
-                ("Update selected (empty = all)", "update"),
-                ("Remove selected", "remove"),
-                ("Uninstall all packages", "uninstall"),
-                ("Clean download cache…", "clean-cache"),
-                ("Installed packages", "list"),
+                (T("Check packages / updates"), "verify"),
+                (T("Install selected / profile"), "install"),
+                (T("Update selected (empty = all)"), "update"),
+                (T("Remove selected"), "remove"),
+                (T("Uninstall all packages"), "uninstall"),
+                (T("Clean download cache…"), "clean-cache"),
+                (T("Installed packages"), "list"),
             }
         )
         {
@@ -279,18 +283,18 @@ internal sealed class ManagerWindow : Window
             actions.Children.Add(button);
         }
         var sourceInputs = new StackPanel { Spacing = 12 };
-        sourceInputs.Children.Add(new TextBlock { Text = "Installation folder" });
+        sourceInputs.Children.Add(new TextBlock { Text = T("Installation folder") });
         sourceInputs.Children.Add(Row(folder, browseFolder));
-        sourceInputs.Children.Add(new TextBlock { Text = "Package source" });
-        var networkSettings = new Button { Content = "Network settings…" };
+        sourceInputs.Children.Add(new TextBlock { Text = T("Package source") });
+        var networkSettings = new Button { Content = T("Network settings…") };
         networkSettings.Click += async (_, _) => await Launch("network-settings");
         sourceInputs.Children.Add(Row(source, networkSettings));
-        sourceInputs.Children.Add(new TextBlock { Text = "Offline bundle ZIP" });
+        sourceInputs.Children.Add(new TextBlock { Text = T("Offline bundle ZIP") });
         sourceInputs.Children.Add(Row(media, browseBundle));
         sourceInputs.Children.Add(
             new Expander
             {
-                Header = "Additional upstream downloads",
+                Header = T("Additional upstream downloads"),
                 Content = new StackPanel
                 {
                     Spacing = 8,
@@ -298,8 +302,9 @@ internal sealed class ManagerWindow : Window
                     {
                         new TextBlock
                         {
-                            Text =
-                                "Some packages require original archives downloaded separately. Choose those intact files for offline installation.",
+                            Text = T(
+                                "Some packages require original archives downloaded separately. Choose those intact files for offline installation."
+                            ),
                             TextWrapping = TextWrapping.Wrap,
                         },
                         upstreamDownloads,
@@ -318,11 +323,11 @@ internal sealed class ManagerWindow : Window
                 sourceSummary.IsVisible = !sourceDetails.IsExpanded;
             }
         };
-        UiAccessibility.Text(sourceSummary, "Package source and installation folder");
+        UiAccessibility.Text(sourceSummary, T("Package source and installation folder"));
         inputs.Children.Add(sourceDetails);
         inputs.Children.Add(sourceSummary);
         UpdateSourceSummary();
-        inputs.Children.Add(new TextBlock { Text = "Use case" });
+        inputs.Children.Add(new TextBlock { Text = T("Use case") });
         inputs.Children.Add(profile);
         inputs.Children.Add(selectionSummary);
         profile.SelectionChanged += (_, _) =>
@@ -341,7 +346,11 @@ internal sealed class ManagerWindow : Window
             RefreshSelection();
         };
         var packageScroll = new ScrollViewer { MaxHeight = 170, Content = packageList };
-        var showPackages = new CheckBox { Content = "Show individual packages", IsChecked = true };
+        var showPackages = new CheckBox
+        {
+            Content = T("Show individual packages"),
+            IsChecked = true,
+        };
         showPackages.IsCheckedChanged += (_, _) =>
             packageScroll.IsVisible = showPackages.IsChecked == true;
         inputs.Children.Add(showPackages);
@@ -350,15 +359,15 @@ internal sealed class ManagerWindow : Window
         retryOperation.Click += async (_, _) => await RetryOperation();
         ToolTip.SetTip(
             retryOperation,
-            "Checks the same source and selection again. Package changes require a new review."
+            T("Checks the same source and selection again. Package changes require a new review.")
         );
         Avalonia.Automation.AutomationProperties.SetName(
             retryOperation,
-            "Retry the previous operation"
+            T("Retry the previous operation")
         );
         Avalonia.Automation.AutomationProperties.SetName(
             cancelOperation,
-            "Cancel current operation"
+            T("Cancel current operation")
         );
         details.Content = logs;
         var header = new StackPanel
@@ -369,11 +378,11 @@ internal sealed class ManagerWindow : Window
             {
                 new TextBlock
                 {
-                    Text = "WPILib Manager",
+                    Text = T("WPILib Manager"),
                     FontSize = 28,
                     FontWeight = FontWeight.SemiBold,
                 },
-                new TextBlock { Text = "Package installation and maintenance", FontSize = 16 },
+                new TextBlock { Text = T("Package installation and maintenance"), FontSize = 16 },
             },
         };
         // Only the selection form scrolls. Status and actions must remain visible
@@ -423,11 +432,11 @@ internal sealed class ManagerWindow : Window
                 if (operationControl?.Cancel() == true)
                 {
                     cancelOperation.IsEnabled = false;
-                    status.Text = "Canceling… Waiting for verification and downloads to stop.";
+                    status.Text = T("Canceling… Waiting for verification and downloads to stop.");
                 }
                 else
                 {
-                    status.Text = "Finishing package changes. Keep this window open.";
+                    status.Text = T("Finishing package changes. Keep this window open.");
                 }
             }
         };
@@ -523,7 +532,7 @@ internal sealed class ManagerWindow : Window
             if (saved)
             {
                 InvalidateCatalog();
-                status.Text = "Network settings saved. Check the package source again.";
+                status.Text = T("Network settings saved. Check the package source again.");
             }
             return;
         }
@@ -537,8 +546,10 @@ internal sealed class ManagerWindow : Window
                 details.Focus();
                 status.Text =
                     command == "clean-cache"
-                        ? "Removing reviewed cache files. Please wait for cleanup to finish."
-                        : "Applying package changes. Cancellation is unavailable until this step finishes.";
+                        ? T("Removing reviewed cache files. Please wait for cleanup to finish.")
+                        : T(
+                            "Applying package changes. Cancellation is unavailable until this step finishes."
+                        );
             })
         );
         operationControl = control;
@@ -551,7 +562,7 @@ internal sealed class ManagerWindow : Window
         error = null;
         result = null;
         logs.Text = "";
-        status.Text = "Working…";
+        status.Text = T("Working…");
         var req = retry?.CreateRequest()
             ?? new Request
             {
@@ -650,7 +661,7 @@ internal sealed class ManagerWindow : Window
                 req.Bundle = null;
                 req.Online = false;
                 req.Cached = false;
-                status.Text = "Finding downloaded cache files for review…";
+                status.Text = T("Finding downloaded cache files for review…");
                 var plan = await Execute(
                     new Request
                     {
@@ -675,20 +686,23 @@ internal sealed class ManagerWindow : Window
                             ["changed"] = false,
                             ["cancelled"] = true,
                         };
-                        status.Text = "Cache cleanup canceled. No files were removed.";
+                        status.Text = T("Cache cleanup canceled. No files were removed.");
                         return;
                     }
                 }
                 req.ExpectedPlan = Files.Text(plan["plan_id"]);
                 req.ConfirmCacheCleanup = true;
                 result = await Execute(req);
-                status.Text =
-                    $"Removed {result["removed_files"]} cached file(s), {DiskSpace.Display(result["removed_bytes"]!.GetValue<long>())}. Installed packages and trust history are unchanged.";
+                status.Text = F(
+                    "Removed {0} cached file(s), {1}. Installed packages and trust history are unchanged.",
+                    result["removed_files"],
+                    DiskSpace.Display(result["removed_bytes"]!.GetValue<long>())
+                );
                 return;
             }
             if (command is "install" or "update" or "remove" or "uninstall")
             {
-                status.Text = "Preparing package changes for review…";
+                status.Text = T("Preparing package changes for review…");
                 var plan = await Execute(
                     new Request
                     {
@@ -725,17 +739,17 @@ internal sealed class ManagerWindow : Window
                             ["changed"] = false,
                             ["cancelled"] = true,
                         };
-                        status.Text = "Changes canceled. No packages were changed.";
+                        status.Text = T("Changes canceled. No packages were changed.");
                         return;
                     }
                     req.AcceptLicenses =
                         command is "remove" or "uninstall" || review.AcceptLicenses;
                     req.ExpectedPlan = Files.Text(plan["plan_id"]);
-                    status.Text = "Applying approved package changes…";
+                    status.Text = T("Applying approved package changes…");
                 }
             }
             result = await Execute(req);
-            status.Text = "Operation completed successfully.";
+            status.Text = T("Operation completed successfully.");
             if (result["packages"] is JsonObject packages)
             {
                 bool firstCatalog = catalog is null;
@@ -751,7 +765,14 @@ internal sealed class ManagerWindow : Window
                 upstreamDownloads.Text = string.Join(
                     Environment.NewLine + Environment.NewLine,
                     downloads.Select(d =>
-                        $"{Files.Text(d!["package"])}: {Files.Text(d["download_name"])} ({d["size"]} bytes)\n{Files.Text(d["url"])}\nSHA-256: {Files.Text(d["sha256"])}"
+                        F(
+                            "{0}: {1} ({2} bytes)\n{3}\nSHA-256: {4}",
+                            Files.Text(d!["package"]),
+                            Files.Text(d["download_name"]),
+                            d["size"],
+                            Files.Text(d["url"]),
+                            Files.Text(d["sha256"])
+                        )
                     )
                 );
                 var previousProfile =
@@ -787,7 +808,7 @@ internal sealed class ManagerWindow : Window
                     packageChoices.Add(id, box);
                     packageList.Children.Add(box);
                 }
-                var names = new[] { "Individual packages" }
+                var names = new[] { T("Individual packages") }
                     .Concat(profiles.Select(x => x.Key))
                     .ToArray();
                 renderingSelection = true;
@@ -806,13 +827,16 @@ internal sealed class ManagerWindow : Window
                 renderingSelection = false;
                 RefreshSelection();
                 status.Text = installedCatalog
-                    ? $"Showing {packages.Count} installed package(s) from local records. Select packages to remove, or check a source for installation and updates."
+                    ? F(
+                        "Showing {0} installed package(s) from local records. Select packages to remove, or check a source for installation and updates.",
+                        packages.Count
+                    )
                     : (
-                        command is "verify" or "check-updates" ? "Verified package catalog. "
+                        command is "verify" or "check-updates" ? T("Verified package catalog. ")
                         : result["changed"]?.GetValue<bool>() == false
-                            ? "No package changes were needed. "
-                        : "Operation completed successfully. "
-                    ) + $"{result["updates"]!.AsArray().Count} update(s) available.";
+                            ? T("No package changes were needed. ")
+                        : T("Operation completed successfully. ")
+                    ) + F("{0} update(s) available.", result["updates"]!.AsArray().Count);
             }
             else if (result["inventory"] is JsonObject inventory && catalog is not null)
             {
@@ -834,8 +858,9 @@ internal sealed class ManagerWindow : Window
                 ["cancelled"] = true,
             };
             OfferRetry(req, control);
-            status.Text =
-                "Canceled. No packages were changed. Download progress is saved for retry.";
+            status.Text = T(
+                "Canceled. No packages were changed. Download progress is saved for retry."
+            );
         }
         catch (Exception e)
         {
@@ -848,9 +873,11 @@ internal sealed class ManagerWindow : Window
             error = e.Message;
             status.Text =
                 command == "clean-cache"
-                    ? "Cache cleanup did not finish. Installed packages are unchanged. Open details, then retry to review the remaining cache files."
-                    : "Unable to complete: "
-                        + OperationFailure.Summary(e, control.HasStartedApplying);
+                    ? T(
+                        "Cache cleanup did not finish. Installed packages are unchanged. Open details, then retry to review the remaining cache files."
+                    )
+                    : T("Unable to complete: ")
+                        + T(OperationFailure.Summary(e, control.HasStartedApplying));
             // Keep the full error available when the persistent status needs to
             // truncate a long path or diagnostic to fit a small window.
             logs.Text += e + Environment.NewLine;
@@ -891,13 +918,13 @@ internal sealed class ManagerWindow : Window
         retryIntent = new OperationRetry(request);
         retryOperation.Content = request.Command switch
         {
-            "install" => "Retry installation",
-            "update" => "Retry update",
-            "remove" => "Retry removal",
-            "uninstall" => "Retry uninstall",
-            "clean-cache" => "Retry cache cleanup",
-            "list" => "Reload installed packages",
-            _ => "Retry package check",
+            "install" => T("Retry installation"),
+            "update" => T("Retry update"),
+            "remove" => T("Retry removal"),
+            "uninstall" => T("Retry uninstall"),
+            "clean-cache" => T("Retry cache cleanup"),
+            "list" => T("Reload installed packages"),
+            _ => T("Retry package check"),
         };
         retryOperation.IsVisible = true;
     }
@@ -922,22 +949,24 @@ internal sealed class ManagerWindow : Window
         if (operationControl?.Cancel() == true)
         {
             cancelOperation.IsEnabled = false;
-            status.Text = "Canceling… Waiting for verification and downloads to stop.";
+            status.Text = T("Canceling… Waiting for verification and downloads to stop.");
         }
     }
 
     string PackageLabel(string id, JsonNode package, JsonObject inventory)
     {
+        var name = package["name"]?.GetValue<string>() ?? id;
         var installed = inventory[id]?.GetValue<string>();
         if (installedCatalog)
         {
-            return (package["name"]?.GetValue<string>() ?? id)
-                + (installed is null ? " — not installed" : " — installed " + installed);
+            return installed is null
+                ? F("{0} — not installed", name)
+                : F("{0} — installed {1}", name, installed);
         }
-        return (package["name"]?.GetValue<string>() ?? id)
-            + " — available "
-            + Files.Text(package["version"])
-            + (installed is null ? "; not installed" : "; installed " + installed);
+        var available = Files.Text(package["version"]);
+        return installed is null
+            ? F("{0} — available {1}; not installed", name, available)
+            : F("{0} — available {1}; installed {2}", name, available, installed);
     }
 
     void ShowAssets()
@@ -945,16 +974,16 @@ internal sealed class ManagerWindow : Window
         ClearRetry();
         assetSummary.Text =
             assets.Count == 0
-                ? "No local archives selected. Verified cached archives can also be used."
+                ? T("No local archives selected. Verified cached archives can also be used.")
                 : string.Join(Environment.NewLine, assets.Select(Path.GetFileName));
     }
 
     void UpdateSourceSummary()
     {
         var sourceName = installedCatalog
-            ? "Installed packages (local records)"
-            : source.SelectedItem?.ToString() ?? "Last installation source";
-        var summary = sourceName + " • " + folder.Text;
+            ? T("Installed packages (local records)")
+            : source.SelectedItem?.ToString() ?? T("Last installation source");
+        var summary = F("{0} • {1}", sourceName, folder.Text);
         if (!installedCatalog && source.SelectedIndex == 1 && !string.IsNullOrEmpty(media.Text))
         {
             summary += Environment.NewLine + Path.GetFileName(media.Text);
@@ -981,10 +1010,12 @@ internal sealed class ManagerWindow : Window
         selected.Clear();
         packageChoices.Clear();
         packageList.Children.Clear();
-        profile.ItemsSource = new[] { "Individual packages" };
+        profile.ItemsSource = new[] { T("Individual packages") };
         profile.SelectedIndex = 0;
         selectionSummary.Text = "";
-        status.Text = "Source or installation folder changed. Check the available packages again.";
+        status.Text = T(
+            "Source or installation folder changed. Check the available packages again."
+        );
     }
 
     void RefreshSelection()
@@ -998,7 +1029,9 @@ internal sealed class ManagerWindow : Window
         renderingSelection = true;
         foreach (var (id, box) in packageChoices)
         {
-            var label = (string)box.Tag! + (required.Contains(id) ? " — required" : "");
+            var label = required.Contains(id)
+                ? F("{0} — required", (string)box.Tag!)
+                : (string)box.Tag!;
             ((TextBlock)box.Content!).Text = label;
             Avalonia.Automation.AutomationProperties.SetName(box, label);
             box.IsChecked = included.Contains(id);
@@ -1006,19 +1039,26 @@ internal sealed class ManagerWindow : Window
             ToolTip.SetTip(
                 box,
                 required.Contains(id)
-                    ? "Required for installation by your selected packages. Deselect the dependent package to omit this dependency."
-                    : "Explicit choice. Required dependencies are included automatically for installation and updates."
+                    ? T(
+                        "Required for installation by your selected packages. Deselect the dependent package to omit this dependency."
+                    )
+                    : T(
+                        "Explicit choice. Required dependencies are included automatically for installation and updates."
+                    )
             );
             Avalonia.Automation.AutomationProperties.SetHelpText(
                 box,
                 required.Contains(id)
-                    ? "Automatically required dependency"
-                    : "Explicit package choice"
+                    ? T("Automatically required dependency")
+                    : T("Explicit package choice")
             );
         }
         renderingSelection = false;
-        selectionSummary.Text =
-            $"{selection.Roots.Count} selected; {required.Count} required dependencies included for install/update. Removal affects explicit choices only.";
+        selectionSummary.Text = F(
+            "{0} selected; {1} required dependencies included for install/update. Removal affects explicit choices only.",
+            selection.Roots.Count,
+            required.Count
+        );
     }
 
     int WaylandSurfaceCount()
@@ -1075,6 +1115,7 @@ internal sealed class ManagerWindow : Window
             ["result"] = result?.DeepClone(),
             ["error"] = error,
             ["status_text"] = status.Text,
+            ["ui_language"] = Wpilib.Installer.Ui.UiText.Language,
             ["accessible_status"] = UiAccessibility.Name(status),
             ["source_details_expanded"] = sourceDetails.IsExpanded,
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),

@@ -8,6 +8,13 @@
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../app/UiText.cs" Link="UiText.cs" />
+        <EmbeddedResource
+            Include="../app/translations/*.json"
+            LogicalName="wpilib.ui.%(Filename).json"
+        />
+    </ItemGroup>
+    <ItemGroup>
         <ProjectReference Include="../core/Core.csproj" />
     </ItemGroup>
     <ItemGroup>

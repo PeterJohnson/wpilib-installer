@@ -77,6 +77,21 @@ acceptance is still needed for the current launcher's extraction, NativeAOT/trim
 retained maintenance, private Qt runtime and platform integration. Startup-only
 checks exercise empty layouts; use the fixture mode to inspect populated screens.
 
+## UI text resources
+
+Keep source English readable using `T("Message")` or `F("Message {0}", value)` in
+GUI code. Use complete sentence templates so translators can reorder arguments.
+Run `python tools/ui_catalog.py` after changing UI text; CI checks that the embedded
+English catalog matches source messages. Only the GUI translates core error summaries.
+Use UTF-8 JSON in `client/app/translations/`; catalogs are embedded in NativeAOT and
+must retain format argument indices. Protocol values and publisher-owned text stay unchanged.
+
+Use `--language qps-ploc` with `tools/dev_ui.py` to capture expanded/accented text.
+Inspect populated reviews and minimum-size windows as well as startup. This test
+language requires automated report mode. English is currently the only shipped
+human language; adding translations does not establish native screen-reader,
+right-to-left or locale-formatting acceptance.
+
 ## Client build and local checks
 
 ```sh

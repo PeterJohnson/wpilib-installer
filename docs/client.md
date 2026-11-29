@@ -62,6 +62,22 @@ These tests cover framework navigation and labeling, not screen-reader speech,
 OS accessibility bridges, physical keyboard layouts or high-contrast behavior.
 Those platform acceptance items remain release work.
 
+## UI language resources
+
+The first UI ships in English. Application-owned labels, review text and short
+error summaries use an embedded JSON catalog, with source English as the fallback.
+`--ui-language en` selects it explicitly; it does not change CLI JSON, package IDs,
+versions, signed publisher data, license documents or diagnostic logs. Formatting
+currently remains invariant, keeping the native application independent of ICU or
+installed language packs. Human translations, locale-specific formatting and
+right-to-left layout still need implementation and native platform review.
+
+Additional reviewed catalogs can be embedded in a new client build. They must
+preserve the source message's argument indices, though arguments may be reordered.
+There is no downloaded UI-text mechanism. The development-only `qps-ploc` language
+expands/accentuates English to expose wrapping problems and requires a UI test report;
+it is not a translation or a supported user language.
+
 ## Acceptance workflows
 
 - `client.yml` builds all four NativeAOT targets with warnings as errors and runs offline lifecycle, online/cache, TUF, archival and external-sidecar checks. Linux adds networkless headless containers and fresh Ubuntu Desktop VM checks.

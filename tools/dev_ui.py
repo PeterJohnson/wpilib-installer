@@ -37,6 +37,7 @@ def arguments(argv=None):
     parser.add_argument('--build-only', action='store_true')
     parser.add_argument('--no-restore', action='store_true',
                         help='Skip NuGet restore after the first successful build with these settings')
+    parser.add_argument('--language', help='Embedded UI language; qps-ploc expands text for automated layout checks')
     return parser.parse_args(argv)
 
 
@@ -51,6 +52,8 @@ def launch_arguments(args):
     work = args.work.resolve()
     root = (args.root or work / 'installation').resolve()
     command = ['--root', str(root)]
+    if args.language:
+        command += ['--ui-language', args.language]
     if args.cancel_on:
         if args.report is None:
             raise ValueError('--cancel-on requires --report')

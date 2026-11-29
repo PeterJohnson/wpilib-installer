@@ -19,41 +19,44 @@ internal sealed class OperationReviewWindow : Window
     {
         var operation = Files.Text(plan["operation"]);
         bool removal = operation is "remove" or "uninstall";
-        Title = removal ? "Review package removal" : "Review package changes";
+        Title = removal ? T("Review package removal") : T("Review package changes");
         Width = 740;
         Height = 620;
         MinWidth = 600;
-        MinHeight = 460;
+        MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var changes = new StackPanel { Spacing = 10 };
-        AutomationProperties.SetName(changes, "Package changes including required dependencies");
+        AutomationProperties.SetName(changes, T("Package changes including required dependencies"));
         foreach (var row in plan["changes"]!.AsArray())
         {
             var action = Files.Text(row!["action"]);
             var label = action switch
             {
-                "install" => "Install",
-                "update" => "Update",
-                "remove" => "Remove",
-                _ => "Keep",
+                "install" => T("Install"),
+                "update" => T("Update"),
+                "remove" => T("Remove"),
+                _ => T("Keep"),
             };
             var version =
                 action == "update"
-                    ? $"{Files.Text(row["installed"])} → {Files.Text(row["available"])}"
+                    ? F("{0} → {1}", Files.Text(row["installed"]), Files.Text(row["available"]))
                     : Files.Text(row["available"] ?? row["installed"]);
             changes.Children.Add(
                 new TextBlock
                 {
-                    Text = $"{label}: {Files.Text(row["name"])} ({version})",
+                    Text = F("{0}: {1} ({2})", label, Files.Text(row["name"]), version),
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
         }
         var payload = plan["selected_payload_bytes"]!.GetValue<long>();
         var size = plan["payload_sizes_complete"]!.GetValue<bool>()
-            ? $"Selected package contents: {payload / (1024.0 * 1024):N1} MiB. Temporary working space is additional."
-            : "The catalog does not include complete package sizes.";
+            ? F(
+                "Selected package contents: {0:N1} MiB. Temporary working space is additional.",
+                payload / (1024.0 * 1024)
+            )
+            : T("The catalog does not include complete package sizes.");
         var storage = plan["storage"]?.AsObject();
         var storageReady = storage?["sufficient"]?.GetValue<bool>() ?? true;
         if (storage is not null)
@@ -63,15 +66,22 @@ internal sealed class OperationReviewWindow : Window
                 storage["filesystems"]!
                     .AsArray()
                     .Select(volume =>
-                        $"{Files.Text(volume!["path"])}: approximately {DiskSpace.Display(volume["required_bytes"]!.GetValue<long>())} more needed; {DiskSpace.Display(volume["available_bytes"]!.GetValue<long>())} available."
+                        F(
+                            "{0}: approximately {1} more needed; {2} available.",
+                            Files.Text(volume!["path"]),
+                            DiskSpace.Display(volume["required_bytes"]!.GetValue<long>()),
+                            DiskSpace.Display(volume["available_bytes"]!.GetValue<long>())
+                        )
                     )
             );
             size +=
                 Environment.NewLine
                 + (
                     storageReady
-                        ? "Includes working-space allowances. Free space is checked again before applying changes."
-                        : "Free space or choose another location before applying changes."
+                        ? T(
+                            "Includes working-space allowances. Free space is checked again before applying changes."
+                        )
+                        : T("Free space or choose another location before applying changes.")
                 );
         }
         var prerequisites = plan["archive_prerequisites"];
@@ -80,7 +90,11 @@ internal sealed class OperationReviewWindow : Window
             changes.Children.Add(
                 new TextBlock
                 {
-                    Text = $"{Files.Text(row!["download_name"])}: {Files.Text(row["status"])}",
+                    Text = F(
+                        "{0}: {1}",
+                        Files.Text(row!["download_name"]),
+                        Files.Text(row["status"])
+                    ),
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
@@ -88,25 +102,30 @@ internal sealed class OperationReviewWindow : Window
             changes.Children.Add(
                 new TextBlock
                 {
-                    Text =
-                        "Return to the main window and choose the required downloaded archives. Missing or corrupt files cannot be installed offline.",
+                    Text = T(
+                        "Return to the main window and choose the required downloaded archives. Missing or corrupt files cannot be installed offline."
+                    ),
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
         changes.Children.Add(new TextBlock { Text = size, TextWrapping = TextWrapping.Wrap });
         acceptance = new CheckBox
         {
-            Content = "I have reviewed and accept the selected packages’ licenses.",
+            Content = new TextBlock
+            {
+                Text = T("I have reviewed and accept the selected packages’ licenses."),
+                TextWrapping = TextWrapping.Wrap,
+            },
             IsChecked = accepted,
             IsVisible = !removal,
         };
         var apply = new Button
         {
-            Content = removal ? "Remove packages" : "Apply changes",
+            Content = removal ? T("Remove packages") : T("Apply changes"),
             IsDefault = true,
             IsEnabled = storageReady && archivesReady && (removal || accepted),
         };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var cancel = new Button { Content = T("Cancel"), IsCancel = true };
         acceptance.IsCheckedChanged += (_, _) =>
             apply.IsEnabled = storageReady && archivesReady && (removal || AcceptLicenses);
         apply.Click += (_, _) => Close(true);
@@ -139,8 +158,10 @@ internal sealed class OperationReviewWindow : Window
                         new TextBlock
                         {
                             Text = removal
-                                ? "Your own files and the maintenance application will remain."
-                                : "Required dependencies are included below. No package changes have been applied yet.",
+                                ? T("Your own files and the maintenance application will remain.")
+                                : T(
+                                    "Required dependencies are included below. No package changes have been applied yet."
+                                ),
                             TextWrapping = TextWrapping.Wrap,
                         },
                     },
@@ -152,12 +173,12 @@ internal sealed class OperationReviewWindow : Window
         var documentPicker = new ComboBox
         {
             ItemsSource = documents
-                .Select(d => $"{Files.Text(d!["package_name"])} — {Files.Text(d["name"])}")
+                .Select(d => F("{0} — {1}", Files.Text(d!["package_name"]), Files.Text(d["name"])))
                 .ToArray(),
             SelectedIndex = documents.Count > 0 ? 0 : -1,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        AutomationProperties.SetName(documentPicker, "License document");
+        AutomationProperties.SetName(documentPicker, T("License document"));
         var licenseText = new TextBox
         {
             IsReadOnly = true,
@@ -166,9 +187,9 @@ internal sealed class OperationReviewWindow : Window
             Text =
                 documents.Count > 0
                     ? Files.Text(documents[0]!["text"])
-                    : "No license acceptance is required to remove packages.",
+                    : T("No license acceptance is required to remove packages."),
         };
-        AutomationProperties.SetName(licenseText, "License terms and notices");
+        AutomationProperties.SetName(licenseText, T("License terms and notices"));
         documentPicker.SelectionChanged += (_, _) =>
         {
             if (documentPicker.SelectedIndex >= 0)
@@ -186,24 +207,28 @@ internal sealed class OperationReviewWindow : Window
         Grid.SetRow(licenseText, 1);
         licensePane.Children.Add(licenseText);
         var changesScroll = new ScrollViewer { Content = changes, Focusable = true };
-        AutomationProperties.SetName(changesScroll, "Package changes");
+        AutomationProperties.SetName(changesScroll, T("Package changes"));
         var tabs = new TabControl
         {
             Items =
             {
-                new TabItem { Header = "Package changes", Content = changesScroll },
                 new TabItem
                 {
-                    Header = "Licenses and notices",
+                    Header = new TextBlock { Text = T("Package changes"), FontSize = 14 },
+                    Content = changesScroll,
+                },
+                new TabItem
+                {
+                    Header = new TextBlock { Text = T("Licenses and notices"), FontSize = 14 },
                     Content = licensePane,
                     IsVisible = !removal,
                 },
             },
         };
-        AutomationProperties.SetName(tabs, "Package changes and licenses");
+        AutomationProperties.SetName(tabs, T("Package changes and licenses"));
         AutomationProperties.SetHelpText(
             tabs,
-            "Control+Tab switches review tabs; Escape cancels without applying changes."
+            T("Control+Tab switches review tabs; Escape cancels without applying changes.")
         );
         AddHandler(
             KeyDownEvent,
@@ -234,8 +259,10 @@ internal sealed class OperationReviewWindow : Window
                 new TextBlock
                 {
                     Text = storageReady
-                        ? "Free space checked. Requirements are shown under Package changes."
-                        : "Not enough free space. Review the requirements under Package changes.",
+                        ? T("Free space checked. Requirements are shown under Package changes.")
+                        : T(
+                            "Not enough free space. Review the requirements under Package changes."
+                        ),
                     TextWrapping = TextWrapping.Wrap,
                 },
                 acceptance,
@@ -297,6 +324,10 @@ internal sealed class OperationReviewWindow : Window
                     await Task.Delay(150);
                     UpdateLayout();
                     Capture("review-compact.png");
+                    Archive.Require(
+                        removal || licenseText.Bounds.Height >= 60,
+                        "License text has no readable viewport at the minimum window size"
+                    );
                     var footerOrigin = footer.TranslatePoint(new Point(0, 0), this);
                     Archive.Require(
                         footerOrigin is Point point

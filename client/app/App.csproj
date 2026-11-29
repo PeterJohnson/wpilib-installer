@@ -31,6 +31,9 @@
             Condition="'$(ManagerAssets)' != ''"
         />
     </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="translations/*.json" LogicalName="wpilib.ui.%(Filename).json" />
+    </ItemGroup>
     <Target Name="RequirePublishAssets" BeforeTargets="PrepareForPublish">
         <Error
             Condition="'$(ManagerAssets)' == ''"

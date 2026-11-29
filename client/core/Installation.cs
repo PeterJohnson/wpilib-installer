@@ -20,6 +20,7 @@ public sealed class Request
     public string? NetworkSettingsPath { get; set; }
     public string? ProxyUsername { get; set; }
     public string? ProxyPasswordEnvironment { get; set; }
+    public string? UiLanguage { get; set; }
     public string? UiReport { get; set; }
     public string? UiCommand { get; set; }
     public string? UiCancelOn { get; set; }
@@ -33,6 +34,9 @@ public sealed class Request
                 ++i < args.Length ? args[i] : throw new IOException("Missing argument value");
             switch (args[i])
             {
+                case "--ui-language":
+                    r.UiLanguage = Value();
+                    break;
                 case "--network-config":
                     r.NetworkSettingsPath = Value();
                     break;
