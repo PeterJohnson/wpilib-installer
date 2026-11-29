@@ -128,8 +128,9 @@ Network settings dialog. Wayland checks remove `DISPLAY` so they cannot silently
 pass through X11. Native CI runs both backends; the stock Ubuntu Desktop VM harness
 also requires both probes using preinstalled OS accessibility libraries, without
 adding guest packages. Local Linux NativeAOT checks pass on both backends; the
-Wayland bridge passed native acceptance on all four targets. Clean-desktop
-acceptance is being repeated after isolating the probe's AT-SPI runtime socket.
+Wayland bridge passed native acceptance on all four targets and clean Ubuntu
+24.04/26.04 Desktop acceptance on both display backends. The probes use private
+runtime sockets and explicit bus addresses to avoid the real desktop's AT-SPI bus.
 Managed checks alone do not close this gate.
 
 Fresh cross-platform native acceptance is required after changing the framework
