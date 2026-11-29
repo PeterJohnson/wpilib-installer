@@ -2,7 +2,7 @@ name: Cache installer build dependencies
 description: Cache public pinned tooling and NuGet packages, never package payloads or trust keys
 inputs:
   nuget:
-    description: Restore packages for a native client build
+    description: Share and cache packages for a Linux native client build
     default: 'true'
 runs:
   using: composite
@@ -13,7 +13,9 @@ runs:
         path: .tools/ifw-downloads
         key: ifw-v1-${{ runner.os }}-${{ hashFiles('tools/ifw-lock.json') }}
     - name: Select shared host and container NuGet cache
-      if: inputs.nuget == 'true'
+      # Expanded native caches are 700-820 MB. On Windows/macOS, measured
+      # restore overhead exceeds a fresh NuGet restore from the public CDN.
+      if: inputs.nuget == 'true' && runner.os == 'Linux'
       shell: bash
       run: |
         python - <<'PYTHON'
@@ -25,7 +27,7 @@ runs:
             env.write('NUGET_PACKAGES=' + str(cache) + '\n')
         PYTHON
     - name: Restore NuGet packages
-      if: inputs.nuget == 'true'
+      if: inputs.nuget == 'true' && runner.os == 'Linux'
       uses: actions/cache@v4
       with:
         path: .tools/nuget
