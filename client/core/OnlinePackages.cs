@@ -142,12 +142,13 @@ public static class OnlinePackages
             var revision = record["revision"]!.GetValue<long>();
             Archive.Require(
                 revision > previous
-                    && record["schema"]!.GetValue<int>() == 1
+                    && record["schema"]!.GetValue<int>() is 1 or 2
                     && Files.Text(record["publisher"]) == publisher,
                 "Invalid publisher history"
             );
             previous = revision;
             Bundle.Scope(record, registry);
+            ExternalAssets.ValidateRelease(record, policy, development);
             foreach (var package in record["packages"]!.AsArray())
             {
                 LicenseMetadata.Validate(package!["licenses"]);
@@ -393,7 +394,8 @@ public static class OnlinePackages
                 identity,
                 references,
                 true,
-                log
+                log,
+                dev
             );
             bundle.Remote = remote;
             // Advance application-level acceptance only after the combined catalog validates.
@@ -453,11 +455,26 @@ public static class OnlinePackages
         string cache,
         JsonObject source,
         bool cacheOnly,
-        Action<string> log
+        Action<string> log,
+        IReadOnlyList<string>? assets = null
     )
     {
         foreach (var file in bundle.RequiredFiles(selected))
         {
+            if (file.External is not null)
+            {
+                await ExternalAssets.Materialize(
+                    file,
+                    cache,
+                    Storage.Under(bundle.Repositories[file.Publisher], file.Name),
+                    assets ?? [],
+                    !cacheOnly,
+                    source["allow_loopback_http"]?.GetValue<bool>() == true,
+                    bundle.Registry["repositories"]![file.Publisher]!,
+                    log
+                );
+                continue;
+            }
             var remote = bundle.Remote![file.Publisher]!;
             log("Verifying/download " + file.Publisher + "/" + file.Name);
             await VerifiedFile(

@@ -194,7 +194,7 @@ public static class Archive
             ["sha256"] = hash,
         };
         Require(
-            manifest["schema"]!.GetValue<int>() == 3
+            manifest["schema"]!.GetValue<int>() is 3 or 4
                 && JsonNode.DeepEquals(manifest["registry"], identity),
             "bundle registry mismatch"
         );

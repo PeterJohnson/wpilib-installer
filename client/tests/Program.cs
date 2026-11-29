@@ -360,3 +360,4 @@ DiskSpaceTests.Run();
 await DownloadTests.Run();
 
 InstallationStateTests.Run();
+await ExternalAssetTests.Run();

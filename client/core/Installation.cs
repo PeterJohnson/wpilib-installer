@@ -11,6 +11,7 @@ public sealed class Request
     public string Root { get; set; } = Installation.DefaultRoot();
     public string? Bundle { get; set; }
     public List<string> Packages { get; set; } = [];
+    public List<string> Assets { get; set; } = [];
     public string? Profile { get; set; }
     public bool Online { get; set; }
     public bool Cached { get; set; }
@@ -41,6 +42,9 @@ public sealed class Request
                     break;
                 case "--bundle":
                     r.Bundle = Value();
+                    break;
+                case "--asset":
+                    r.Assets.Add(Value());
                     break;
                 case "--package":
                     r.Packages.Add(Value());
@@ -475,6 +479,12 @@ public static class Installation
                 selected,
                 bundle.Identity
             );
+            plan["archive_prerequisites"] = ExternalAssets.Prerequisites(
+                bundle.RequiredFiles(command == "remove" ? new HashSet<string>() : selected),
+                onlineCache,
+                request.Assets,
+                online && !request.Cached
+            );
             plan["storage"] = SpaceForOperation(
                 root,
                 command,
@@ -484,7 +494,8 @@ public static class Installation
                 snapshot,
                 hash,
                 state is null,
-                onlineCache
+                onlineCache,
+                assets: request.Assets
             );
             if (preview)
             {
@@ -504,8 +515,25 @@ public static class Installation
                     onlineCache,
                     source,
                     request.Cached,
-                    log
+                    log,
+                    request.Assets
                 );
+            }
+            else if (command != "remove")
+            {
+                foreach (
+                    var file in bundle.RequiredFiles(selected).Where(f => f.External is not null)
+                )
+                    await ExternalAssets.Materialize(
+                        file,
+                        onlineCache,
+                        Storage.Under(bundle.Repositories[file.Publisher], file.Name),
+                        request.Assets,
+                        false,
+                        source["allow_loopback_http"]?.GetValue<bool>() == true,
+                        bundle.Registry["repositories"]![file.Publisher]!,
+                        log
+                    );
             }
             // Recheck after downloads: a file may have appeared since the review.
             InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
@@ -584,7 +612,8 @@ public static class Installation
         string? hash,
         bool fresh,
         string? onlineCache = null,
-        bool includeTransfers = true
+        bool includeTransfers = true,
+        IReadOnlyList<string>? assets = null
     )
     {
         var parent = Path.GetDirectoryName(root)!;
@@ -592,6 +621,7 @@ public static class Installation
         long newFiles = 0,
             backupFiles = 0,
             archives = 0,
+            staging = 0,
             cache = 0;
         bool adding = command is "install" or "update";
         long Payload(JsonNode? package)
@@ -628,11 +658,16 @@ public static class Installation
                 var size = file.Record["size"]!.GetValue<long>();
                 archives = checked(archives + size + 4096);
                 var digest = Files.Text(file.Record["sha256"]);
+                if (includeTransfers && (bundle.Remote is not null || file.External is not null))
+                    staging = checked(staging + size + 4096);
                 if (
-                    bundle.Remote is not null
+                    (bundle.Remote is not null || file.External is not null)
                     && includeTransfers
                     && hashes.Add(digest)
-                    && !File.Exists(Path.Combine(onlineCache!, "objects", digest))
+                    && (
+                        !File.Exists(Path.Combine(onlineCache!, "objects", digest))
+                        || file.External is not null && assets is { Count: > 0 }
+                    )
                 )
                 {
                     // Incomplete resumable files are deliberately not credited.
@@ -675,11 +710,11 @@ public static class Installation
                 checked(engine + runtime + archives + 8L * 1024 * 1024)
             ),
             new SpaceRequest(
-                "Temporary extraction and online staging",
+                "Temporary extraction and archive staging",
                 temporary,
-                checked(newFiles + (bundle?.Remote is not null && includeTransfers ? archives : 0))
+                checked(newFiles + staging)
             ),
-            new SpaceRequest("Verified online download cache", onlineCache ?? parent, cache),
+            new SpaceRequest("Verified package archive cache", onlineCache ?? parent, cache),
         ]);
     }
 
@@ -718,6 +753,7 @@ public static class Installation
             ["updates"] = updates,
             ["packages"] = bundle.Packages.DeepClone(),
             ["profiles"] = bundle.Registry["profiles"]!.DeepClone(),
+            ["external_downloads"] = ExternalAssets.Downloads(bundle.RepositoryFiles),
             ["registry"] = bundle.Identity.DeepClone(),
             ["bundle_sha256"] = hash,
         };

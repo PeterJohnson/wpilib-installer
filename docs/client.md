@@ -10,6 +10,19 @@ Online operations authenticate the registry and each publisher repository, downl
 
 Offline bundles preserve their registry revision and independent indefinite archival authorization. Old media cannot reset online rollback floors. An offline installation can later use online updates. The client retains its public application and verified media/caches so maintenance works after original downloads and USB media are removed.
 
+Packages may declare upstream archives that must be downloaded separately rather
+than hosted in publisher repositories. Release schema 2 and offline bundle schema
+4 bind each direct URL, browser filename, length and SHA-256 to the signed publisher
+release and registry's exact origin allowlist. Only Qt data archives may use this
+path; trust metadata and scripts remain publisher-hosted. The browser page lists
+additional downloads, and the GUI accepts their intact ZIP/tar.gz files. CLI users
+supply repeated `--asset PATH` arguments. Both use the same bounded, verified cache
+import and private staging before Qt runs. Offline operations never fetch a missing
+sidecar. Package selection and removal do not require unrelated archives. Online
+updates can fetch a newer archive directly, with redirects rejected, and retain it
+for subsequent cache-only maintenance. The operation review lists missing/corrupt
+prerequisites and prevents applying an incomplete offline selection.
+
 Before changing packages, the client rejects new payload paths that already contain user files, directories blocking file paths, and unexpected links/reparse points in affected paths at or beneath the installation root. It repeats this check after downloads. Manager/Qt metadata paths cannot be owned by publisher packages. These preflight checks are not a filesystem transaction or protection against concurrent local changes; interrupted-operation recovery remains work.
 
 `remove` removes selected packages while enforcing installed dependencies. `uninstall` removes all packages from local Qt records without repository access, preserving user-created files, the maintenance application and caches for reinstall. Explicit confirmation is required. Complete manager/cache removal remains release work.
@@ -28,7 +41,7 @@ The GUI supports source/folder/media selection, registry-defined profiles, indiv
 
 ## Acceptance workflows
 
-- `client.yml` builds all four NativeAOT targets with warnings as errors and runs offline lifecycle, online/cache, TUF and archival checks. Linux adds networkless headless containers and fresh Ubuntu Desktop VM checks.
+- `client.yml` builds all four NativeAOT targets with warnings as errors and runs offline lifecycle, online/cache, TUF, archival and external-sidecar checks. Linux adds networkless headless containers and fresh Ubuntu Desktop VM checks.
 - `client-offline.yml` and `client-online.yml` run extended fixture and real Elastic/AdvantageScope lifecycle suites.
 - `desktop-real.yml` packages pinned dashboard upgrades and tests fresh Ubuntu Desktop installations under native Wayland and X11.
 - `tooling.yml` and `dashboard-releases.yml` verify publication tooling and native exact-package release gates.
@@ -36,6 +49,16 @@ The GUI supports source/folder/media selection, registry-defined profiles, indiv
 Trust checks are maintained in `tools/client_trust_checks.py` and `tools/client_policy_checks.py`, invoked through `tools/check_client_trust.py`. They exercise signed fixtures, verified-cache failures, rollback and expiry, resumable long root histories, dynamic publishers, independent archival authority and canonical encoding. Online fixture generation reuses the same signed-root generator.
 
 Offline CI tests deny network access, delete the original application/media and verify retained maintenance, uninstall and reinstall. GUI lifecycle checks verify package labels across catalog checks and modifications in the same window, including the empty inventory after uninstall. Online tests include offline-to-online upgrades, on-demand payloads, unavailable-origin fallback and server-off uninstall. Real-package tests verify payload bytes, modes, symlinks, obsolete-file removal and Qt inventory; they do not launch dashboard applications.
+
+`tools/check_client_sidecars.py` exercises signed synthetic upstream ZIPs through
+the delivered app: tools-only selection without sidecars, missing/wrong-file
+rejection, GUI prerequisite review, install/upgrade, obsolete-file removal and
+retained maintenance after the original application and media are deleted. Its
+separate online phase verifies independent TUF publisher discovery, direct URL
+fetching, rejected redirects, unchanged offline registry provenance and retained
+online archive reuse. Offline CI denies network access with the same native
+isolation used by ordinary bundle acceptance. These are archive protocol checks;
+real Microsoft editor and extension/layout acceptance is still required.
 
 CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Windows/macOS hosted-runner checks use PATH isolation and dependency audits; pristine desktop validation remains a release gate. Linux VM/container conditions and graphics-library isolation are described in the [runtime contract](self-contained-runtime.md).
 

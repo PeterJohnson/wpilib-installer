@@ -8,11 +8,22 @@ The selected client is one NativeAOT executable (one `.app` on macOS), containin
 - `core/Bundle.cs`, `Files.cs`: bundle verification, safe extraction, inventory, ownership and dependency planning.
 - `core/OnlinePackages.cs`: authenticated registry/publisher selection, compatibility and bounded payload downloads.
 - `core/CatalogStore.cs`, `Online.cs`, `TrustHistory.cs`: current-clock TUF verification, signed rollback checkpoints, historical proof authentication, resumable roots and verified caches.
+- `core/ExternalAssets.cs`: authenticated direct upstream archives, offline sidecar imports and prerequisites.
 - `core/Archive.cs`: independent indefinite archival authority; never bypasses online expiry.
 
 `Tuf` 1.1.1 verifies online metadata and root thresholds. Historical cache proofs are authenticated from the original pin through the library's public threshold verifier, solely to establish rollback history; obtaining a usable view still requires a new current-clock `TufClient` verification. No cached root becomes an independent trust anchor.
 
 Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`; source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Mutations require `--accept-licenses`. `uninstall` removes every package from installed records without contacting repositories, preserving user files, the manager and caches; this supports later reinstall. A complete manager/cache removal command remains future work.
+
+For packages with separately supplied upstream archives, add repeated `--asset PATH`
+arguments or use **Additional upstream downloads** in the GUI. The archive must
+match the signed size and SHA-256; browser-renamed files are accepted by content.
+Offline operations use only supplied files or the retained verified cache. Online
+operations use the approved direct URL and reject redirects. Package catalogs
+include `external_downloads`; plans include `archive_prerequisites` with each
+required file's availability. A missing/corrupt prerequisite disables Apply in the
+GUI, and CLI installation rejects it before invoking Qt. Removing packages does
+not require their archives.
 
 `--command plan --operation install|update|remove|uninstall` verifies the source and returns the exact proposed package changes without running Qt or creating an installation. Install/update plans include dependency closure, before/after versions and known selected payload bytes (not a temporary-space estimate). Uninstall planning uses installed records and works without repositories. Metadata/cache verification can still update authenticated trust checkpoints.
 

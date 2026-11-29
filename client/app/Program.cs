@@ -78,6 +78,16 @@ internal sealed class ManagerApp : Application
 internal sealed class ManagerWindow : Window
 {
     readonly Request initial;
+    readonly List<string> assets = [];
+    readonly TextBlock assetSummary = new() { TextWrapping = TextWrapping.Wrap };
+    readonly TextBox upstreamDownloads = new()
+    {
+        IsReadOnly = true,
+        AcceptsReturn = true,
+        MaxHeight = 100,
+        TextWrapping = TextWrapping.Wrap,
+        IsVisible = false,
+    };
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly TextBox folder = new(),
         media = new();
@@ -138,6 +148,8 @@ internal sealed class ManagerWindow : Window
     public ManagerWindow(Request request)
     {
         initial = request;
+        assets.AddRange(request.Assets);
+        ShowAssets();
         selected = new HashSet<string>(request.Packages);
         Title = "WPILib Manager";
         Width = 940;
@@ -187,6 +199,41 @@ internal sealed class ManagerWindow : Window
                 source.SelectedIndex = 1;
             }
         };
+        var browseAssets = new Button { Content = "Choose downloaded archives…" };
+        browseAssets.Click += async (_, _) =>
+        {
+            var paths = await StorageProvider.OpenFilePickerAsync(
+                new FilePickerOpenOptions
+                {
+                    AllowMultiple = true,
+                    FileTypeFilter =
+                    [
+                        new FilePickerFileType("Upstream archives")
+                        {
+                            Patterns = ["*.zip", "*.tar.gz"],
+                        },
+                    ],
+                }
+            );
+            foreach (var file in paths)
+                if (file.TryGetLocalPath() is string path && !assets.Contains(path))
+                    assets.Add(path);
+            ShowAssets();
+        };
+        var clearAssets = new Button { Content = "Clear archive selection" };
+        clearAssets.Click += (_, _) =>
+        {
+            assets.Clear();
+            ShowAssets();
+        };
+        Avalonia.Automation.AutomationProperties.SetName(
+            assetSummary,
+            "Selected upstream archives"
+        );
+        Avalonia.Automation.AutomationProperties.SetName(
+            upstreamDownloads,
+            "Required upstream downloads"
+        );
         foreach (
             var (label, command) in new[]
             {
@@ -211,6 +258,29 @@ internal sealed class ManagerWindow : Window
         inputs.Children.Add(source);
         inputs.Children.Add(new TextBlock { Text = "Offline bundle ZIP" });
         inputs.Children.Add(Row(media, browseBundle));
+        inputs.Children.Add(
+            new Expander
+            {
+                Header = "Additional upstream downloads",
+                Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text =
+                                "Some packages require original archives downloaded separately. Choose those intact files for offline installation.",
+                            TextWrapping = TextWrapping.Wrap,
+                        },
+                        upstreamDownloads,
+                        assetSummary,
+                        browseAssets,
+                        clearAssets,
+                    },
+                },
+            }
+        );
         inputs.Children.Add(new TextBlock { Text = "Use case" });
         inputs.Children.Add(profile);
         inputs.Children.Add(selectionSummary);
@@ -379,6 +449,7 @@ internal sealed class ManagerWindow : Window
             Online = source.SelectedIndex == 2,
             Cached = source.SelectedIndex == 3,
             Packages = selection?.Roots.ToList() ?? selected.ToList(),
+            Assets = assets.ToList(),
             // Consent is specific to each review; an earlier GUI operation must not
             // pre-accept terms for another selection. Explicit CLI consent is preserved.
             AcceptLicenses = initial.AcceptLicenses,
@@ -420,6 +491,7 @@ internal sealed class ManagerWindow : Window
                         Online = req.Online,
                         Cached = req.Cached,
                         Packages = req.Packages,
+                        Assets = req.Assets,
                         Profile = req.Profile,
                     }
                 );
@@ -459,6 +531,14 @@ internal sealed class ManagerWindow : Window
             if (result["packages"] is JsonObject packages)
             {
                 catalog = packages;
+                var downloads = result["external_downloads"]?.AsArray() ?? new JsonArray();
+                upstreamDownloads.IsVisible = downloads.Count > 0;
+                upstreamDownloads.Text = string.Join(
+                    Environment.NewLine + Environment.NewLine,
+                    downloads.Select(d =>
+                        $"{Files.Text(d!["package"])}: {Files.Text(d["download_name"])} ({d["size"]} bytes)\n{Files.Text(d["url"])}\nSHA-256: {Files.Text(d["sha256"])}"
+                    )
+                );
                 var previousProfile =
                     profile.SelectedIndex > 0 ? profile.SelectedItem as string : null;
                 var chosen = selection?.Roots ?? selected;
@@ -555,6 +635,12 @@ internal sealed class ManagerWindow : Window
             + (installed is null ? "; not installed" : "; installed " + installed);
     }
 
+    void ShowAssets() =>
+        assetSummary.Text =
+            assets.Count == 0
+                ? "No local archives selected. Verified cached archives can also be used."
+                : string.Join(Environment.NewLine, assets.Select(Path.GetFileName));
+
     void InvalidateCatalog()
     {
         if (catalog is null)
@@ -562,6 +648,8 @@ internal sealed class ManagerWindow : Window
             return;
         }
         catalog = null;
+        upstreamDownloads.Text = "";
+        upstreamDownloads.IsVisible = false;
         selection = null;
         profiles = null;
         selected.Clear();

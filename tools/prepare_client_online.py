@@ -57,6 +57,9 @@ def online(work, ifw, real=False, port=18765, roots=1030):
     atomic_json(work / 'online-registry.json', registry)
     atomic_json(work / 'online-fixture.json', {'home': str(home), 'port': port, 'roots': roots,
                 'keys': {role: [str(p) for p in paths] for role, paths in keys.items()}, 'real': real})
+    if not real:
+        from prepare_client_sidecars import prepare_sidecars
+        prepare_sidecars(work, ifw)
     return work
 
 

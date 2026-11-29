@@ -72,6 +72,25 @@ internal sealed class OperationReviewWindow : Window
                         : "Free space or choose another location before applying changes."
                 );
         }
+        var prerequisites = plan["archive_prerequisites"];
+        var archivesReady = prerequisites?["ready"]?.GetValue<bool>() ?? true;
+        foreach (var row in prerequisites?["downloads"]?.AsArray() ?? new JsonArray())
+            changes.Children.Add(
+                new TextBlock
+                {
+                    Text = $"{Files.Text(row!["download_name"])}: {Files.Text(row["status"])}",
+                    TextWrapping = TextWrapping.Wrap,
+                }
+            );
+        if (!archivesReady)
+            changes.Children.Add(
+                new TextBlock
+                {
+                    Text =
+                        "Return to the main window and choose the required downloaded archives. Missing or corrupt files cannot be installed offline.",
+                    TextWrapping = TextWrapping.Wrap,
+                }
+            );
         acceptance = new CheckBox
         {
             Content = "I have reviewed and accept the selected packages’ licenses.",
@@ -82,11 +101,11 @@ internal sealed class OperationReviewWindow : Window
         {
             Content = removal ? "Remove packages" : "Apply changes",
             IsDefault = true,
-            IsEnabled = storageReady && (removal || accepted),
+            IsEnabled = storageReady && archivesReady && (removal || accepted),
         };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
         acceptance.IsCheckedChanged += (_, _) =>
-            apply.IsEnabled = storageReady && (removal || AcceptLicenses);
+            apply.IsEnabled = storageReady && archivesReady && (removal || AcceptLicenses);
         apply.Click += (_, _) => Close(true);
         cancel.Click += (_, _) => Close(false);
         Content = new Grid
@@ -240,6 +259,7 @@ internal sealed class OperationReviewWindow : Window
                             {
                                 ["license_count"] = documents.Count,
                                 ["storage_sufficient"] = storageReady,
+                                ["archives_ready"] = archivesReady,
                                 ["apply_enabled"] = apply.IsEnabled,
                                 ["license_text_loaded"] =
                                     documents.Count == 0
@@ -247,7 +267,7 @@ internal sealed class OperationReviewWindow : Window
                             }
                         )
                     );
-                    Close(accepted && storageReady);
+                    Close(accepted && storageReady && archivesReady);
                 },
                 TimeSpan.FromMilliseconds(250)
             );

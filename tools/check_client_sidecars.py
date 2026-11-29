@@ -1,0 +1,224 @@
+"""Native external-archive installation, isolated offline maintenance and TUF updates."""
+import argparse
+from contextlib import nullcontext
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import hashlib
+import zipfile
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+
+from check_client_offline import app_path, unpack_manifest
+from installer_tooling.common import atomic_json, canonical, digest, sign
+from installer_tooling.offline_acceptance import windows_firewall
+from installer_tooling.payload import verify_installed
+from installer_tooling.qt_engine import inventory
+from native_process import run_bounded
+
+
+def check(a):
+    fixture, work = a.fixture, a.work
+    config = json.loads((fixture / 'config.json').read_text())
+    work.mkdir(parents=True)
+    download, media, root = work / 'download', work / 'usb', work / 'installation'
+    if sys.platform == 'darwin':
+        shutil.copytree(a.app.parents[2], download / 'WPILib Manager.app')
+    else:
+        download.mkdir()
+        shutil.copy2(a.app, app_path(download))
+    application = app_path(download)
+    application_hash = digest(application)
+    media.mkdir()
+    bundles = []
+    for name in ('baseline', 'candidate'):
+        path = media / (name + '.zip')
+        shutil.copyfile(next((fixture / name).glob('*.zip')), path)
+        bundles.append(path)
+    initial, current = map(unpack_manifest, bundles)
+    upstream = fixture / 'store' / config['target'] / 'upstream'
+    for revision in (1, 2):
+        shutil.copyfile(upstream / f'editor-{revision}.zip', media / f'editor-{revision}.zip')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'CARGO', 'RUSTUP', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
+    env.pop('WAYLAND_DISPLAY', None)
+    env.update(PATH=str(work / 'no-external-runtimes'), QT_QPA_PLATFORM='offscreen')
+    checks, requests = [], []
+    def record(name, value):
+        checks.append({'name': name, 'passed': True, 'response': value})
+        atomic_json(a.report, {'schema': 1, 'phase': a.phase, 'target': config['target'], 'checks': checks,
+                              'network_isolation': a.isolation, 'requests': requests, 'application_sha256': application_hash})
+        print('PASS', name, flush=True)
+        return value
+    def cli(name, command, *extra, ok=True):
+        result = run_bounded([application, '--command', command, '--root', root, *extra], env=env, cwd=work, timeout=300)
+        (work / (name + '.log')).write_text(result.stdout + '\n' + result.stderr, encoding='utf-8')
+        value = json.loads(result.stdout)
+        assert (result.returncode == 0) == ok and (value['status'] == 'ok') == ok, (name, value, result.stderr)
+        return record(name, value)
+    def gui(name, command, *extra):
+        report = work / (name + '.json')
+        result = run_bounded([application, '--root', root, '--ui-test-report', report, '--ui-test-command', command, *extra],
+                             env=env, cwd=work, timeout=300)
+        (work / (name + '.log')).write_text(result.stdout + '\n' + result.stderr, encoding='utf-8')
+        assert result.returncode == 0, result.stderr
+        value = json.loads(report.read_text())
+        assert not value.get('error'), value
+        return record(name, value)
+    editor, helper = 'org.example.editor', 'org.example.tools'
+    baseline, candidate = bundles
+    cli('sidecar-catalog', 'verify', '--bundle', baseline)
+    plan = cli('missing-prerequisite-preview', 'plan', '--operation', 'install', '--bundle', baseline, '--package', editor)
+    assert not plan['archive_prerequisites']['ready'] and not root.exists()
+    blocked = cli('missing-sidecar-rejected', 'install', '--bundle', baseline, '--package', editor, '--accept-licenses', ok=False)
+    assert 'Missing offline archive' in blocked['message'] and not root.exists()
+    if a.phase == 'offline':
+        with zipfile.ZipFile(baseline) as archive:
+            original = {name: archive.read(name) for name in archive.namelist()}
+        manifest_name = next(name for name in original if name.endswith('/bundle-manifest.json'))
+        release_name = next(name for name in original if name.endswith('/repos/editor/release.json'))
+        for mutation in ('download-list', 'unapproved-origin', 'embedded-archive'):
+            contents = dict(original)
+            manifest = json.loads(contents[manifest_name])['signed']
+            release = json.loads(contents[release_name])['signed']
+            external = next(iter(release['external_files']))
+            if mutation == 'download-list':
+                manifest['external_downloads'][0]['sha256'] = '0' * 64
+            elif mutation == 'unapproved-origin':
+                release['external_files'][external]['url'] = 'https://unapproved.invalid/editor.zip'
+                envelope = sign(release, fixture / 'keys/editor.pem')
+                contents[release_name] = canonical(envelope)
+                manifest['repositories']['editor']['sha256'] = hashlib.sha256(canonical(envelope)).hexdigest()
+                manifest['external_downloads'][0]['url'] = release['external_files'][external]['url']
+            else:
+                contents[release_name.rsplit('/', 1)[0] + '/' + external] = (upstream / 'editor-1.zip').read_bytes()
+            contents[manifest_name] = canonical(sign(manifest, fixture.parent / 'demo/keys/bundle.pem'))
+            bad_bundle = work / ('bad-' + mutation + '.zip')
+            with zipfile.ZipFile(bad_bundle, 'w') as archive:
+                for name, content in contents.items():
+                    archive.writestr(name, content)
+            rejected = cli(mutation + '-rejected', 'verify', '--bundle', bad_bundle, ok=False)
+            expected = {'download-list': 'external downloads differ', 'unapproved-origin': 'not authorized',
+                        'embedded-archive': 'must not be embedded'}[mutation]
+            assert expected in rejected['message'] and not root.exists(), rejected
+        gui('missing-prerequisite-review', 'verify,install', '--bundle', baseline, '--package', editor, '--accept-licenses')
+        review = json.loads((work / 'missing-prerequisite-review.review-ui.json').read_text())
+        assert not review['archives_ready'] and not review['apply_enabled'] and not root.exists()
+        bad = work / 'wrong/editor-1.zip'
+        bad.parent.mkdir()
+        bad.write_text('wrong file')
+        cli('wrong-sidecar-rejected', 'install', '--bundle', baseline, '--package', editor, '--asset', bad, '--accept-licenses', ok=False)
+        assert not root.exists()
+        cli('independent-tools-without-sidecar', 'install', '--bundle', baseline, '--profile', 'tools', '--accept-licenses')
+        assert set(inventory(root)) == {helper}
+        verify_installed(root, initial[helper])
+        gui('local-archive-install', 'verify,install', '--bundle', baseline, '--package', editor,
+            '--asset', media / 'editor-1.zip', '--accept-licenses')
+        verify_installed(root, initial[editor])
+        renamed = media / 'browser-renamed.zip'
+        (media / 'editor-2.zip').rename(renamed)
+        gui('local-archive-upgrade', 'verify,update', '--bundle', candidate, '--package', editor,
+            '--asset', renamed, '--accept-licenses')
+        verify_installed(root, current[editor])
+        assert not (root / 'editor/Distribution/obsolete.txt').exists()
+        shutil.rmtree(download)
+        shutil.rmtree(media)
+        application = app_path(root)
+        cli('retained-source-verification', 'verify')
+        cli('retained-remove', 'remove', '--package', editor, '--accept-licenses')
+        cli('retained-reinstall', 'install', '--package', editor, '--accept-licenses')
+        verify_installed(root, current[editor])
+        state = json.loads((root / '.wpilib-manager.json').read_text())
+        assert state['offline_registry']['registry_revision'] == 3
+        archive_hash = digest(upstream / 'editor-2.zip')
+        (work / '.installation.online/objects' / archive_hash).write_text('corrupt')
+        cli('remove-with-corrupt-cache', 'remove', '--package', editor, '--accept-licenses')
+        cli('corrupt-cache-reinstall-rejected', 'install', '--package', editor, '--accept-licenses', ok=False)
+        assert set(inventory(root)) == {helper}
+        cli('uninstall-without-media', 'uninstall', '--accept-licenses')
+        assert inventory(root) == {}
+    else:
+        cli('offline-baseline-install', 'install', '--bundle', baseline, '--package', editor,
+            '--asset', media / 'editor-1.zip', '--accept-licenses')
+        saved_pin = json.loads((root / '.wpilib-manager.json').read_text())['offline_registry']
+        shutil.rmtree(download)
+        shutil.rmtree(media)
+        application = app_path(root)
+        mode = {'redirect': True}
+        class Handler(SimpleHTTPRequestHandler):
+            def log_message(self, *_args): pass
+            def do_GET(self):
+                requests.append(self.path)
+                if '/upstream/' in self.path and mode['redirect']:
+                    self.send_response(302)
+                    self.send_header('Location', '/forbidden-redirect-target')
+                    self.end_headers()
+                else:
+                    super().do_GET()
+        server = ThreadingHTTPServer(('127.0.0.1', config['port']), partial(Handler, directory=str(fixture / 'store')))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            if config.get('roots', 1) > 1024:
+                pending = cli('root-history-pending', 'check-updates', '--online', ok=False)
+                assert 'root-update-pending' in pending['message'], pending
+            found = cli('online-upgrade-discovery', 'check-updates', '--online')
+            assert any(p['id'] == editor and p['available'] == '3.0.0' for p in found['updates'])
+            cli('upstream-redirect-rejected', 'update', '--online', '--accept-licenses', ok=False)
+            assert inventory(root)[editor] == '1.0.0' and '/forbidden-redirect-target' not in requests
+            mode['redirect'] = False
+            cli('offline-install-updated-online', 'update', '--online', '--accept-licenses')
+            release = json.loads((fixture / 'store' / config['target'] / 'editor/releases/3/release.json').read_text())['signed']
+            verify_installed(root, next(p for p in release['packages'] if p['id'] == editor))
+            assert inventory(root)[editor] == '3.0.0'
+            assert json.loads((root / '.wpilib-manager.json').read_text())['offline_registry'] == saved_pin
+            assert any('/upstream/editor-3.zip' in request for request in requests)
+            assert not any('/editor/releases/' in request and request.split('?', 1)[0].endswith('upstream.zip') for request in requests)
+        finally:
+            server.shutdown(); thread.join(); server.server_close()
+        count = len(requests)
+        cli('online-cache-remove', 'remove', '--cached', '--package', editor, '--accept-licenses')
+        cli('online-cache-reinstall', 'install', '--cached', '--package', editor, '--accept-licenses')
+        assert inventory(root)[editor] == '3.0.0' and len(requests) == count
+        cli('online-cache-uninstall', 'uninstall', '--accept-licenses')
+    record('completed', {'status': 'passed', 'original_installer_removed': not download.exists(), 'media_removed': not media.exists()})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('app', 'fixture', 'work', 'report'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--phase', choices=('offline', 'online'), required=True)
+    parser.add_argument('--worker', action='store_true')
+    parser.add_argument('--isolation', default='none-online')
+    a = parser.parse_args()
+    for name in ('app', 'fixture', 'work', 'report'):
+        setattr(a, name, getattr(a, name).resolve())
+    if a.worker or a.phase == 'online':
+        check(a)
+        return
+    args = [sys.executable, str(Path(__file__).resolve()), '--worker', '--phase', 'offline']
+    for name in ('app', 'fixture', 'work', 'report'):
+        args += ['--' + name, str(getattr(a, name))]
+    context = nullcontext()
+    if sys.platform == 'linux':
+        prefix = ['sudo', '-n', 'unshare', '-n', '--', 'setpriv', '--reuid', str(os.getuid()), '--regid', str(os.getgid()), '--init-groups', 'env',
+                  *(f'{k}={os.environ[k]}' for k in ('DISPLAY', 'XAUTHORITY', 'LD_LIBRARY_PATH', 'PYTHONPATH') if k in os.environ)]
+        args = [*prefix, *args, '--isolation', 'network-namespace']
+    elif sys.platform == 'darwin':
+        args = ['sandbox-exec', '-p', '(version 1) (allow default) (deny network*)', *args, '--isolation', 'sandbox-exec']
+    elif os.name == 'nt':
+        context = windows_firewall([app_path(a.work / 'download'), app_path(a.work / 'installation'),
+                                   a.work / '.installation.qt-worker/engine.exe', a.work / 'installation/.wpilib-engine.exe'], all_outbound=True)
+        args += ['--isolation', 'all-outbound-firewall']
+    else:
+        raise ValueError('Unsupported platform')
+    with context:
+        subprocess.run(args, check=True, timeout=1800)
+
+
+if __name__ == '__main__':
+    main()

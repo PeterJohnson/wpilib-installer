@@ -61,8 +61,9 @@ to the offline machine. Implement authenticated external-asset descriptors and a
 local import path before advertising this as a complete editor installation.
 The importer must verify the exact archive and preserve its license and notices;
 a missing sidecar must produce an explicit prerequisite, never an unexpected
-network fetch during offline installation. This external-asset path is still
-implementation work. Replacing Microsoft VS Code with a source-derived editor is
+network fetch during offline installation. The shared protocol and native import
+path are implemented below; the real editor recipe, publication gate and extension
+integration still need work. Replacing Microsoft VS Code with a source-derived editor is
 a separate compatibility decision, including the licenses of its language extensions.
 
 The shared publisher/composition path now supports an optional `data_archive` on a
@@ -111,12 +112,19 @@ Users transfer those intact files with the ZIP and installer. Only selected
 packages require their sidecars; removal needs no archive. Local files are copied
 into the private cache and verified before Qt runs.
 
-**The installed C# manager does not support these formats yet.** Its source/sidecar
-acquisition and native acceptance gate still need implementation; the current
-publication gate cannot pass an external bundle with an empty cache. Do not enable
-the editor recipe in the production registry until those checks are complete.
-Existing clients reject release schema 2 and bundle schema 4. No Microsoft editor
-binary is rehosted by these changes.
+The C# manager now supports release schema 2 and bundle schema 4, including
+registry-approved direct downloads, repeated `--asset PATH` arguments, GUI archive
+selection, prerequisite review and the shared verified cache. Missing media never
+initiates an offline fetch; removal requires no original archive. Native client
+acceptance covers isolated offline installation/upgrades, retained maintenance,
+redirect rejection and offline-to-online updates on all four CI targets.
+
+The separate automated publication gate still needs pre-acquisition of upstream
+sidecars before its isolated worker runs; an external bundle with an empty cache
+cannot pass that gate yet. Do not enable the editor recipe in the production
+registry until this gate and the real editor/layout checks are complete. Older
+clients reject release schema 2 and bundle schema 4. No Microsoft editor binary is
+rehosted by these changes.
 
 The external-asset contract must bind each archive's repository filename, HTTPS
 source, browser download name, length and SHA-256 to the authenticated publisher
@@ -129,8 +137,9 @@ never turn missing local media into an implicit online fetch. Reject unsupported
 manifest/bundle formats in older clients. Exercise wrong-file/corruption rejection,
 selection of packages that need no sidecar, offline install and upgrade, and
 maintenance after both the original bundle and sidecars are removed before enabling
-this recipe in the catalog. Reference-adapter tests cover these sidecar flows;
-installed C# client coverage remains required.
+this recipe in the catalog. Both reference-adapter and installed-client tests cover
+these sidecar flows with synthetic upstream archives; they do not establish real
+editor compatibility or redistribution rights.
 
 The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
 from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a

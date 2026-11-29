@@ -6,7 +6,8 @@ public sealed record RepositoryFile(
     string Publisher,
     string Name,
     JsonNode Record,
-    string? Package
+    string? Package,
+    JsonObject? External = null
 );
 
 public sealed class Bundle : IDisposable
@@ -53,15 +54,18 @@ public sealed class Bundle : IDisposable
                 "signed"
             ]!;
             Scope(manifest, registry);
-            return Load(
+            var result = Load(
                 workspace,
                 root,
                 registry,
                 identity,
                 manifest["repositories"]!.AsObject(),
                 false,
-                log
+                log,
+                source["allow_loopback_http"]?.GetValue<bool>() == true
             );
+            ExternalAssets.VerifyBundle(manifest, result);
+            return result;
         }
         catch
         {
@@ -88,7 +92,8 @@ public sealed class Bundle : IDisposable
         JsonObject identity,
         JsonObject references,
         bool metadataOnly,
-        Action<string> log
+        Action<string> log,
+        bool development = false
     )
     {
         var result = new Bundle(workspace, registry, identity);
@@ -114,7 +119,7 @@ public sealed class Bundle : IDisposable
             var envelope = Storage.Object(System.IO.Path.Combine(repo, "release.json"));
             var release = Archive.Signed(envelope, Files.Text(policy["public_key"]));
             Archive.Require(
-                release["schema"]!.GetValue<int>() == 1
+                release["schema"]!.GetValue<int>() is 1 or 2
                     && Files.Text(release["publisher"]) == publisher
                     && JsonNode.DeepEquals(release["revision"], references[publisher]!["revision"])
                     && Storage.Hash(Archive.Canonical(envelope))
@@ -127,6 +132,8 @@ public sealed class Bundle : IDisposable
                 "Release below revision floor"
             );
             Scope(release, registry);
+            ExternalAssets.ValidateRelease(release, policy, development);
+            var external = release["external_files"]?.AsObject() ?? new JsonObject();
             var files = release["files"]!.AsObject();
             foreach (var (name, record) in files)
             {
@@ -138,7 +145,14 @@ public sealed class Bundle : IDisposable
                         && record["size"]!.GetValue<long>() >= 0,
                     "Invalid repository file record"
                 );
-                if (!metadataOnly || name == "Updates.xml")
+                if (external.ContainsKey(name))
+                {
+                    Archive.Require(
+                        metadataOnly || !File.Exists(Storage.Under(repo, name)),
+                        "External archive bytes must not be embedded in the bundle"
+                    );
+                }
+                else if (!metadataOnly || name == "Updates.xml")
                 {
                     Files.Verify(Storage.Under(repo, name), record);
                 }
@@ -210,6 +224,10 @@ public sealed class Bundle : IDisposable
                 }
             }
             Archive.Require(seen.Count == expected.Count, "Incomplete Qt index");
+            Archive.Require(
+                external.All(f => payloadOwners.ContainsKey(f.Key)),
+                "Only Qt data archives may have external sources"
+            );
             foreach (var (name, record) in files)
             {
                 result.RepositoryFiles.Add(
@@ -217,7 +235,8 @@ public sealed class Bundle : IDisposable
                         publisher,
                         name,
                         record!.DeepClone(),
-                        payloadOwners.GetValueOrDefault(name)
+                        payloadOwners.GetValueOrDefault(name),
+                        external[name]?.DeepClone().AsObject()
                     )
                 );
             }
