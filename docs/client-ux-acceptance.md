@@ -83,7 +83,8 @@ worker failure, exhausted storage during mutation and reboot/replacement scenari
 still require implementation and lifecycle acceptance. Those cases also belong to
 the Installation behavior gate; the UX gate needs an understandable, safe way to
 present and recover from their outcomes. A successful preflight cannot substitute
-for that work.
+for that work. The [recovery design](operation-recovery.md) records the current
+failure boundary, proposed coordinator/journal contract, and required fault checks.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
