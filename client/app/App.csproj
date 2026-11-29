@@ -12,9 +12,18 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../core/Core.csproj" />
-        <PackageReference Include="Avalonia.Wayland" Version="12.1.6" />
-        <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
-        <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+        <ProjectReference
+            Include="$(AvaloniaSource)/src/Avalonia.Wayland/Avalonia.Wayland.csproj"
+            Condition="'$(AvaloniaSource)' != ''"
+        />
+        <ProjectReference
+            Include="$(AvaloniaSource)/src/Avalonia.Desktop/Avalonia.Desktop.csproj"
+            Condition="'$(AvaloniaSource)' != ''"
+        />
+        <ProjectReference
+            Include="$(AvaloniaSource)/src/Avalonia.Themes.Fluent/Avalonia.Themes.Fluent.csproj"
+            Condition="'$(AvaloniaSource)' != ''"
+        />
         <EmbeddedResource
             Include="$(ManagerAssets)/engine.zip"
             LogicalName="engine.zip"
@@ -34,6 +43,12 @@
     <ItemGroup>
         <EmbeddedResource Include="translations/*.json" LogicalName="wpilib.ui.%(Filename).json" />
     </ItemGroup>
+    <Target Name="RequirePatchedAvalonia" BeforeTargets="PrepareForBuild">
+        <Error
+            Condition="'$(AvaloniaSource)' == ''"
+            Text="The client requires pinned Avalonia sources. Use tools/dev_ui.py or tools/build_client.py."
+        />
+    </Target>
     <Target Name="RequirePublishAssets" BeforeTargets="PrepareForPublish">
         <Error
             Condition="'$(ManagerAssets)' == ''"

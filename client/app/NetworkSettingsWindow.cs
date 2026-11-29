@@ -254,6 +254,9 @@ internal sealed class NetworkSettingsWindow : Window
                     Height = MinHeight;
                     await Task.Delay(150);
                     UpdateLayout();
+                    // The resize can invalidate text composition. Capture the
+                    // settled frame, as in the operation-review screenshot check.
+                    await Task.Delay(150);
                     Capture("network-settings-compact.png");
                     var point = footer.TranslatePoint(new Point(0, 0), this);
                     password.CheckAutomationPrivacy();

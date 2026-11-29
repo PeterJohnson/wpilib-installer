@@ -7,6 +7,8 @@ on:
       - 'client/**'
       - 'tests/data/dependencies.json'
       - 'tools/dev_ui.py'
+      - 'tools/bootstrap_avalonia.py'
+      - 'tests/test_bootstrap_avalonia.py'
       - 'tools/ui_catalog.py'
       - 'tests/test_dev_ui.py'
       - '.github/workflows/client-ui.yml'
@@ -15,6 +17,8 @@ on:
       - 'client/**'
       - 'tests/data/dependencies.json'
       - 'tools/dev_ui.py'
+      - 'tools/bootstrap_avalonia.py'
+      - 'tests/test_bootstrap_avalonia.py'
       - 'tools/ui_catalog.py'
       - 'tests/test_dev_ui.py'
       - '.github/workflows/client-ui.yml'
@@ -43,7 +47,7 @@ jobs:
       - name: Check embedded source UI catalog
         run: python tools/ui_catalog.py --check
       - name: Check local development runner
-        run: python -m unittest -v tests.test_dev_ui
+        run: python -m unittest -v tests.test_dev_ui tests.test_bootstrap_avalonia
       - name: Check core contracts without publishing
         run: dotnet run --project client/tests/Tests.csproj -c Release --artifacts-path build/ui-contracts
       - name: Install host graphics for the managed UI

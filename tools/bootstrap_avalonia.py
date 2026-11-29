@@ -6,6 +6,7 @@ caches are checked before reuse; edited caches fail instead of being reset.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -114,6 +115,42 @@ def prepare(cache=REPO / '.tools/avalonia', *, vendor=VENDOR,
             # Another successful preparation may have won the rename race.
             verify_cache(directory, lock, fingerprint)
     return verify_cache(directory, lock, fingerprint)
+
+
+def build_environment(work, environment=None):
+    """Keep SDK/tool state out of the verified source tree, including in Docker."""
+    env = dict(os.environ if environment is None else environment)
+    root = Path(work).resolve() / 'build-state'
+    for name, child in (('XDG_CACHE_HOME', 'cache'), ('XDG_DATA_HOME', 'data'),
+                        ('XDG_CONFIG_HOME', 'config')):
+        directory = root / child
+        directory.mkdir(parents=True, exist_ok=True)
+        env[name] = str(directory)
+    env['DOTNET_CLI_TELEMETRY_OPTOUT'] = '1'
+    env['AVALONIA_TELEMETRY_OPTOUT'] = '1'
+    return env
+
+
+def build_properties(artifacts, configuration, *, no_restore=False):
+    """Build the XAML compiler first with outputs isolated from other clients.
+
+    Upstream themes consume a build task by path rather than a project reference.
+    Preparing it explicitly avoids a parallel-build race on a cold checkout.
+    """
+    source = prepare()
+    artifacts = Path(artifacts).resolve()
+    command = [
+        'dotnet', 'build', str(source / 'src/Avalonia.Build.Tasks/Avalonia.Build.Tasks.csproj'),
+        '-c', configuration, '--artifacts-path', str(artifacts),
+    ]
+    if no_restore:
+        command.append('--no-restore')
+    subprocess.run(command, cwd=source, env=build_environment(artifacts.parent), check=True)
+    compiler = artifacts / 'bin/Avalonia.Build.Tasks' / configuration.lower() / 'Avalonia.Build.Tasks.dll'
+    if not compiler.is_file():
+        raise ValueError('Pinned Avalonia XAML compiler output is missing')
+    return source, [f'-p:AvaloniaSource={source}', '-p:AvsSkipBuildingLegacyTargetFrameworks=True',
+            f'-p:AvaloniaBuildTasksLocation={compiler}']
 
 
 def main():

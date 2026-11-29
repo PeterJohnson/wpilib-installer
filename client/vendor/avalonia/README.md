@@ -36,7 +36,22 @@ is never reset automatically. Build output ignored by upstream Git rules is
 allowed. This is a local development cache, not an authenticated remote binary
 cache or a substitute for the installer's TUF verification.
 
-The patch is currently prepared separately from the shipping package references.
-An isolated managed client has passed Linux AT-SPI protected-role and value-privacy
-checks. NativeAOT integration, Windows UIA and macOS AX checks against freshly
-built patched applications remain required before enabling it in delivery builds.
+`tools/dev_ui.py` and `tools/build_client.py` consume these sources directly.
+They first build the XAML compiler, then compile the desktop, Wayland and Fluent
+projects with the application. Only the .NET 10 library target is built; the
+installer targets .NET 11. Build outputs live under the caller's artifact directory,
+so separate UI work directories do not overwrite each other's source assemblies.
+The SDK/compiler/Git remain build dependencies and are never installed for users.
+Direct app builds must supply the prepared source and XAML compiler paths; the
+supported scripts handle this and reject an absent source path.
+
+Native delivery includes the patch, source lock, build-input record, and Avalonia
+and D-Bus licenses inside the private application. No independently downloaded
+Avalonia platform binary is substituted for the patched source. On macOS the same
+build generates the bridge header and builds the matching native dylib.
+
+The external AT-SPI, UIA and AX probes require both the OS protected role and
+password value privacy. Managed UI checks alone do not establish NativeAOT or OS
+bridge correctness; run fresh native builds on all four supported targets after
+changing this patch. Native-role checks do not replace screen-reader speech,
+physical-keyboard and high-contrast acceptance.

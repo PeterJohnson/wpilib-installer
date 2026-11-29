@@ -104,6 +104,7 @@ try {
     $folder = Wait-Element {
         Find-Control $window 'Installation folder' ([Windows.Automation.ControlType]::Edit)
     } 'named installation folder'
+    Require (-not $folder.Current.IsPassword) 'Ordinary installation folder has a password role'
     $folderValue = $folder.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
     Require (-not $folderValue.Current.IsReadOnly) 'Installation folder is not accessibly editable'
     Require ($folderValue.Current.Value -eq $installation) 'Installation folder value is incorrect'
@@ -127,8 +128,10 @@ try {
     if ($password.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$text)) {
         Require ($text.DocumentRange.GetText(-1) -eq '') 'Password readable through TextPattern'
     }
-    # Record secure-role support separately; empty readback is not proof of an OS password role.
+    # Value privacy and the OS protected role are independent requirements.
     $result['password_role'] = $password.Current.IsPassword
+    Require $password.Current.IsPassword 'Password lacks the native protected role'
+    $checks.Add('password-has-native-protected-role')
     $checks.Add('password-editable-without-value-or-text-readback')
     Invoke-Control (Find-Control $dialog 'Cancel' ([Windows.Automation.ControlType]::Button))
     Wait-Element {

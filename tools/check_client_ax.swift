@@ -129,6 +129,7 @@ do {
     let folder = try waitFor("named installation folder") { try find(window, "Installation folder", role: kAXTextFieldRole) }
     try require(settable(folder, kAXValueAttribute), "Installation folder is not accessibly editable")
     try require(text(folder, kAXValueAttribute) == installation.path, "Incorrect installation folder value")
+    try require(text(folder, kAXSubroleAttribute) != kAXSecureTextFieldSubrole, "Ordinary installation folder has a password subrole")
     checks.append("named-editable-installation-folder")
     guard let network = try find(window, "Network settings…", role: kAXButtonRole) else {
         throw CheckFailure(description: "Missing accessible network settings action")
@@ -144,6 +145,8 @@ do {
     try require((text(password, kAXValueAttribute) ?? "").isEmpty, "Edited password readable through macOS AX")
     try require(children(password).isEmpty, "Password exports template children")
     report["password_subrole"] = text(password, kAXSubroleAttribute) ?? ""
+    try require(text(password, kAXSubroleAttribute) == kAXSecureTextFieldSubrole, "Password lacks the native protected subrole")
+    checks.append("password-has-native-protected-role")
     checks.append("password-editable-without-value-readback")
     guard let cancel = try find(dialog, "Cancel", role: kAXButtonRole) else {
         throw CheckFailure(description: "Missing accessible cancel action")

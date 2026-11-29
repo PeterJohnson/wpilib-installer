@@ -4,9 +4,9 @@ using Avalonia.Controls;
 using Wpilib.Installer;
 
 /// <summary>
-/// A masked field whose automation value is write-only. Avalonia 12.1.1's
-/// TextBoxAutomationPeer returns raw Text and publishes it in value-change events,
-/// even when PasswordChar is set. Do not derive this peer from that implementation.
+/// A masked field whose automation value is write-only. Keep a separate peer so
+/// the stock TextBox peer's value/events cannot expose the password or its length.
+/// The native protected role complements these value and child-tree restrictions.
 /// </summary>
 internal sealed class PasswordInput : TextBox
 {
@@ -18,6 +18,10 @@ internal sealed class PasswordInput : TextBox
 
     sealed class PasswordPeer(PasswordInput input) : ControlAutomationPeer(input), IValueProvider
     {
+        // Fixed for this control's lifetime: there is no reveal-password mode.
+        // Native bridges use this independently of the write-only value provider.
+        protected override bool IsPasswordCore() => true;
+
         public bool IsReadOnly => input.IsReadOnly;
         public string Value => string.Empty;
 
@@ -45,7 +49,7 @@ internal sealed class PasswordInput : TextBox
         Archive.Require(peer is IValueProvider, "Password input lost accessible editing");
         var provider = (IValueProvider)peer;
         Archive.Require(
-            provider.Value == string.Empty && peer.GetChildren().Count == 0,
+            peer.IsPassword() && provider.Value == string.Empty && peer.GetChildren().Count == 0,
             "Password contents are exposed to accessibility clients"
         );
         // Inspect the same peer implementation with a populated, editable test
@@ -55,7 +59,8 @@ internal sealed class PasswordInput : TextBox
         var probeValue = (IValueProvider)probePeer;
         probeValue.SetValue("disposable-accessibility-fixture");
         Archive.Require(
-            probe.Text == "disposable-accessibility-fixture"
+            probePeer.IsPassword()
+                && probe.Text == "disposable-accessibility-fixture"
                 && probeValue.Value == string.Empty
                 && probePeer.GetChildren().Count == 0,
             "Password automation read/write privacy regression"

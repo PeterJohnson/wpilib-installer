@@ -11,6 +11,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+if __package__:
+    from .bootstrap_avalonia import build_environment, build_properties
+else:
+    from bootstrap_avalonia import build_environment, build_properties
+
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -132,9 +137,11 @@ def main(argv=None):
             '-p:PublishAot=false',
             f'-p:ManagerAssets={"" if args.startup_only else args.assets.resolve()}',
         ]
+        _, avalonia = build_properties(work / 'artifacts', 'Debug', no_restore=args.no_restore)
+        build += avalonia
         if args.no_restore:
             build.append('--no-restore')
-        subprocess.run(build, cwd=REPO / 'client', env=env, check=True)
+        subprocess.run(build, cwd=REPO / 'client', env=build_environment(work, env), check=True)
         if args.build_only:
             return 0
         if report:

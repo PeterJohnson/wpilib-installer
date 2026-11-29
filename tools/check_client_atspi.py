@@ -102,8 +102,10 @@ def worker(args):
                 dialog = wait_for(lambda: named(app, 'Network settings', Atspi.Role.FRAME),
                                   'network settings dialog')
                 checks.append('external-action-opens-dialog')
-                password = wait_for(lambda: named(dialog, 'Proxy password for this session', Atspi.Role.ENTRY),
+                password = wait_for(lambda: named(dialog, 'Proxy password for this session', Atspi.Role.PASSWORD_TEXT),
                                     'named password field')
+                report['password_role'] = password.get_role_name()
+                checks.append('password-has-native-protected-role')
                 assert password.get_child_count() == 0, 'Password exports template contents'
                 # Read any exported text interface without ever writing its content to evidence.
                 text = password.get_text_iface()

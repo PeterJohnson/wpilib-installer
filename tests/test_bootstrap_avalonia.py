@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.bootstrap_avalonia import inputs, prepare
+from tools.bootstrap_avalonia import build_environment, inputs, prepare
 
 
 class AvaloniaSourceTests(unittest.TestCase):
@@ -96,6 +96,19 @@ class AvaloniaSourceTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, 'download failed'):
                 self.prepare()
         self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_build_state_is_isolated_without_changing_the_user_home(self):
+        inherited = {'HOME': '/fixture/user', 'NUGET_PACKAGES': '/fixture/packages',
+                     'DOTNET_CLI_HOME': '/fixture/cli'}
+        env = build_environment(self.root / 'build', inherited)
+        self.assertEqual(env['HOME'], inherited['HOME'])
+        self.assertEqual(env['NUGET_PACKAGES'], inherited['NUGET_PACKAGES'])
+        self.assertEqual(env['DOTNET_CLI_HOME'], inherited['DOTNET_CLI_HOME'])
+        self.assertNotIn('XDG_DATA_HOME', inherited)
+        for key in ('XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME'):
+            self.assertTrue(Path(env[key]).is_relative_to(self.root / 'build'))
+            self.assertTrue(Path(env[key]).is_dir())
+        self.assertEqual(env['AVALONIA_TELEMETRY_OPTOUT'], '1')
 
     def test_checked_in_patch_matches_lock(self):
         inputs()

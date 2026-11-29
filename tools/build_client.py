@@ -4,6 +4,11 @@ Python, .NET SDK, Docker (Linux) and IFW are build dependencies only.
 import argparse, hashlib, json, os, platform, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
+if __package__:
+    from .bootstrap_avalonia import build_environment, build_properties
+else:
+    from bootstrap_avalonia import build_environment, build_properties
+
 REPO = Path(__file__).resolve().parents[1]
 
 def zip_tree(source, destination):
@@ -23,8 +28,12 @@ def build_image(dockerfile, tag):
 def publish(assets, work):
     rid = 'win-x64' if os.name == 'nt' else ('osx-arm64' if platform.machine() == 'arm64' else 'osx-x64') if sys.platform == 'darwin' else 'linux-x64'
     env = {**os.environ, 'MACOSX_DEPLOYMENT_TARGET':'14.0', 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'AVALONIA_TELEMETRY_OPTOUT':'1'}
+    env = build_environment(work, env)
+    source, avalonia = build_properties(work / 'artifacts', 'Release')
     def project(name, output, prop):
-        args = ['dotnet', 'publish', str(REPO / 'client' / name), '-c', 'Release', '-r', rid, '-o', str(output), prop]
+        args = ['dotnet', 'publish', str(REPO / 'client' / name), '-c', 'Release', '-r', rid, '-o', str(output), '--artifacts-path', str(work / 'artifacts'), prop]
+        if name == 'app/App.csproj':
+            args += avalonia
         if sys.platform == 'darwin':
             args.append('-p:AppleMinOSVersion=14.0')
             if rid == 'osx-x64':
@@ -33,6 +42,14 @@ def publish(assets, work):
                 args.append('-p:UseLdClassicXCodeLinker=false')
         subprocess.run(args, cwd=REPO / 'client', env=env, check=True)
     project('app/App.csproj', work / 'private', f'-p:ManagerAssets={assets}')
+    notices = work / 'private/avalonia-notices'
+    notices.mkdir(exist_ok=True)
+    shutil.copy2(source.parent / 'source.json', notices / 'build-source.json')
+    for name, original in (('Avalonia-LICENSE.txt', 'licence.md'),
+                           ('DBus-LICENSE.txt', 'external/Avalonia.DBus/LICENSE.md')):
+        shutil.copy2(source / original, notices / name)
+    for name in ('source-lock.json', 'secure-password.patch'):
+        shutil.copy2(REPO / 'client/vendor/avalonia' / name, notices / name)
     if sys.platform == 'linux':
         for name in ('libssl.so.3','libcrypto.so.3'):
             shutil.copy2(Path('/usr/lib/x86_64-linux-gnu') / name, work / 'private' / name)

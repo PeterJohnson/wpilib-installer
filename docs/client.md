@@ -90,35 +90,39 @@ template descendants, then cancels without saving. Owned dialogs can appear belo
 the main window in the UIA tree. The harness scopes lookup to the launched process
 and records the executable hash; it does not drive application test hooks.
 
-The current Windows probe reports `password_role: false`: Avalonia 12.1.6 does not
-map the UIA IsPassword property. Empty readback protects the value but does not
-establish secure-field behavior such as screen-reader character echo suppression.
+The client builds against a [small pinned Avalonia source patch](../client/vendor/avalonia/README.md)
+for secure password roles. The custom password peer opts into `IsPassword` while
+retaining its write-only value provider and hiding template descendants. Windows
+maps this to UIA `IsPassword`, Linux to AT-SPI `PasswordText`, and macOS to
+`AXSecureTextField`. Empty readback and the OS protected role are separate
+requirements; all three external probes require both.
+
 The macOS native job compiles `tools/check_client_ax.swift` as test tooling. The
 probe uses Apple's AX API against only the launched native GUI process, exercises
-the same field/action/cancel flow, and checks that accessible password editing
-provides no value readback or template descendants. It records the executable
-hash and whether macOS authorized the helper as an accessibility client. Missing
-TCC authorization fails the check as blocked; the harness does not change OS
-permissions. The current password field reports the `AXUnknown` subrole rather
-than `AXSecureTextField`, so secure-field semantics remain unverified here too.
+the same field/action/cancel flow, and checks the protected subrole, accessible
+password editing without value readback, and absence of template descendants.
+It records the executable hash and whether macOS authorized the helper as an
+accessibility client. Missing TCC authorization fails the check as blocked; the
+harness does not change OS permissions. The patched native dylib and managed
+bridge are built together, using an optional interface without changing the
+existing automation-peer vtable.
 
 All three OS bridges can be retested from a successful native CI artifact with
 `client.yml`'s `accessibility_run` input and its usual `platform` selector. Reports
 retain the distinct application and harness source revisions. This mode exercises
 the actual delivered binary without rebuilding SDK/editor bundles or rerunning
-unaffected installation suites.
+unaffected installation suites. Older binaries without the protected-role patch
+cannot pass the stricter probes.
 
 Secure-field roles are tracked upstream in
 [Avalonia issue #22921](https://github.com/AvaloniaUI/Avalonia/issues/22921).
-The peer API and Windows bridge in 12.2.0 still lack this capability, so upgrading
-from the pinned 12.1.6 alone does not close the gap. Linux currently exposes the
-masked field as an ordinary AT-SPI entry; Windows reports `IsPassword=false` and
-macOS reports `AXUnknown`. Completing secure-role support requires a framework
-change or native password controls, followed by these external probes and
-screen-reader review. The successful privacy checks do not waive that gate.
+The peer API and Windows bridge in 12.2.0 still lack this capability, so an upstream
+version upgrade alone does not replace the patch. Retire the patch only after a
+reviewed upstream release passes these same checks.
 
-Screen-reader speech, secure-field roles, physical keyboard layouts and
-high-contrast acceptance remain release work.
+Fresh cross-platform native acceptance is required for the source-build change.
+Screen-reader speech, physical keyboard layouts and high-contrast acceptance
+remain release work.
 
 ## UI language resources
 
