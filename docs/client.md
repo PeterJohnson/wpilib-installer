@@ -93,8 +93,23 @@ and records the executable hash; it does not drive application test hooks.
 The current Windows probe reports `password_role: false`: Avalonia 12.1.6 does not
 map the UIA IsPassword property. Empty readback protects the value but does not
 establish secure-field behavior such as screen-reader character echo suppression.
-MacOS accessibility, screen-reader speech, secure-field roles, physical keyboard
-layouts and high-contrast acceptance remain release work.
+The macOS native job compiles `tools/check_client_ax.swift` as test tooling. The
+probe uses Apple's AX API against only the launched native GUI process, exercises
+the same field/action/cancel flow, and checks that accessible password editing
+provides no value readback or template descendants. It records the executable
+hash and whether macOS authorized the helper as an accessibility client. Missing
+TCC authorization fails the check as blocked; the harness does not change OS
+permissions. The current password field reports the `AXUnknown` subrole rather
+than `AXSecureTextField`, so secure-field semantics remain unverified here too.
+
+All three OS bridges can be retested from a successful native CI artifact with
+`client.yml`'s `accessibility_run` input and its usual `platform` selector. Reports
+retain the distinct application and harness source revisions. This mode exercises
+the actual delivered binary without rebuilding SDK/editor bundles or rerunning
+unaffected installation suites.
+
+Screen-reader speech, secure-field roles, physical keyboard layouts and
+high-contrast acceptance remain release work.
 
 ## UI language resources
 
