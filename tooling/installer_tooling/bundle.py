@@ -24,6 +24,10 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
     # Lock selection AND link advancement: an older job cannot replace a newer one.
     with publication_lock(destination):
         snapshots, held = select(registry, cache)
+        if any(s.manifest.get("external_files") for s in snapshots):
+            # Fail before advancing last-successful downloads until sidecar-aware
+            # assembly and native acceptance are available for the new format.
+            raise ValueError("External archives require sidecar-aware offline assembly")
         from .archival import authorization
         archival = authorization(registry, registry_record, registry_evidence, snapshots)
         identity = {s.publisher: {"revision": s.manifest["revision"],

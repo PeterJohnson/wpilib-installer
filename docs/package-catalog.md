@@ -83,12 +83,32 @@ this unchanged-archive mode yet; the existing normalized macOS recipes remain th
 path for those packages. Native tests exercise both formats, version replacement,
 obsolete-file removal, failed-publication preservation and uninstall.
 
-This establishes the extraction mechanism for the external-asset path without a
-second client installation engine. **Current publication still hosts every archive
-and current offline assembly includes its bytes.** Do not enable Microsoft VS Code
-with this mode until the external acquisition/sidecar contract below is implemented
-or separate redistribution authorization is recorded. No editor recipe is enabled
-by this packaging change.
+The ordinary `data_archive` mode hosts the archive and includes it in offline
+bundles. For a distribution that must be acquired directly, use the separate
+**metadata-only external handoff**: `external_archive` contains `url`,
+`download_name`, `prefix`, `size` and `sha256`; the package supplies exact
+`file_records` instead of a local `payload` directory. Composition and `release.tar`
+then contain metadata only, without an upstream binary or extracted payload.
+
+The registry authority must approve the publisher's exact `external_origins`.
+Sources use direct HTTPS URLs; redirects are rejected even to another approved
+origin. Pin a stable final asset URL, not an expiring redirect. Explicit loopback
+HTTP origins are supported for acceptance fixtures. The publisher downloads the
+locked input privately and uses the same extraction/inventory check as ordinary
+unchanged archives. Release schema 2 signs an `external_files` mapping from Qt
+archive names to their direct URLs and browser names, with lengths/digests in the
+ordinary signed file table. Only `DownloadableArchives` entries may be external.
+The local publisher and both CI publication paths omit those archive bytes from
+hosted output. Indexes, scripts and other metadata remain hosted and verified.
+
+The Python reference adapter can acquire these archives explicitly online and
+replay their verified cache offline without fetching. **The installed C# manager
+and browser bundle sidecar flow are not implemented yet.** Offline assembly
+currently rejects a selected external release before changing the last successful
+download, and existing clients reject release schema 2. Do not enable the editor
+recipe in the production registry until native source/sidecar acquisition and
+its acceptance gates are complete. No Microsoft editor binary is rehosted by
+these changes.
 
 The external-asset contract must bind each archive's repository filename, HTTPS
 source, browser download name, length and SHA-256 to the authenticated publisher
@@ -101,7 +121,7 @@ never turn missing local media into an implicit online fetch. Reject unsupported
 manifest/bundle formats in older clients. Exercise wrong-file/corruption rejection,
 selection of packages that need no sidecar, offline install and upgrade, and
 maintenance after both the original bundle and sidecars are removed before enabling
-this recipe in the catalog. These transport/client changes are not implemented yet.
+this recipe in the catalog. The remaining bundle/client changes are not implemented yet.
 
 The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
 from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a

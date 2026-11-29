@@ -28,7 +28,7 @@ def gateway(snapshots, cache):
                 self.send_error(404)
                 return
             try:
-                path = snapshot.file(name, cache)
+                path = snapshot.file(name, cache, external_online=True)
                 self.send_response(200)
                 self.send_header("Content-Length", str(path.stat().st_size))
                 self.end_headers()

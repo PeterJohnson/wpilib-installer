@@ -132,7 +132,7 @@ def read_json_url(url):
     return json.loads(data)
 
 
-def cached_file(base, relative, record, cache):
+def cached_file(base, relative, record, cache, *, url=None, opener=None):
     expected, size = record["sha256"], record["size"]
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or not isinstance(size, int) or size < 0:
         raise ValueError("Invalid file digest or size")
@@ -143,10 +143,11 @@ def cached_file(base, relative, record, cache):
         if dest.stat().st_size == size and digest(dest) == expected:
             return dest
         dest.unlink()
+    url = resource_url(base, relative) if url is None else url
+    check_url(url)
     fd, tmp = tempfile.mkstemp(dir=cache, prefix=".fetch-")
     try:
-        url = resource_url(base, relative)
-        with os.fdopen(fd, "wb") as out, urlopen(url, timeout=60) as response:
+        with os.fdopen(fd, "wb") as out, (opener or urlopen)(url, timeout=60) as response:
             check_url(response.geturl())
             hasher, length = hashlib.sha256(), 0
             while chunk := response.read(min(1024 * 1024, size - length + 1)):

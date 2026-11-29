@@ -33,10 +33,15 @@ def compose(spec_paths, output, expected_components):
         header = coordinates
         provenance.append({'spec_sha256': digest(path), 'components': [p['id'] for p in spec['packages']]})
         for package in spec['packages']:
-            payload = path.parent / str(safe_path(package['payload']))
-            if not payload.resolve().is_relative_to(path.parent):
-                raise ValueError('Recipe payload escapes its release directory')
-            records = inventory(payload)
+            if 'external_archive' in package:
+                if any(field in package for field in ('payload', 'data_archive', 'macos_xattrs', 'macos_xattr_script')):
+                    raise ValueError('External archive handoff must contain metadata only')
+                payload, records = None, package['file_records']
+            else:
+                payload = path.parent / str(safe_path(package['payload']))
+                if not payload.resolve().is_relative_to(path.parent):
+                    raise ValueError('Recipe payload escapes its release directory')
+                records = inventory(payload)
             packages.append(dict(package, file_records=records, owned_files=sorted(records)))
             sources.append((payload, path.parent))
     validate_packages(packages, expected)
@@ -48,17 +53,20 @@ def compose(spec_paths, output, expected_components):
         stage.mkdir()
         composed = []
         for package, (payload, source_base) in zip(packages, sources):
-            destination = stage / package['id']
-            shutil.copytree(payload, destination, symlinks=True)
-            if inventory(destination) != package['file_records']:
-                raise ValueError('Recipe payload changed during composition')
-            package = dict(package, payload=package['id'])
+            package = dict(package)
+            if payload is not None:
+                destination = stage / package['id']
+                shutil.copytree(payload, destination, symlinks=True)
+                if inventory(destination) != package['file_records']:
+                    raise ValueError('Recipe payload changed during composition')
+                package['payload'] = package['id']
             if 'data_archive' in package:
                 from .data_archives import stage as stage_archive
                 copied = stage_archive(package['data_archive'], source_base,
                                        package['file_records'], stage / 'archives' / package['id'])
                 package['data_archive'] = dict(package['data_archive'], path=copied.relative_to(stage).as_posix())
-            package.pop('file_records')
+            if payload is not None:
+                package.pop('file_records')
             package.pop('owned_files')
             composed.append(package)
         atomic_json(stage / 'spec.json', header | {'packages': composed})

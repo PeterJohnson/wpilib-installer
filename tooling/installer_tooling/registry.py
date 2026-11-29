@@ -22,6 +22,9 @@ def validate_registry(registry):
         if not isinstance(repo, dict):
             raise ValueError(f"Invalid repository configuration: {publisher}")
         check_url(repo["url"])
+        if "external_origins" in repo:
+            from .external_assets import validate_origins
+            validate_origins(repo["external_origins"])
         if registry.get("online_trust") == "tuf" and "tuf" not in repo:
             raise ValueError(f"Missing TUF trust for publisher: {publisher}")
         if "tuf" in repo:

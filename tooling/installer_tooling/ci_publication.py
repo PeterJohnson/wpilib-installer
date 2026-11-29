@@ -61,7 +61,8 @@ def publisher_release(spec_path, registry, publisher, store, key, ifw, *, initia
         envelope = json.loads((release / "release.json").read_text())
         load_snapshot(envelope, "", publisher, registry)
         # Artifactory stages and promotes this exact file set; S3 uploads directly.
-        files = {f"releases/{revision}/{name}": release / name for name in sorted(envelope["signed"]["files"])}
+        files = {f"releases/{revision}/{name}": release / name for name in sorted(envelope["signed"]["files"])
+                 if name not in envelope["signed"].get("external_files", {})}
         files[f"releases/{revision}/release.json"] = release / "release.json"
         store.publish_immutable(files)
         # Client history search is bounded; old immutable objects remain available.
@@ -132,7 +133,8 @@ def tuf_publisher_release(spec_path, registry, publisher, store, key, ifw, tuf_k
         atomic_json(root / registry["target"] / publisher / "index.json", {"revisions": revisions})
         release = publish(spec_path, root, key, registry, ifw, update_tuf=False)
         envelope = json.loads((release / "release.json").read_text())
-        files = {f"releases/{revision}/{name}": release / name for name in envelope["signed"]["files"]}
+        files = {f"releases/{revision}/{name}": release / name for name in envelope["signed"]["files"]
+                 if name not in envelope["signed"].get("external_files", {})}
         files[f"releases/{revision}/release.json"] = release / "release.json"
         store.publish_immutable(files)
         store.verify_immutable(files)

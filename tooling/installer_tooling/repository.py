@@ -102,31 +102,47 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
         metadata = []
         for package in spec["packages"]:
             p = dict(package)
-            payload = spec_path.parent / p.pop("payload")
-            p.pop("data_archive", None)  # Local handoff paths are never release metadata.
-            if not payload.is_dir():
-                raise ValueError(f"Missing payload directory: {payload}")
-            p["file_records"] = payload_inventory(payload)
-            if p.get("macos_xattrs"):
-                from .macos_metadata import records, restore_script
-                if not target.startswith("macos-"):
-                    raise ValueError("macOS metadata requires a macOS package")
-                attributes = json.loads((payload / str(safe_path(p["macos_xattrs"]))).read_text())
-                script = payload / str(safe_path(p["macos_xattr_script"]))
-                if script.read_text() != restore_script(attributes):
-                    raise ValueError("macOS restore script differs from its declared metadata")
-                for name, attrs in records(attributes).items():
-                    if p["file_records"].get(name, {}).get("type") != "file":
-                        raise ValueError("macOS metadata refers to an absent or non-regular payload")
-                    p["file_records"][name]["xattrs"] = attrs
+            if "external_archive" in p:
+                from .external_assets import validate_source
+                descriptor = p.pop("external_archive")
+                if any(field in p for field in ("payload", "data_archive", "macos_xattrs", "macos_xattr_script")):
+                    raise ValueError("External archive handoff must contain metadata only")
+                validate_source({field: descriptor[field] for field in ("url", "download_name")},
+                                registry["repositories"][publisher])
+                validate_records(p["file_records"])
+            else:
+                payload = spec_path.parent / p.pop("payload")
+                p.pop("data_archive", None)  # Local handoff paths are never release metadata.
+                if not payload.is_dir():
+                    raise ValueError(f"Missing payload directory: {payload}")
+                p["file_records"] = payload_inventory(payload)
+                if p.get("macos_xattrs"):
+                    from .macos_metadata import records, restore_script
+                    if not target.startswith("macos-"):
+                        raise ValueError("macOS metadata requires a macOS package")
+                    attributes = json.loads((payload / str(safe_path(p["macos_xattrs"]))).read_text())
+                    script = payload / str(safe_path(p["macos_xattr_script"]))
+                    if script.read_text() != restore_script(attributes):
+                        raise ValueError("macOS restore script differs from its declared metadata")
+                    for name, attrs in records(attributes).items():
+                        if p["file_records"].get(name, {}).get("type") != "file":
+                            raise ValueError("macOS metadata refers to an absent or non-regular payload")
+                        p["file_records"][name]["xattrs"] = attrs
             p["owned_files"] = sorted(p["file_records"])
             metadata.append(p)
         validate_packages(metadata, registry["repositories"][publisher]["components"])
-        preserved_archives = {}
+        preserved_archives, external_files = {}, {}
         for package, p in zip(spec["packages"], metadata):
             package_dir = packages_dir / p["id"]
             (package_dir / "meta").mkdir(parents=True)
-            if "data_archive" in package:
+            if "external_archive" in package:
+                from .external_assets import stage
+                descriptor = package["external_archive"]
+                archive = stage(descriptor, p["file_records"], registry["repositories"][publisher], package_dir / "data")
+                name = p["id"] + "/" + p["version"] + archive.name
+                preserved_archives[name] = descriptor
+                external_files[name] = {field: descriptor[field] for field in ("url", "download_name")}
+            elif "data_archive" in package:
                 from .data_archives import stage
                 archive = stage(package["data_archive"], spec_path.parent, p["file_records"], package_dir / "data")
                 preserved_archives[p["id"] + "/" + p["version"] + archive.name] = package["data_archive"]
@@ -137,8 +153,8 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
                                "Version": p["version"], "ReleaseDate": p.get("release_date", "2026-11-26"), "Default": "false"}.items():
                 ET.SubElement(xml, tag).text = value
             script = "function Component() {}\n"
-            if "data_archive" in package:
-                prefix = package["data_archive"]["prefix"]
+            if "data_archive" in package or "external_archive" in package:
+                prefix = package.get("data_archive", package.get("external_archive"))["prefix"]
                 script += ('Component.prototype.createOperationsForArchive = function(archive) {\n'
                            '    component.addOperation("Extract", archive, ' + json.dumps("@TargetDir@/" + prefix) + ');\n'
                            '};\n')
@@ -151,7 +167,7 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
                           '    component.createOperations();\n'
                           '    component.addOperation("Execute", "/bin/sh", ' + json.dumps(path) + ', "@TargetDir@");\n'
                           '};\n')
-            if "data_archive" in package or p.get("macos_xattr_script"):
+            if "data_archive" in package or "external_archive" in package or p.get("macos_xattr_script"):
                 (package_dir / "meta" / "install.js").write_text(script, encoding="utf-8")
                 ET.SubElement(xml, "Script").text = "install.js"
             deps = p.get("dependencies", {})
@@ -171,6 +187,10 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
         manifest = {"schema": 1, "publisher": publisher, "target": target,
                     "season": spec["season"], "channel": spec["channel"], "revision": revision,
                     "packages": metadata, "files": files}
+        if external_files:
+            manifest.update(schema=2, external_files=external_files)
+            from .external_assets import validate_release
+            validate_release(manifest, registry["repositories"][publisher])
         envelope = sign(manifest, key)
         verify(envelope, registry["repositories"][publisher]["public_key"])
         release_reference(envelope)  # Bound individual manifests before staging publication.
@@ -179,6 +199,10 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
         destination.parent.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             raise ValueError(f"Immutable release already exists: {destination}")
+        # Direct upstream archives never enter hosted output. Signed file records
+        # still bind their exact bytes, while metadata/scripts remain hosted here.
+        for name in external_files:
+            (repo / name).unlink()
         # Local prototype storage. A remote publisher uploads files first, index last.
         shutil.copytree(repo, destination)
         index["revisions"].append(revision)
@@ -204,7 +228,10 @@ class Snapshot:
     def publisher(self):
         return self.manifest["publisher"]
 
-    def file(self, name, cache):
+    def file(self, name, cache, *, external_online=False):
+        if name in self.manifest.get("external_files", {}):
+            from .external_assets import acquire
+            return acquire(self.manifest["external_files"][name], self.manifest["files"][name], cache, online=external_online)
         return cached_file(self.base, name, self.manifest["files"][name], cache)
 
 
@@ -212,7 +239,9 @@ def load_snapshot(envelope, base, publisher, registry):
     validate_registry(registry)
     trust = registry["repositories"][publisher]
     m = verify(envelope, trust["public_key"])
-    if m["schema"] != 1 or m["publisher"] != publisher:
+    from .external_assets import validate_release
+    validate_release(m, trust)
+    if m["publisher"] != publisher:
         raise ValueError("Wrong repository identity/schema")
     for field in ("target", "season", "channel"):
         if m[field] != registry[field]:
@@ -386,7 +415,7 @@ def validate_index(snapshot, cache):
     if root.find("RepositoryUpdate") is not None or root.find("RepositoryCategories") is not None:
         raise ValueError("Repository redirects/categories are not allowed")
     expected = {p["id"]: p for p in snapshot.manifest["packages"]}
-    seen = set()
+    seen, archives = set(), set()
     for entry in root.findall("PackageUpdate"):
         name, rev = entry.findtext("Name"), entry.findtext("Version")
         if name not in expected or name in seen or rev != expected[name]["version"]:
@@ -396,7 +425,11 @@ def validate_index(snapshot, cache):
         if set(filter(None, (entry.findtext("Dependencies") or "").split(","))) != set(filter(None, deps.split(","))):
             raise ValueError("IFW dependencies differ from signed package manifest")
         for archive in (entry.findtext("DownloadableArchives") or "").split(","):
+            if archive:
+                archives.add(f"{name}/{rev}{archive}")
             if archive and f"{name}/{rev}{archive}" not in snapshot.manifest["files"]:
                 raise ValueError("Missing referenced package archive")
     if seen != set(expected):
         raise ValueError("IFW index omits signed components")
+    if not set(snapshot.manifest.get("external_files", {})) <= archives:
+        raise ValueError("Only Qt data archives may have external sources")
