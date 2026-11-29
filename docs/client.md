@@ -33,6 +33,15 @@ The shared operation layer now exposes verified operation previews and an option
 
 Offline `plan` and `check-updates` authenticate registry/release metadata and inspect archive paths and lengths without copying or extracting package payloads. Apply rereads the source, checks the approval fingerprint, and verifies selected payloads while staging them before Qt runs. Unselected payload hashes are checked by the explicit `verify` command, which still verifies the complete embedded repository set. External sidecars are checked separately as prerequisites. Copies and downloads compute SHA-256 while streaming; resumed downloads include their retained prefix in that hash. Online publisher refreshes and payload staging use at most four concurrent tasks, with shared connection pooling and per-object serialization.
 
+The GUI shows structured phases for source verification, package planning,
+file preparation, Qt changes and saving maintenance files. Offline bundle copying
+shows its own byte total and progress bar; other phases remain indeterminate.
+Package preparation reports newly downloaded bytes across parallel transfers,
+excluding cached prefixes and local file reads. These counts describe this attempt,
+not overall completion or authenticated content: hashes and inventory checks still
+must pass. The UI polls immutable snapshots four times a second, so incoming chunks
+do not flood the dispatcher. Cancellation/error/completion messages take precedence.
+
 Progress logs include `TIMING` JSON records for source loading, bundle copying/hashing, planning, payload staging, Qt execution and the complete operation. These timings exclude launcher startup; measure from the public process invocation when comparing end-to-end latency.
 
 The review includes a licenses and notices tab populated from authenticated package metadata. License text is plain text, available offline, and bound to the approval fingerprint. The client never fetches individual license documents or renders active markup. Historical bundles without inline text remain installable and explicitly identify missing documents; users must review their supplied license files. Removal requires no license acceptance. See the [package license contract](package-licenses.md).

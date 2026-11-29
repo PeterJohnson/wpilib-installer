@@ -263,7 +263,8 @@ public static class ExternalAssets
         bool development,
         JsonNode policy,
         Action<string> log,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        Action<int>? downloaded = null
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -297,7 +298,8 @@ public static class ExternalAssets
                 new Uri(Files.Text(source["url"])),
                 file.Record,
                 cached,
-                deadline.Token
+                deadline.Token,
+                downloaded
             );
         }
         Files.CopyVerified(cached, destination, file.Record, cancellationToken);

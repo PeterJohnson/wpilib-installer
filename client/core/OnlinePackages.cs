@@ -479,7 +479,8 @@ public static class OnlinePackages
         bool development,
         bool cacheOnly,
         TransferBatch transfers,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Action<int>? downloaded = null
     )
     {
         Files.Safe(name);
@@ -511,7 +512,8 @@ public static class OnlinePackages
                         url,
                         record,
                         cached,
-                        deadline.Token
+                        deadline.Token,
+                        downloaded
                     );
                 }
                 Files.CopyVerified(cached, destination, record, cancellationToken);
@@ -528,7 +530,8 @@ public static class OnlinePackages
         bool cacheOnly,
         Action<string> log,
         IReadOnlyList<string>? assets = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        Action<int>? downloaded = null
     )
     {
         log = TransferBatch.Synchronized(log);
@@ -564,7 +567,8 @@ public static class OnlinePackages
                                 development,
                                 input.Policy,
                                 log,
-                                cancellationToken
+                                cancellationToken,
+                                downloaded
                             ),
                         cancellationToken
                     );
@@ -581,7 +585,8 @@ public static class OnlinePackages
                         development,
                         cacheOnly,
                         transfers,
-                        cancellationToken
+                        cancellationToken,
+                        downloaded
                     );
                 }
             },

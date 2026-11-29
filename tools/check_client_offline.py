@@ -131,6 +131,13 @@ def worker(a):
     rejected = cli('changed-plan-rejected', 'install', '--bundle', candidate, '--package', primary,
                    '--expected-plan', install_plan['plan_id'], '--accept-licenses', ok=False)
     assert 'Review a new plan' in rejected['message'] and not root.exists()
+    gui('cancelled-bundle-copy', 'verify', '--bundle', baseline,
+        '--ui-test-cancel-on', 'Copying offline bundle')
+    copying = json.loads((work / 'cancelled-bundle-copy.cancel-ready.json').read_text())
+    assert copying['operation_stage'] == 'CopyingBundle' and copying['progress_total_bytes'] > 0
+    assert not copying['progress_indeterminate'] and copying['progress_value'] == 0
+    assert copying['status_text'].startswith('Copying offline bundle:') and copying['cancel_enabled']
+    assert not root.exists(), 'Cancelling the copy must not create an installation'
     gui('cancelled-verification', 'verify', '--bundle', baseline,
         '--ui-test-cancel-on', 'Verifying offline bundle')
     canceled = json.loads((work / 'cancelled-verification.json').read_text())

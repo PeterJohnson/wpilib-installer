@@ -181,7 +181,14 @@ internal static class DownloadTests
                         && File.ReadAllBytes(file + ".partial").SequenceEqual(bytes[..cut]),
                     "Partial bytes entered the verified cache"
                 );
-                await VerifiedDownloads.Fetch(client, url, record, file);
+                long downloaded = 0;
+                await VerifiedDownloads.Fetch(client, url, record, file, downloaded: count =>
+                    downloaded += count
+                );
+                Require(
+                    downloaded == bytes.Length - cut,
+                    "Resumed progress counted cached prefix bytes as new traffic"
+                );
                 Require(
                     File.ReadAllBytes(file).SequenceEqual(bytes) && !File.Exists(file + ".partial"),
                     "Resumed object was not verified and promoted"
@@ -227,7 +234,14 @@ internal static class DownloadTests
                 )
             )
             {
-                await VerifiedDownloads.Fetch(client, url, record, file);
+                long downloaded = 0;
+                await VerifiedDownloads.Fetch(client, url, record, file, downloaded: count =>
+                    downloaded += count
+                );
+                Require(
+                    downloaded == bytes.Length,
+                    "Restarted transfer did not count all incoming bytes"
+                );
                 Require(
                     File.ReadAllBytes(file).SequenceEqual(bytes),
                     "Full response was appended to the prefix"

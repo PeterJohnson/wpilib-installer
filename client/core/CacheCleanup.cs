@@ -187,6 +187,7 @@ public static class CacheCleanup
             "The cache or installation changed. Review a new cache cleanup plan."
         );
         control.BeginApply();
+        control.Stage(OperationStage.CleaningCache);
         int removed = 0;
         long bytes = 0;
         foreach (var entry in plan["files"]!.AsArray())

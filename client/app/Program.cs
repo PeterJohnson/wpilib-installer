@@ -143,11 +143,23 @@ internal sealed class ManagerWindow : Window
     OperationRetry? retryIntent;
     int retryAttempts;
     OperationControl? operationControl;
+    OperationProgress? renderedProgress;
     bool cancellationTestTriggered;
     readonly ProgressBar progress = new()
     {
         IsIndeterminate = true,
         IsVisible = false,
+        Height = 4,
+    };
+
+    // Keep distinct controls so an indeterminate animation cannot linger when
+    // the copy switches to a known byte range (including a zero-percent start).
+    readonly ProgressBar copyProgress = new()
+    {
+        IsIndeterminate = false,
+        IsVisible = false,
+        Minimum = 0,
+        Maximum = 100,
         Height = 4,
     };
     readonly Expander details = new() { Header = T("Show details"), IsExpanded = false };
@@ -396,7 +408,16 @@ internal sealed class ManagerWindow : Window
             Child = new StackPanel
             {
                 Spacing = 8,
-                Children = { status, progress, cancelOperation, retryOperation, actions, details },
+                Children =
+                {
+                    status,
+                    progress,
+                    copyProgress,
+                    cancelOperation,
+                    retryOperation,
+                    actions,
+                    details,
+                },
             },
         };
         var layout = new Grid
@@ -440,6 +461,10 @@ internal sealed class ManagerWindow : Window
                 }
             }
         };
+        var progressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        progressTimer.Tick += (_, _) => ShowProgress();
+        Opened += (_, _) => progressTimer.Start();
+        Closed += (_, _) => progressTimer.Stop();
         Opened += (_, _) =>
             DispatcherTimer.RunOnce(
                 async () =>
@@ -553,6 +578,9 @@ internal sealed class ManagerWindow : Window
             })
         );
         operationControl = control;
+        renderedProgress = null;
+        copyProgress.IsVisible = false;
+        copyProgress.Value = 0;
         cancelOperation.IsVisible = true;
         cancelOperation.IsEnabled = true;
         inputs.IsEnabled = false;
@@ -619,6 +647,8 @@ internal sealed class ManagerWindow : Window
                                             return;
                                         }
                                         cancellationTestTriggered = true;
+                                        ShowProgress();
+                                        await Task.Delay(150);
                                         Capture("cancel-ready");
                                         var normalWidth = Width;
                                         var normalHeight = Height;
@@ -890,6 +920,7 @@ internal sealed class ManagerWindow : Window
             inputs.IsEnabled = true;
             actions.IsEnabled = true;
             progress.IsVisible = false;
+            copyProgress.IsVisible = false;
             if (
                 previousFocus is not Control prior
                 || TopLevel.GetTopLevel(prior) != this
@@ -901,6 +932,29 @@ internal sealed class ManagerWindow : Window
                 profile.Focus();
             }
         }
+    }
+
+    void ShowProgress()
+    {
+        var control = operationControl;
+        if (!busy || control is null || control.CancellationRequested)
+        {
+            return;
+        }
+        var snapshot = control.Progress;
+        if (snapshot == renderedProgress)
+        {
+            return;
+        }
+        renderedProgress = snapshot;
+        status.Text = ProgressText.Describe(snapshot);
+        progress.IsVisible = snapshot.TotalBytes is not > 0;
+        copyProgress.IsVisible = !progress.IsVisible;
+        copyProgress.Value = snapshot.TotalBytes is > 0
+            ? 100.0 * snapshot.Bytes / snapshot.TotalBytes.Value
+            : 0;
+        Avalonia.Automation.AutomationProperties.SetName(progress, status.Text);
+        Avalonia.Automation.AutomationProperties.SetName(copyProgress, status.Text);
     }
 
     void ClearRetry()
@@ -1115,6 +1169,11 @@ internal sealed class ManagerWindow : Window
             ["result"] = result?.DeepClone(),
             ["error"] = error,
             ["status_text"] = status.Text,
+            ["operation_stage"] = operationControl?.Progress.Stage.ToString(),
+            ["progress_bytes"] = operationControl?.Progress.Bytes,
+            ["progress_total_bytes"] = operationControl?.Progress.TotalBytes,
+            ["progress_indeterminate"] = progress.IsVisible,
+            ["progress_value"] = copyProgress.Value,
             ["ui_language"] = Wpilib.Installer.Ui.UiText.Language,
             ["accessible_status"] = UiAccessibility.Name(status),
             ["source_details_expanded"] = sourceDetails.IsExpanded,

@@ -192,6 +192,7 @@ public static class Installation
     {
         using var ownedControl = control is null ? new OperationControl() : null;
         control ??= ownedControl!;
+        control.Stage(OperationStage.CheckingInstallation);
         var cancellationToken = control.Token;
         cancellationToken.ThrowIfCancellationRequested();
         using var operationTimer = new OperationTiming(log, "operation." + request.Command);
@@ -276,6 +277,7 @@ public static class Installation
         );
         if (command == "clean-cache")
         {
+            control.Stage(OperationStage.InspectingCache);
             InstalledRecords(state, installed);
             var inventory = Files.Json(installed);
             return preview
@@ -355,6 +357,7 @@ public static class Installation
             snapshot = null;
         Bundle bundle;
         bool retainBundle = false;
+        control.Stage(OperationStage.CheckingSource);
         using (new OperationTiming(log, "source"))
         {
             if (online)
@@ -428,12 +431,16 @@ public static class Installation
                         );
                         input.Position = 0;
                         using var copyTimer = new OperationTiming(log, "bundle.copy-and-hash");
+                        control.Stage(OperationStage.CopyingBundle, input.Length);
+                        log("Copying offline bundle…");
                         hash = Files.CopyHashed(
                             input,
                             snapshot,
                             input.Length,
-                            cancellationToken: cancellationToken
+                            cancellationToken: cancellationToken,
+                            copied: control.Advance
                         );
+                        control.Stage(OperationStage.CheckingSource);
                     }
                     if (request.Bundle is null)
                     {
@@ -458,6 +465,7 @@ public static class Installation
         }
         using (bundle)
         {
+            control.Stage(OperationStage.Planning);
             var catalog = CatalogResult(root, bundle, installed, hash);
             cancellationToken.ThrowIfCancellationRequested();
             var updates = catalog["updates"]!.AsArray();
@@ -624,6 +632,7 @@ public static class Installation
                 "Review and explicitly accept package licenses before applying changes"
             );
             DiskSpace.RequireEnough(plan["storage"]!.AsObject());
+            control.Stage(OperationStage.PreparingPackages);
             using (new OperationTiming(log, "payloads"))
             {
                 if (online)
@@ -636,7 +645,8 @@ public static class Installation
                         request.Cached,
                         log,
                         request.Assets,
-                        cancellationToken
+                        cancellationToken,
+                        control.Advance
                     );
                 }
                 else
@@ -678,10 +688,12 @@ public static class Installation
                 )
             );
             control.BeginApply();
+            control.Stage(OperationStage.ApplyingPackages);
             using (new OperationTiming(log, "qt"))
             {
                 await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
             }
+            control.Stage(OperationStage.SavingInstallation);
             var after = Files.Inventory(root);
             foreach (var id in selected)
             {
@@ -933,10 +945,12 @@ public static class Installation
             "<?xml version=\"1.0\"?><Updates></Updates>"
         );
         control.BeginApply();
+        control.Stage(OperationStage.ApplyingPackages);
         if (selected.Count > 0)
         {
             await Qt(root, false, "remove", selected, [repo], log);
         }
+        control.Stage(OperationStage.SavingInstallation);
         var inventory = Files.Json(Files.Inventory(root));
         Archive.Require(
             JsonNode.DeepEquals(inventory, expectedInventory),

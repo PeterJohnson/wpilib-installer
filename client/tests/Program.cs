@@ -358,6 +358,7 @@ Console.WriteLine("Passed publisher catalog format continuity and reference boun
 
 DiskSpaceTests.Run();
 await DownloadTests.Run();
+OperationProgressTests.Run();
 await NetworkTests.Run();
 UiTextTests.Run();
 await CancellationTests.Run();

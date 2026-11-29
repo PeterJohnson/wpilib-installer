@@ -268,7 +268,8 @@ public static class Files
         string destination,
         long size,
         string? expectedHash = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        Action<int>? copied = null
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -306,6 +307,7 @@ public static class Files
                     Archive.Require(written <= size, "Copy exceeds its expected length");
                     hash.AppendData(buffer, 0, count);
                     output.Write(buffer, 0, count);
+                    copied?.Invoke(count);
                 }
                 digest = Convert.ToHexStringLower(hash.GetHashAndReset());
                 Archive.Require(

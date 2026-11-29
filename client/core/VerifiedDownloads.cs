@@ -20,7 +20,8 @@ public static class VerifiedDownloads
         Uri url,
         JsonNode record,
         string destination,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        Action<int>? downloaded = null
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -122,6 +123,7 @@ public static class VerifiedDownloads
                     }
                     output.Write(buffer, 0, count);
                     hash.AppendData(buffer, 0, count);
+                    downloaded?.Invoke(count);
                 }
                 output.Flush(true);
                 if (written != size)

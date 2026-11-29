@@ -12,6 +12,49 @@ public sealed class OperationControl : IDisposable
     readonly Action? applying;
     bool startedApplying;
     bool requested;
+    OperationProgress progress = new(OperationStage.CheckingInstallation);
+
+    // The GUI polls immutable snapshots. Worker threads never call UI callbacks
+    // for individual chunks, so parallel transfers cannot flood the dispatcher.
+    public OperationProgress Progress
+    {
+        get
+        {
+            lock (gate)
+            {
+                return progress;
+            }
+        }
+    }
+
+    public void Stage(OperationStage stage, long? totalBytes = null)
+    {
+        if (totalBytes < 0 || (totalBytes is not null && stage != OperationStage.CopyingBundle))
+        {
+            throw new ArgumentOutOfRangeException(nameof(totalBytes));
+        }
+        lock (gate)
+        {
+            progress = new(stage, TotalBytes: totalBytes);
+        }
+    }
+
+    public void Advance(int bytes)
+    {
+        if (bytes < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bytes));
+        }
+        lock (gate)
+        {
+            var count = checked(progress.Bytes + bytes);
+            if (progress.TotalBytes is long total && count > total)
+            {
+                throw new IOException("Progress exceeds the expected bundle length");
+            }
+            progress = progress with { Bytes = count };
+        }
+    }
 
     public OperationControl(Action? applying = null) => this.applying = applying;
 
