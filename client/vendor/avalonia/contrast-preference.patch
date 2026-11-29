@@ -1,0 +1,81 @@
+diff --git a/src/Avalonia.FreeDesktop/DBusPlatformSettings.cs b/src/Avalonia.FreeDesktop/DBusPlatformSettings.cs
+index 2cc25a9..c3d0c07 100644
+--- a/src/Avalonia.FreeDesktop/DBusPlatformSettings.cs
++++ b/src/Avalonia.FreeDesktop/DBusPlatformSettings.cs
+@@ -13,6 +13,7 @@ internal class DBusPlatformSettings : DefaultPlatformSettings
+         private PlatformColorValues _colorValues;
+         private PlatformThemeVariant? _themeVariant;
+         private Color? _accentColor;
++        private ColorContrastPreference _contrastPreference;
+ 
+         public DBusPlatformSettings()
+         {
+@@ -34,6 +35,7 @@ private async Task TryGetInitialValuesAsync()
+             {
+                 _themeVariant = await TryGetThemeVariantAsync(settings);
+                 _accentColor = await TryGetAccentColorAsync(settings);
++                _contrastPreference = await TryGetContrastPreferenceAsync(settings);
+                 UpdateColorValues();
+             }
+         }
+@@ -75,10 +77,33 @@ private async Task TryGetInitialValuesAsync()
+             }
+         }
+ 
++        private static async Task<ColorContrastPreference> TryGetContrastPreferenceAsync(Settings settings)
++        {
++            try
++            {
++                var version = await settings.GetVersionAsync();
++                var value = version >= 2
++                    ? await settings.ReadOneAsync("org.freedesktop.appearance", "contrast")
++                    : (await settings.ReadAsync("org.freedesktop.appearance", "contrast")).GetVariantValue();
++                return ToContrastPreference(value.GetUInt32());
++            }
++            catch (DBusExceptionBase)
++            {
++                // Older portals may not expose this optional appearance key.
++                return ColorContrastPreference.NoPreference;
++            }
++        }
++
++        private static ColorContrastPreference ToContrastPreference(uint value) =>
++            value == 1 ? ColorContrastPreference.High : ColorContrastPreference.NoPreference;
++
+         private void UpdateColorValues()
+         {
+             var oldColorValues = _colorValues;
+-            var colorValues = BuildPlatformColorValues(_themeVariant, _accentColor);
++            var colorValues = BuildPlatformColorValues(_themeVariant, _accentColor) with
++            {
++                ContrastPreference = _contrastPreference
++            };
+ 
+             if (oldColorValues != colorValues)
+             {
+@@ -95,6 +120,10 @@ private void SettingsChangedHandler((string Namespace, string Key, VariantValue
+                     _themeVariant = ToColorScheme(colorScheme.GetUInt32());
+                     UpdateColorValues();
+                     break;
++                case ("org.freedesktop.appearance", "contrast", var contrast):
++                    _contrastPreference = ToContrastPreference(contrast.GetUInt32());
++                    UpdateColorValues();
++                    break;
+                 case ("org.freedesktop.appearance", "accent-color", var accentColor):
+                     _accentColor = ToAccentColor(accentColor);
+                     UpdateColorValues();
+diff --git a/src/Windows/Avalonia.Win32/Win32PlatformSettings.cs b/src/Windows/Avalonia.Win32/Win32PlatformSettings.cs
+index 480eee9..9f34376 100644
+--- a/src/Windows/Avalonia.Win32/Win32PlatformSettings.cs
++++ b/src/Windows/Avalonia.Win32/Win32PlatformSettings.cs
+@@ -89,7 +89,9 @@ internal void OnColorValuesChanged()
+         var oldColorValues = _colorValues;
+         var colorValues = GetUncachedColorValues();
+ 
+-        if (oldColorValues != colorValues)
++        // Customized contrast colors can change while the WinRT theme/accent
++        // summary stays identical. Let clients reread their system palette.
++        if (oldColorValues != colorValues || colorValues.ContrastPreference == ColorContrastPreference.High)
+         {
+             _colorValues = colorValues;
+             OnColorValuesChanged(colorValues);

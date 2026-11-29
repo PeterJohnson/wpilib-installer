@@ -33,6 +33,14 @@ reopening. It does not establish screen-reader speech, popup navigation, magnifi
 coordinates or physical-keyboard behavior. Remove this patch only when a reviewed
 upstream implementation passes the same native and clean-desktop checks.
 
+`contrast-preference.patch` reads the optional Linux settings-portal `contrast`
+key and propagates changes through `PlatformColorValues`. Missing or unknown
+values preserve normal contrast. Windows contrast notifications also propagate
+when a customized system palette changes without changing the WinRT theme/accent
+summary, so the client can reread the actual system colors. The Linux behavior
+follows the [portal settings specification](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html).
+These changes still require native cross-platform acceptance.
+
 Prepare the source with:
 
 ```sh

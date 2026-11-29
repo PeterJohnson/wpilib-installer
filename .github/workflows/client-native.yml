@@ -44,7 +44,7 @@ jobs:
         run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --app build/online-fixture/download/wpilib-manager --work build/online-fixture/atspi --report build/online-fixture/atspi-report.json
       - name: Native Wayland accessibility bridge
         if: runner.os == 'Linux'
-        run: bash .github/scripts/check-wayland-accessibility.sh build/online-fixture/download/wpilib-manager build/online-fixture/wayland-atspi build/online-fixture/wayland-atspi-report.json
+        run: bash .github/scripts/check-wayland-accessibility.sh build/online-fixture/download/wpilib-manager build/online-fixture/wayland-atspi build/online-fixture/wayland-atspi-report.json --contrast
       - name: Native macOS accessibility bridge
         if: runner.os == 'macOS'
         run: |
@@ -54,6 +54,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: powershell.exe -NoProfile -MTA -File tools/check_client_uia.ps1 -App build/online-fixture/download/WPILibManager.exe -Work build/online-fixture/uia -Report build/online-fixture/uia-report.json
+      - name: Native high-contrast reviews and settings
+        shell: bash
+        run: |
+          app=build/online-fixture/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python tools/check_client_palettes.py --app "$app" --bundle build/online-fixture/baseline/*.zip --work build/online-fixture/contrast --report build/online-fixture/contrast-report.json
+      - name: Native X11 contrast preference changes
+        if: runner.os == 'Linux'
+        run: xvfb-run -a /usr/bin/python3 tools/check_client_contrast.py --app build/online-fixture/download/wpilib-manager --work build/online-fixture/x11-contrast --report build/online-fixture/x11-contrast-report.json
+      - name: Native Windows contrast preference changes
+        timeout-minutes: 5
+        if: runner.os == 'Windows'
+        run: python tools/check_client_windows_contrast.py --allow-desktop-settings --app build/online-fixture/download/WPILibManager.exe --work build/online-fixture/windows-contrast --report build/online-fixture/windows-contrast-report.json
       - name: Native offline installation, upgrade, maintenance and uninstall
         shell: bash
         run: |
@@ -128,6 +144,22 @@ jobs:
             build/online-fixture/ax-report.json
             build/online-fixture/ax/application.log
             build/online-fixture/uia-report.json
+            build/online-fixture/windows-contrast-report.json
+            build/online-fixture/windows-contrast/*.json
+            build/online-fixture/windows-contrast/*.png
+            build/online-fixture/windows-contrast/*.log
+            build/online-fixture/contrast-report.json
+            build/online-fixture/contrast/*.json
+            build/online-fixture/contrast/*.png
+            build/online-fixture/contrast/*.log
+            build/online-fixture/x11-contrast-report.json
+            build/online-fixture/x11-contrast/*.json
+            build/online-fixture/x11-contrast/*.png
+            build/online-fixture/x11-contrast/*.log
+            build/online-fixture/wayland-atspi-report-contrast.json
+            build/online-fixture/wayland-atspi-contrast/*.json
+            build/online-fixture/wayland-atspi-contrast/*.png
+            build/online-fixture/wayland-atspi-contrast/*.log
             build/online-fixture/atspi-report.json
             build/online-fixture/atspi/application.log
             build/online-fixture/wayland-atspi-report.json

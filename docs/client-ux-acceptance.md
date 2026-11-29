@@ -51,7 +51,9 @@ reader and real keyboard input, not the application's automated-report commands.
    restoration. Include platform keyboard conventions and representative compose
    input; routed test events do not prove physical keyboard behavior.
 
-High-contrast behavior is not yet complete. Verify OS preference detection and
+High-contrast rendering has managed light/dark captures and local Linux NativeAOT
+palette, X11/Wayland portal-transition and offline lifecycle checks. Cross-platform
+and actual Windows/macOS preference acceptance remain incomplete. Verify OS preference detection and
 changes while the application is open, readable text and control boundaries,
 visible keyboard focus, selected/disabled/error states, and populated reviews on
 both light and dark high-contrast settings where the OS provides them. Screenshots

@@ -43,6 +43,8 @@ def arguments(argv=None):
     parser.add_argument('--no-restore', action='store_true',
                         help='Skip NuGet restore after the first successful build with these settings')
     parser.add_argument('--language', help='Embedded UI language; qps-ploc expands text for automated layout checks')
+    parser.add_argument('--contrast', choices=('light', 'dark'),
+                        help='Exercise high-contrast rendering (requires --report or --startup-only)')
     return parser.parse_args(argv)
 
 
@@ -57,6 +59,10 @@ def launch_arguments(args):
     work = args.work.resolve()
     root = (args.root or work / 'installation').resolve()
     command = ['--root', str(root)]
+    if args.contrast:
+        if args.report is None and not args.startup_only:
+            raise ValueError('--contrast requires --report or --startup-only')
+        command += ['--ui-test-contrast', args.contrast]
     if args.language:
         command += ['--ui-language', args.language]
     if args.cancel_on:
@@ -103,11 +109,13 @@ def launch_arguments(args):
     return command, env, report
 
 
-def check_report(report, cancel_on=None):
+def check_report(report, cancel_on=None, contrast=None):
     """The GUI reports operation failures in JSON even when its process exits 0."""
     for phase in ('startup', 'final', 'compact', 'compact-details'):
         path = report if phase == 'final' else report.with_suffix(f'.{phase}.json')
         value = json.loads(path.read_text())
+        if contrast and value.get('ui_contrast') != 'high-contrast-' + contrast:
+            raise ValueError(f'Requested high-contrast palette was not rendered: {path}')
         if value['error'] or not value['native_window']:
             raise ValueError(f'UI check failed: {path}: {value["error"] or "no native window"}')
         if not value['status_visible'] or not value['actions_visible']:
@@ -153,7 +161,7 @@ def main(argv=None):
         subprocess.run(['dotnet', str(output / 'wpilib-client.dll'), *command],
                        cwd=REPO, env=env, check=True, timeout=120 if report else None)
         if report:
-            check_report(report, args.cancel_on)
+            check_report(report, args.cancel_on, args.contrast)
             print(f'UI reports and screenshots: {report.parent}', flush=True)
         return 0
     except (ValueError, OSError, subprocess.SubprocessError) as error:

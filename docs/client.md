@@ -128,12 +128,31 @@ Network settings dialog. Wayland checks remove `DISPLAY` so they cannot silently
 pass through X11. Native CI runs both backends; the stock Ubuntu Desktop VM harness
 also requires both probes using preinstalled OS accessibility libraries, without
 adding guest packages. Local Linux NativeAOT checks pass on both backends; the
-new patch's cross-platform CI and clean-desktop acceptance are pending. Managed
-checks alone do not close this gate.
+Wayland bridge passed native acceptance on all four targets. Clean-desktop
+acceptance is being repeated after isolating the probe's AT-SPI runtime socket.
+Managed checks alone do not close this gate.
 
 Fresh cross-platform native acceptance is required after changing the framework
 patch. Screen-reader speech, physical keyboard layouts and high-contrast acceptance
 remain release work.
+
+## High-contrast appearance
+
+The client follows the OS high-contrast preference while retaining the Fluent
+control templates and accessibility peers. It uses opaque text, boundaries,
+selection and focus colors, and reserves space for visible scrollbars. Windows
+uses the user's system contrast colors, including customized schemes; macOS and
+Linux use light/dark contrast palettes. Disabling high contrast removes the
+overrides and restores the normal theme without restarting the application.
+
+A pinned framework patch adds Linux portal contrast reads/notifications and
+propagates Windows custom-palette changes. Report-only palette overrides support
+local screenshots; an isolated external Linux portal test exercises actual
+preference notifications and rendered window colors. Local Linux NativeAOT checks pass for populated reviews/settings, live portal
+transitions on both display backends, and offline lifecycle regression.
+Cross-platform palette rendering and real Windows/macOS preference changes are
+still pending; this is not a completed
+high-contrast release-acceptance claim.
 
 ## UI language resources
 

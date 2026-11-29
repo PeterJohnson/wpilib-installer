@@ -81,6 +81,7 @@ internal sealed class ManagerApp : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            UiContrast.Initialize(this, Program.Request.UiTestContrast);
             desktop.MainWindow = new ManagerWindow(Program.Request);
         }
         base.OnFrameworkInitializationCompleted();
@@ -407,7 +408,6 @@ internal sealed class ManagerWindow : Window
         var body = new ScrollViewer { Content = inputs, Margin = new Thickness(0, 0, 0, 12) };
         var footer = new Border
         {
-            BorderBrush = Brushes.LightGray,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(0, 12, 0, 0),
             Child = new StackPanel
@@ -425,6 +425,12 @@ internal sealed class ManagerWindow : Window
                 },
             },
         };
+        footer.Bind(
+            Border.BorderBrushProperty,
+            new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(
+                "SystemControlForegroundBaseMediumBrush"
+            )
+        );
         var layout = new Grid
         {
             Margin = new Thickness(28),
@@ -553,6 +559,37 @@ internal sealed class ManagerWindow : Window
     {
         if (busy)
         {
+            return;
+        }
+        if (command == "contrast-changes" && initial.UiReport is not null)
+        {
+            // An external test portal drives real OS preference notifications.
+            // Observe and render them; do not select a palette from this hook.
+            foreach (
+                var (expected, phase) in new[]
+                {
+                    ("high-contrast-dark", "contrast-dark"),
+                    ("high-contrast-light", "contrast-light"),
+                    ("normal", "contrast-normal"),
+                }
+            )
+            {
+                var deadline = Stopwatch.StartNew();
+                while (
+                    UiContrast.Current != expected && deadline.Elapsed < TimeSpan.FromSeconds(40)
+                )
+                {
+                    await Task.Delay(50);
+                }
+                if (UiContrast.Current != expected)
+                {
+                    error = "System contrast transition was not observed: " + expected;
+                    return;
+                }
+                await Task.Delay(150);
+                Capture(phase);
+            }
+            result = new JsonObject { ["status"] = "ok" };
             return;
         }
         if (command == "network-settings")
@@ -1180,6 +1217,9 @@ internal sealed class ManagerWindow : Window
             ["progress_indeterminate"] = progress.IsVisible,
             ["progress_value"] = copyProgress.Value,
             ["ui_language"] = Wpilib.Installer.Ui.UiText.Language,
+            ["ui_contrast"] = UiContrast.Current,
+            ["ui_background"] = (Background as ISolidColorBrush)?.Color.ToString(),
+            ["ui_foreground"] = (Foreground as ISolidColorBrush)?.Color.ToString(),
             ["accessible_status"] = UiAccessibility.Name(status),
             ["source_details_expanded"] = sourceDetails.IsExpanded,
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),

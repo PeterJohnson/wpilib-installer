@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Own a headless compositor for the external native accessibility probe.
 set -euo pipefail
-if [ "$#" -ne 3 ]; then
-    echo "Usage: $0 APPLICATION WORK REPORT.json" >&2
+if [ "$#" -ne 3 ] && { [ "$#" -ne 4 ] || [ "$4" != --contrast ]; }; then
+    echo "Usage: $0 APPLICATION WORK REPORT.json [--contrast]" >&2
     exit 2
 fi
 runtime=$(mktemp -d)
@@ -36,3 +36,9 @@ if [ ! -S "$runtime/$WAYLAND_DISPLAY" ]; then
 fi
 /usr/bin/python3 tools/check_client_atspi.py --backend wayland \
     --app "$1" --work "$2" --report "$3"
+
+# Artifact-only accessibility retests can omit this newer application contract.
+if [ "${4:-}" = --contrast ]; then
+    /usr/bin/python3 tools/check_client_contrast.py --backend wayland \
+        --app "$1" --work "${2}-contrast" --report "${3%.json}-contrast.json"
+fi

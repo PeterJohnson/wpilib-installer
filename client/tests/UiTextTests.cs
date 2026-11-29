@@ -37,6 +37,29 @@ internal static class UiTextTests
             }
             catch (IOException) { }
         }
+        foreach (
+            var args in new[]
+            {
+                new[] { "--ui-test-contrast", "dark" },
+                new[] { "--ui-test-contrast", "unknown", "--ui-test-report", "fixture.json" },
+            }
+        )
+        {
+            try
+            {
+                Request.Parse(args);
+                throw new Exception("Contrast test override escaped report-only validation");
+            }
+            catch (IOException) { }
+        }
+        var contrast = Request.Parse([
+            "--ui-test-contrast",
+            "light",
+            "--ui-test-report",
+            "fixture.json",
+        ]);
+        if (contrast.UiTestContrast != "light")
+            throw new Exception("Contrast test palette was not retained");
         UiText.ValidateTranslation("{0} / {1}", "{1} / {0}");
         UiText.ValidateTranslation("{{{0}}}", "{{{0}}}");
         try

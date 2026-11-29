@@ -166,6 +166,31 @@ python tools/benchmark_client.py --app before=/path/to/old/wpilib-manager --app 
 
 The benchmark performs one warmup, alternates application order, rejects different plan fingerprints, and reports three measured runs with native phase timings. It creates no installation. Its local warm-cache timings include the public launcher but do not predict cold USB or network performance. Add repeated `--asset PATH` arguments to measure sidecar prerequisite checks too.
 
+## Contrast development checks
+
+The managed runner accepts `--contrast light` or `--contrast dark` with
+`--startup-only` or `--report`. These report-only switches exercise high-contrast
+palettes without changing the host's settings. Reuse a populated fixture to inspect
+package choices, reviews, licenses, network settings and minimum-size layouts.
+The runner rejects a requested palette that is missing from the main UI reports.
+
+`tools/check_client_contrast.py` is a separate Linux test that supplies a private
+D-Bus settings portal and sends real preference-change notifications. Pass an
+application path, fresh `--work` directory and `--report`; add `--backend wayland`
+inside an existing Wayland session. It requires the host's GI test tooling and
+uses private settings, cache and runtime directories. It does not change desktop
+preferences or select a palette through the application's override switch.
+`tools/check_client_palettes.py` captures populated license reviews and network
+settings for both palettes on a delivered application. Supply `--app`, `--bundle`,
+a fresh `--work`, and `--report`. Windows CI additionally runs
+`tools/check_client_windows_contrast.py --allow-desktop-settings` on its disposable
+runner; that test changes actual contrast settings, checks an already-open native
+window, and restores the original flags and scheme in `finally`. Do not use that
+opt-in on a desktop whose settings must remain untouched. The Linux Wayland helper
+accepts `--contrast` as a fourth argument to add live portal transitions.
+
+Managed results do not establish native OS integration or screen-reader usability.
+
 ## C# formatting
 
 Use the pinned [CSharpier](https://csharpier.com/docs/Installation) local tool for C# and project-file formatting:

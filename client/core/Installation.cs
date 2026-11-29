@@ -21,6 +21,7 @@ public sealed class Request
     public string? ProxyUsername { get; set; }
     public string? ProxyPasswordEnvironment { get; set; }
     public string? UiLanguage { get; set; }
+    public string? UiTestContrast { get; set; }
     public string? UiReport { get; set; }
     public string? UiCommand { get; set; }
     public string? UiCancelOn { get; set; }
@@ -34,6 +35,9 @@ public sealed class Request
                 ++i < args.Length ? args[i] : throw new IOException("Missing argument value");
             switch (args[i])
             {
+                case "--ui-test-contrast":
+                    r.UiTestContrast = Value();
+                    break;
                 case "--ui-language":
                     r.UiLanguage = Value();
                     break;
@@ -98,6 +102,11 @@ public sealed class Request
         Archive.Require(
             r.UiCancelOn is null || r.UiReport is not null,
             "UI cancellation test requires a report"
+        );
+        Archive.Require(
+            r.UiTestContrast is null
+                || (r.UiReport is not null && r.UiTestContrast is "light" or "dark"),
+            "UI contrast test requires a report and light or dark palette"
         );
         return r;
     }

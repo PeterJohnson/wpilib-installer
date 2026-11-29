@@ -15,6 +15,10 @@
     {
       "path": "wayland-accessibility.patch",
       "sha256": "9d53ff935e543766021db083b7a1cfa01324fce8836c8683d677d0473968c64a"
+    },
+    {
+      "path": "contrast-preference.patch",
+      "sha256": "94f50c4923168dfdefe05a49190a170efe44dd3f32ffbfb0fe9ba17877afec15"
     }
   ]
 }

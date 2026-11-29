@@ -39,6 +39,15 @@ class DevUiTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '--cancel-on requires --report'):
             launch_arguments(arguments(['--cancel-on', 'Verifying offline bundle']))
 
+    def test_contrast_hook_requires_a_report_and_is_forwarded_to_startup(self):
+        with self.assertRaisesRegex(ValueError, '--contrast requires'):
+            launch_arguments(arguments(['--contrast', 'dark']))
+        with tempfile.TemporaryDirectory() as tmp:
+            command, _, report = launch_arguments(arguments([
+                '--startup-only', '--work', tmp, '--contrast', 'light']))
+            self.assertEqual(command[command.index('--ui-test-contrast') + 1], 'light')
+            self.assertIsNotNone(report)
+
     def test_missing_fixture_fails_before_build_or_launch(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, 'Prepare a matching fixture'):

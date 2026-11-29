@@ -58,6 +58,10 @@ jobs:
         run: xvfb-run -a python tools/dev_ui.py --startup-only --work build/ci-ui
       - name: Inspect expanded text at minimum size
         run: xvfb-run -a python tools/dev_ui.py --startup-only --work build/ci-ui --no-restore --report build/ci-ui/expanded.json --language qps-ploc
+      - name: Inspect light and dark high-contrast layouts
+        run: |
+          xvfb-run -a python tools/dev_ui.py --startup-only --work build/ci-ui --no-restore --contrast light --report build/ci-ui/contrast-light.json
+          xvfb-run -a python tools/dev_ui.py --startup-only --work build/ci-ui --no-restore --contrast dark --report build/ci-ui/contrast-dark.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
