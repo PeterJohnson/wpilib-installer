@@ -113,6 +113,9 @@ internal static class NetworkTests
                     catch (Exception error) when (error is IOException or AuthenticationException)
                     {
                         // Negative client-verification cases close during the handshake.
+                        // Preserve server diagnostics so a broken fixture cannot masquerade
+                        // as a client trust-policy failure in platform CI.
+                        Console.Error.WriteLine($"Loopback TLS server: {error}");
                         return;
                     }
                 }
@@ -191,7 +194,27 @@ internal static class NetworkTests
             DateTimeOffset.UtcNow.AddHours(expired ? -1 : 4),
             RandomNumberGenerator.GetBytes(16)
         );
-        return certificate.CopyWithPrivateKey(key);
+        var withKey = certificate.CopyWithPrivateKey(key);
+        if (!OperatingSystem.IsWindows())
+        {
+            return withKey;
+        }
+        // Schannel cannot serve an ephemeral RSA key. Reimport this disposable
+        // test leaf through the default key set; disposing it deletes that key.
+        // This does not add the certificate or root to any trusted store.
+        // https://learn.microsoft.com/dotnet/core/extensions/sslstream-troubleshooting#handshake-failed-with-ephemeral-keys
+        using (withKey)
+        {
+            var pfx = withKey.Export(X509ContentType.Pkcs12);
+            try
+            {
+                return X509CertificateLoader.LoadPkcs12(pfx, null);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(pfx);
+            }
+        }
     }
 
     public static async Task Run()
