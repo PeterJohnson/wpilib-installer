@@ -36,6 +36,14 @@ xvfb-run -a python tools/check_client_offline.py --app build/client/download/wpi
 
 For authenticated online tests, prepare with `tools/prepare_client_online.py`, build against its `online-source.json`, and invoke `tools/check_client_online.py`. That fixture deliberately uses a loopback HTTP exception and an expired/rotated root history; never use its bootstrap for deployment.
 
+For a repeatable preview comparison, use the same signed bundle, selection and matching trust bootstrap with both applications:
+
+```sh
+python tools/benchmark_client.py --app before=/path/to/old/wpilib-manager --app after=/path/to/new/wpilib-manager --bundle /path/to/bundle.zip --package org.wpilib.cpp --report build/preview-benchmark.json
+```
+
+The benchmark performs one warmup, alternates application order, rejects different plan fingerprints, and reports three measured runs with native phase timings. It creates no installation. Its local warm-cache timings include the public launcher but do not predict cold USB or network performance. Add repeated `--asset PATH` arguments to measure sidecar prerequisite checks too.
+
 ## C# formatting
 
 Use the pinned [CSharpier](https://csharpier.com/docs/Installation) local tool for C# and project-file formatting:
@@ -81,6 +89,8 @@ gh workflow run client.yml -f platform=all
 gh workflow run desktop-real.yml
 gh workflow run desktop-acceptance.yml -f application_run=RUN_ID -f release=all -f require_real=true
 ```
+
+The client, editor, SDK and tooling workflows cache hash-pinned public IFW archives and Python dependencies. Native client jobs also share NuGet packages between the host and Linux compiler container through `NUGET_PACKAGES`. IFW cache hits are rehashed against `tools/ifw-lock.json` before extraction. BuildKit caches Linux compiler/runtime layers; `WPILIB_CLIENT_IMAGES_READY=1` is set only after the workflow builds and loads both exact Dockerfiles. Local builds keep building their images normally. Package payloads, editor sidecars, temporary signing keys, installations and acceptance caches are excluded from these caches.
 
 Changes to workflow names require updating any externally configured branch-protection checks. CI names alone do not configure branch protection or authorize a release. Follow every dispatched required run to completion. CI uploads reports, hashes and logs as build artifacts for release acceptance.
 

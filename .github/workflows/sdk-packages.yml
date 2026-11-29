@@ -30,6 +30,11 @@ on:
       - '.github/workflows/linux-debugger.yml'
       - 'client/**'
       - 'tools/build_client.py'
+      - '.github/actions/cache-build-tools/**'
+      - '.github/actions/build-client-images/**'
+      - '.github/containers/**'
+      - 'tools/bootstrap_ifw.py'
+      - 'tools/ifw-lock.json'
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'packaging/wpilib-tools-lock.json'
@@ -83,6 +88,11 @@ on:
       - '.github/workflows/linux-debugger.yml'
       - 'client/**'
       - 'tools/build_client.py'
+      - '.github/actions/cache-build-tools/**'
+      - '.github/actions/build-client-images/**'
+      - '.github/containers/**'
+      - 'tools/bootstrap_ifw.py'
+      - 'tools/ifw-lock.json'
       - 'packaging/sdk/**'
       - 'packaging/wpilib-sdk-lock.json'
       - 'packaging/wpilib-tools-lock.json'
@@ -137,6 +147,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: actions/setup-dotnet@v4
         if: runner.os != 'Linux'
         with:
@@ -146,12 +158,15 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           df -h .
+      - uses: ./.github/actions/cache-build-tools
       - run: python -m pip install .
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-dependencies.sh
       - if: runner.os == 'macOS'
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
+      - uses: ./.github/actions/build-client-images
+        if: runner.os == 'Linux' && inputs.preflight_only != true
       - name: Verify SDK recipe and archive security regressions
         run: python -m unittest tests.test_windows_ci_firewall tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_payloads tests.test_package_licenses tests.test_dependencies tests.test_cpp_packages tests.test_toolchain_packages tests.test_gdb_rebuild
       - name: Install pinned macOS headless test browser

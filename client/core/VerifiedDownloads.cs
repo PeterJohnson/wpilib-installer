@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 namespace Wpilib.Installer;
@@ -10,6 +11,20 @@ namespace Wpilib.Installer;
 /// </summary>
 public static class VerifiedDownloads
 {
+    // Reuse connections across manifests and payloads; redirects remain forbidden.
+    internal static HttpClient Client { get; } =
+        new(
+            new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            }
+        )
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+
     public static async Task Fetch(
         HttpClient client,
         Uri url,
@@ -96,21 +111,28 @@ public static class VerifiedDownloads
                     "Encoded payload responses cannot be resumed safely"
                 );
             }
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
             using (
                 var output = new FileStream(
                     partial,
                     exists ? FileMode.Open : FileMode.CreateNew,
-                    FileAccess.Write,
+                    FileAccess.ReadWrite,
                     FileShare.None
                 )
             )
             {
                 output.SetLength(offset);
-                output.Position = offset;
                 var buffer = new byte[65536];
-                long written = offset;
+                // Authenticate the retained prefix and incoming suffix as one stream.
+                // Hashing only the suffix would let a corrupt prefix enter the cache.
                 int count;
+                while ((count = await output.ReadAsync(buffer, cancellationToken)) > 0)
+                {
+                    hash.AppendData(buffer, 0, count);
+                }
+                output.Position = offset;
+                long written = offset;
                 while ((count = await stream.ReadAsync(buffer, cancellationToken)) > 0)
                 {
                     written = checked(written + count);
@@ -119,6 +141,7 @@ public static class VerifiedDownloads
                         throw new InvalidDataException("Oversized package download");
                     }
                     output.Write(buffer, 0, count);
+                    hash.AppendData(buffer, 0, count);
                 }
                 output.Flush(true);
                 if (written != size)
@@ -127,7 +150,11 @@ public static class VerifiedDownloads
                     throw new IOException("Package download interrupted; retry to resume it");
                 }
             }
-            Promote(partial, destination, record);
+            if (Convert.ToHexStringLower(hash.GetHashAndReset()) != Files.Text(record["sha256"]))
+            {
+                throw new InvalidDataException("Corrupt downloaded payload");
+            }
+            File.Move(partial, destination, true);
         }
         catch (InvalidDataException)
         {

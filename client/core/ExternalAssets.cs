@@ -208,15 +208,20 @@ public static class ExternalAssets
             };
             var cached = CachePath(cache, record);
             var local = MatchingAsset(assets, record, Files.Text(row["download_name"]));
-            var path = local ?? cached;
+            var path = local.Path ?? cached;
             var state =
-                online && local is null && !File.Exists(cached) ? "download online" : "missing";
+                online && local.Path is null && !File.Exists(cached)
+                    ? "download online"
+                    : "missing";
             if (File.Exists(path))
             {
                 try
                 {
-                    Files.Verify(path, record);
-                    state = local is null ? "verified cache" : "verified local file";
+                    if (!local.Verified)
+                    {
+                        Files.Verify(path, record);
+                    }
+                    state = local.Path is null ? "verified cache" : "verified local file";
                 }
                 catch (IOException)
                 {
@@ -229,61 +234,24 @@ public static class ExternalAssets
         return new JsonObject { ["ready"] = ready, ["downloads"] = downloads };
     }
 
-    static string? MatchingAsset(IReadOnlyList<string> assets, JsonNode record, string name) =>
-        assets.FirstOrDefault(p =>
-            File.Exists(p)
-            && new FileInfo(p).Length == record["size"]!.GetValue<long>()
-            && Files.Hash(p) == Files.Text(record["sha256"])
-        ) ?? assets.FirstOrDefault(p => Path.GetFileName(p) == name);
-
-    static void Import(string input, string cached, JsonNode record)
+    static (string? Path, bool Verified) MatchingAsset(
+        IReadOnlyList<string> assets,
+        JsonNode record,
+        string name
+    )
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
-        var pending = cached + ".sidecar-" + Guid.NewGuid().ToString("N");
-        try
+        foreach (var path in assets)
         {
-            // Bound the copy independently of file-picker checks. Removable media
-            // may change between inspection and reading; only copied bytes count.
-            using (var incoming = File.OpenRead(input))
-            using (
-                var output = new FileStream(
-                    pending,
-                    FileMode.CreateNew,
-                    FileAccess.Write,
-                    FileShare.None
-                )
+            if (
+                File.Exists(path)
+                && new FileInfo(path).Length == record["size"]!.GetValue<long>()
+                && Files.Hash(path) == Files.Text(record["sha256"])
             )
             {
-                long length = 0,
-                    expected = record["size"]!.GetValue<long>();
-                var buffer = new byte[65536];
-                int count;
-                while (
-                    (
-                        count = incoming.Read(
-                            buffer,
-                            0,
-                            (int)Math.Min(buffer.Length, expected - length + 1)
-                        )
-                    ) > 0
-                )
-                {
-                    length += count;
-                    Archive.Require(
-                        length <= expected,
-                        "External sidecar exceeds its signed length"
-                    );
-                    output.Write(buffer, 0, count);
-                }
-                output.Flush(true);
+                return (path, true);
             }
-            Files.Verify(pending, record);
-            File.Move(pending, cached, true);
         }
-        finally
-        {
-            File.Delete(pending);
-        }
+        return (assets.FirstOrDefault(p => Path.GetFileName(p) == name), false);
     }
 
     public static async Task Materialize(
@@ -304,10 +272,10 @@ public static class ExternalAssets
         // Match content first so a browser-renamed file works. A same-name wrong
         // file is rejected explicitly rather than hidden by a network fallback.
         var local = MatchingAsset(assets, file.Record, Files.Text(source["download_name"]));
-        if (local is not null)
+        if (local.Path is not null)
         {
-            log("Verifying local archive " + Path.GetFileName(local));
-            Import(local, cached, file.Record);
+            log("Verifying local archive " + Path.GetFileName(local.Path));
+            Files.CopyVerified(local.Path, cached, file.Record);
         }
         if (!File.Exists(cached))
         {
@@ -320,19 +288,15 @@ public static class ExternalAssets
                     + ". Choose the downloaded archive or supply --asset PATH."
             );
             log("Downloading upstream archive " + Files.Text(source["download_name"]));
-            using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
             using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             await VerifiedDownloads.Fetch(
-                client,
+                VerifiedDownloads.Client,
                 new Uri(Files.Text(source["url"])),
                 file.Record,
                 cached,
                 deadline.Token
             );
         }
-        Files.Verify(cached, file.Record);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        File.Copy(cached, destination, true);
-        Files.Verify(destination, file.Record);
+        Files.CopyVerified(cached, destination, file.Record);
     }
 }

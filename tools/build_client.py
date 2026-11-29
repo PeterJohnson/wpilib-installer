@@ -12,6 +12,14 @@ def zip_tree(source, destination):
             if f.is_file() and f.suffix not in ('.pdb', '.dbg') and '.dSYM' not in str(f):
                 z.write(f, f.relative_to(source))
 
+def build_image(dockerfile, tag):
+    if os.environ.get('WPILIB_CLIENT_IMAGES_READY') == '1':
+        # CI has just built these exact Dockerfiles with a persistent BuildKit cache.
+        subprocess.run(['docker', 'image', 'inspect', tag], check=True, stdout=subprocess.DEVNULL)
+    else:
+        subprocess.run(['docker', 'build', '-f', str(REPO / dockerfile), '-t', tag, str(REPO)], check=True)
+
+
 def publish(assets, work):
     rid = 'win-x64' if os.name == 'nt' else ('osx-arm64' if platform.machine() == 'arm64' else 'osx-x64') if sys.platform == 'darwin' else 'linux-x64'
     env = {**os.environ, 'MACOSX_DEPLOYMENT_TARGET':'14.0', 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'AVALONIA_TELEMETRY_OPTOUT':'1'}
@@ -56,11 +64,13 @@ def build(source, ifw, output, assets):
         (work / 'runtime-dir').mkdir(mode=0o700,exist_ok=True)
         # Runtime notices/dependencies come from the same minimal image as the Qt worker.
         runtime='wpilib-installer-linux-runtime:22.04'
-        subprocess.run(['docker','build','-f',str(REPO / '.github/containers/linux-runtime.Dockerfile'),'-t',runtime,str(REPO)],check=True)
+        build_image('.github/containers/linux-runtime.Dockerfile', runtime)
         subprocess.run(['docker','run','--rm','--user',f'{os.getuid()}:{os.getgid()}', '-v',f'{REPO}:/work:ro','-v',f'{assets}:/assets',runtime,'python3','tools/package_linux_runtime.py','--engine','/assets/engine','--output','/assets/runtime.zip'],check=True)
         image='wpilib-installer-dotnet:22.04-11.0.100'
-        subprocess.run(['docker','build','-f',str(REPO / '.github/containers/dotnet-client.Dockerfile'),'-t',image,str(REPO)],check=True)
-        subprocess.run(['docker','run','--rm','--user',f'{os.getuid()}:{os.getgid()}', '-v',f'{REPO}:/work','-v',f'{assets}:/assets','-v',f'{work}:/aot', '-v','/etc/passwd:/etc/passwd:ro','-v','/etc/group:/etc/group:ro','-e','DOTNET_CLI_HOME=/aot/home','-e','NUGET_PACKAGES=/aot/nuget','-e','XDG_RUNTIME_DIR=/aot/runtime-dir',image,'python3','-c','import sys; sys.path.insert(0,"tools"); from build_client import publish; from pathlib import Path; publish(Path("/assets"),Path("/aot"))'],check=True)
+        build_image('.github/containers/dotnet-client.Dockerfile', image)
+        nuget = Path(os.environ.get('NUGET_PACKAGES', str(work / 'nuget'))).resolve()
+        nuget.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['docker','run','--rm','--user',f'{os.getuid()}:{os.getgid()}', '-v',f'{REPO}:/work','-v',f'{assets}:/assets','-v',f'{work}:/aot', '-v',f'{nuget}:/nuget', '-v','/etc/passwd:/etc/passwd:ro','-v','/etc/group:/etc/group:ro','-e','DOTNET_CLI_HOME=/aot/home','-e','NUGET_PACKAGES=/nuget','-e','XDG_RUNTIME_DIR=/aot/runtime-dir',image,'python3','-c','import sys; sys.path.insert(0,"tools"); from build_client import publish; from pathlib import Path; publish(Path("/assets"),Path("/aot"))'],check=True)
     else: publish(assets,work)
     if sys.platform=='darwin':
         app=output / 'WPILib Manager.app';exe=app / 'Contents/MacOS/wpilib-manager';exe.parent.mkdir(parents=True,exist_ok=True)

@@ -19,6 +19,10 @@ public sealed class Bundle : IDisposable
     public SortedDictionary<string, string> Repositories { get; } = new(StringComparer.Ordinal);
     public JsonObject? Remote { get; set; }
     public List<RepositoryFile> RepositoryFiles { get; } = [];
+    BundleArchive? archive;
+    readonly HashSet<string> materialized = new(StringComparer.Ordinal);
+
+    public bool HasUnstagedPayloads => archive is not null;
 
     public IEnumerable<RepositoryFile> RequiredFiles(IReadOnlySet<string> selected) =>
         RepositoryFiles.Where(f => f.Package is null || selected.Contains(f.Package));
@@ -30,22 +34,31 @@ public sealed class Bundle : IDisposable
         Identity = identity;
     }
 
-    public void Dispose() => Workspace.Dispose();
+    public void Dispose()
+    {
+        archive?.Dispose();
+        Workspace.Dispose();
+    }
 
-    public static Bundle Open(string path, JsonObject source, Action<string> log)
+    public static Bundle Open(
+        string path,
+        JsonObject source,
+        Action<string> log,
+        bool metadataOnly = false
+    )
     {
         var workspace = new Workspace();
+        BundleArchive? archive = null;
         try
         {
-            log("Verifying offline bundle…");
-            using (var stream = File.OpenRead(path))
-                Files.Extract(stream, workspace.Path, false);
-            var members = Directory.GetFileSystemEntries(workspace.Path);
-            Archive.Require(
-                members.Length == 1 && Directory.Exists(members[0]),
-                "Expected one bundle directory"
+            log(metadataOnly ? "Verifying offline bundle metadata…" : "Verifying offline bundle…");
+            archive = new BundleArchive(path);
+            var root = workspace.Path;
+            archive.Metadata("registry.json", System.IO.Path.Combine(root, "registry.json"));
+            archive.Metadata(
+                "bundle-manifest.json",
+                System.IO.Path.Combine(root, "bundle-manifest.json")
             );
-            var root = members[0];
             var identity = Archive.Authorize(source, root);
             var registry = Storage.Object(System.IO.Path.Combine(root, "registry.json"))["signed"]![
                 "registry"
@@ -54,23 +67,81 @@ public sealed class Bundle : IDisposable
                 "signed"
             ]!;
             Scope(manifest, registry);
+            foreach (var (publisher, _) in registry["repositories"]!.AsObject())
+            {
+                Files.Safe(publisher);
+                Archive.Require(!publisher.Contains('/'), "Invalid publisher");
+                foreach (var name in new[] { "release.json", "Updates.xml" })
+                {
+                    var relative = "repos/" + publisher + "/" + name;
+                    archive.Metadata(relative, Storage.Under(root, relative));
+                }
+            }
             var result = Load(
                 workspace,
                 root,
                 registry,
                 identity,
                 manifest["repositories"]!.AsObject(),
-                false,
+                true,
                 log,
                 source["allow_loopback_http"]?.GetValue<bool>() == true
             );
             ExternalAssets.VerifyBundle(manifest, result);
+            foreach (var file in result.RepositoryFiles)
+            {
+                var relative = "repos/" + file.Publisher + "/" + file.Name;
+                if (file.External is not null)
+                {
+                    Archive.Require(
+                        !archive.Contains(relative),
+                        "External archive bytes must not be embedded in the bundle"
+                    );
+                }
+                else
+                {
+                    archive.CheckRecord(relative, file.Record);
+                    if (file.Name == "Updates.xml")
+                    {
+                        result.materialized.Add(relative);
+                    }
+                }
+            }
+            result.archive = archive;
+            if (!metadataOnly)
+            {
+                result.Materialize(result.Packages.Select(p => p.Key).ToHashSet(), log);
+            }
             return result;
         }
         catch
         {
+            archive?.Dispose();
             workspace.Dispose();
             throw;
+        }
+    }
+
+    public void Materialize(IReadOnlySet<string> selected, Action<string> log)
+    {
+        if (archive is null)
+        {
+            return;
+        }
+        foreach (var file in RequiredFiles(selected).Where(f => f.External is null))
+        {
+            var relative = "repos/" + file.Publisher + "/" + file.Name;
+            if (materialized.Contains(relative))
+            {
+                continue;
+            }
+            log("Verifying/extracting " + file.Publisher + "/" + file.Name);
+            archive.Materialize(
+                relative,
+                Storage.Under(Repositories[file.Publisher], file.Name),
+                file.Record
+            );
+            materialized.Add(relative);
         }
     }
 
@@ -264,7 +335,10 @@ public sealed class Bundle : IDisposable
     public HashSet<string> Closure(IEnumerable<string> selected) =>
         PackageSelection.Expand(Packages, selected);
 
-    public static void ValidatePlan(JsonObject packages)
+    public static void ValidatePlan(JsonObject packages) =>
+        ValidatePlan(packages.ToDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal));
+
+    internal static void ValidatePlan(IReadOnlyDictionary<string, JsonNode> packages)
     {
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, p) in packages)
@@ -272,7 +346,7 @@ public sealed class Bundle : IDisposable
             LicenseMetadata.Validate(p!["licenses"]);
             foreach (var (id, constraint) in p!["dependencies"]?.AsObject() ?? new JsonObject())
             {
-                var dependency = packages[id]
+                var dependency = packages.GetValueOrDefault(id)
                     ?? throw new IOException("Plan would remove a required dependency");
                 Archive.Require(
                     Dependencies.Satisfies(Files.Text(dependency["version"]), constraint),

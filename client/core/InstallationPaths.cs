@@ -88,6 +88,9 @@ public static class InstallationPaths
                 names.UnionWith(package["owned_files"]!.AsArray().Select(Files.Text));
             }
         }
+        // Cache only within this pass. Apply performs a fresh pass after staging,
+        // so a directory changed while reviewing/downloading is still rejected.
+        var checkedDirectories = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in names)
         {
             ValidateOwnedName(name);
@@ -96,7 +99,10 @@ public static class InstallationPaths
             foreach (var part in parts[..^1])
             {
                 directory = Path.Combine(directory, part);
-                CheckDirectory(directory);
+                if (checkedDirectories.Add(directory))
+                {
+                    CheckDirectory(directory);
+                }
             }
             var path = Storage.Under(root, name);
             if (Attributes(path) is not FileAttributes attributes)

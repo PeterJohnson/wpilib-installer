@@ -151,7 +151,9 @@ def check(a):
     def changed(path, mutation, name, *, cached=False):
         old = path.read_bytes()
         try:
-            path.write_bytes(mutation(old))
+            modified = mutation(old)
+            assert modified != old, f'{name}: negative test did not change the fixture'
+            path.write_bytes(modified)
             value = cli(name, 'verify', '--cached' if cached else '--online', ok=False)
             assert 'root-update-pending' not in value['message'], value
         finally:
@@ -214,7 +216,13 @@ def check(a):
         renew()
         cli('renewed-metadata-accepted', 'verify', '--online')
         changed(timestamp, lambda _: old_timestamp, 'timestamp-rollback-after-key-rotation')
-        changed(timestamp, lambda b: b.replace(b'"version":3', b'"version":99999'), 'invalid-signature-no-fallback')
+        def invalid_signature(data):
+            # Fixture reuse/renewal advances versions. Always change the actual
+            # signed version, rather than silently testing an unchanged timestamp.
+            value = json.loads(data)
+            value['signed']['version'] += 1
+            return json.dumps(value).encode()
+        changed(timestamp, invalid_signature, 'invalid-signature-no-fallback')
         changed(origin / 'elastic/tuf/metadata/timestamp.json', lambda _: timestamp.read_bytes(),
                 'independent-publisher-signature-rejected')
         # A valid new timestamp referencing an unavailable snapshot establishes a

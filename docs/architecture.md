@@ -8,7 +8,7 @@ The delivered application contains its public trust bootstrap, Qt worker, and pl
 
 The C# core authenticates registry and publisher metadata, checks compatibility, package ownership and payload hashes, and stages verified local repositories before launching Qt. Qt owns extraction/component operations and `components.xml`; the client does not create a competing mutable component inventory. Package scripts run with installation privileges and must be reviewed as trusted publisher code.
 
-The public NativeAOT launcher extracts a private native application and Avalonia libraries for each invocation. Both GUI and CLI use the same application; neither launches Python or requires a .NET installation. The installed copy is the public launcher with all embedded assets, not the temporary private executable.
+The public NativeAOT launcher extracts a private native application for each invocation. GUI launches also extract Avalonia rendering libraries; CLI launches omit those unused libraries. Both GUI and CLI use the same application; neither launches Python or requires a .NET installation. The installed copy is the public launcher with all embedded assets, not the temporary private executable.
 
 Linux uses host graphics, the Ubuntu 22.04 ABI baseline, and private client OpenSSL libraries. A narrowly scoped matched X11 keyboard fallback is available when the desktop lacks that bridge. Qt library/font paths are set only on its child process; the GUI does not inherit Qt's general library directory. Native Wayland is explicitly enabled; Avalonia currently describes that backend as experimental. See the [runtime contract](self-contained-runtime.md) and [client guide](client.md). Windows and macOS retain private native libraries and Qt assets.
 

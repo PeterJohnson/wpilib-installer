@@ -104,6 +104,31 @@ internal static class DownloadTests
                 );
             }
             File.Delete(file);
+            File.WriteAllBytes(
+                file + ".partial",
+                bytes[..cut].Select(b => (byte)(b ^ 1)).ToArray()
+            );
+            using (
+                var client = new HttpClient(
+                    new Handler(_ =>
+                    {
+                        var response = Response(bytes[cut..], HttpStatusCode.PartialContent);
+                        response.Content.Headers.ContentRange = new ContentRangeHeaderValue(
+                            cut,
+                            bytes.Length - 1,
+                            bytes.Length
+                        );
+                        return response;
+                    })
+                )
+            )
+            {
+                await Reject(() => VerifiedDownloads.Fetch(client, url, record, file));
+                Require(
+                    !File.Exists(file) && !File.Exists(file + ".partial"),
+                    "Resumed download trusted a corrupt prefix"
+                );
+            }
             File.WriteAllBytes(file + ".partial", bytes[..cut]);
             using (
                 var client = new HttpClient(

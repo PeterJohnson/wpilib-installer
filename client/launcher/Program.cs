@@ -11,8 +11,26 @@ try
         .GetExecutingAssembly()
         .GetManifestResourceStream("application.zip")!;
     using var archive = new ZipArchive(stream);
+    bool cli =
+        args.Contains("--command")
+        || (args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal));
     foreach (var entry in archive.Entries)
     {
+        // CLI operations never initialize Avalonia rendering. OpenSSL and the
+        // private application (including worker resources) are still extracted.
+        if (
+            cli
+            && (
+                entry.FullName.StartsWith("x11-compat/", StringComparison.Ordinal)
+                || Path.GetFileNameWithoutExtension(entry.FullName)
+                    is "libSkiaSharp"
+                        or "libHarfBuzzSharp"
+                        or "libAvaloniaNative"
+            )
+        )
+        {
+            continue;
+        }
         var path = Path.GetFullPath(Path.Combine(root, entry.FullName));
         if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {

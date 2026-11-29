@@ -16,6 +16,8 @@ on:
       - '.github/scripts/**'
       - 'tools/**'
       - '.github/containers/**'
+      - '.github/actions/cache-build-tools/**'
+      - '.github/actions/build-client-images/**'
       - '.github/workflows/client.yml'
       - '.github/workflows/desktop-acceptance.yml'
   pull_request:
@@ -27,6 +29,8 @@ on:
       - '.github/scripts/**'
       - 'tools/**'
       - '.github/containers/**'
+      - '.github/actions/cache-build-tools/**'
+      - '.github/actions/build-client-images/**'
       - '.github/workflows/client.yml'
       - '.github/workflows/desktop-acceptance.yml'
 permissions:
@@ -59,9 +63,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100'
+      - uses: ./.github/actions/cache-build-tools
       - run: python -m pip install -e .
       - name: Verify core planning and license contracts
         run: dotnet run --project client/tests/Tests.csproj -c Release
@@ -70,6 +77,8 @@ jobs:
       - if: runner.os == 'macOS'
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
+      - uses: ./.github/actions/build-client-images
+        if: runner.os == 'Linux'
       - name: Prepare signed HTTP fixtures and long root history
         run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture
       - name: Build single application

@@ -361,3 +361,4 @@ await DownloadTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();
+await PerformanceContractTests.Run();

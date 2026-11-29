@@ -158,6 +158,7 @@ public static class Installation
 
     public static async Task<JsonObject> Execute(Request request, Action<string> log)
     {
+        using var operationTimer = new OperationTiming(log, "operation." + request.Command);
         bool preview = request.Command == "plan";
         Archive.Require(
             preview || request.Operation is null,
@@ -274,46 +275,84 @@ public static class Installation
         string? hash = null,
             snapshot = null;
         Bundle bundle;
-        if (online)
+        bool retainBundle = false;
+        using (new OperationTiming(log, "source"))
         {
-            bundle = await OnlinePackages.Load(source, onlineCache, request.Cached, log);
-        }
-        else
-        {
-            var path = request.Bundle;
-            if (path is null)
+            if (online)
             {
-                Archive.Require(state is not null, "Choose an offline bundle ZIP");
-                var oldHash = Files.Text(state!["bundle_sha256"]);
-                Archive.Require(
-                    oldHash.Length == 64 && oldHash.All(char.IsAsciiHexDigit),
-                    "Invalid cached bundle identity"
-                );
-                path = Path.Combine(root, ".wpilib-manager", oldHash + ".zip");
+                bundle = await OnlinePackages.Load(source, onlineCache, request.Cached, log);
             }
-            snapshot = Path.Combine(work.Path, "bundle.zip");
-            using (var input = File.OpenRead(path))
+            else
             {
-                DiskSpace.RequireEnough(
-                    DiskSpace.Assess([
-                        new SpaceRequest(
-                            "Offline bundle verification",
-                            work.Path,
-                            checked(input.Length + DiskSpace.ExpandedZipBytes(input))
-                        ),
-                    ])
-                );
+                var path = request.Bundle;
+                if (path is null)
+                {
+                    Archive.Require(state is not null, "Choose an offline bundle ZIP");
+                    var oldHash = Files.Text(state!["bundle_sha256"]);
+                    Archive.Require(
+                        oldHash.Length == 64 && oldHash.All(char.IsAsciiHexDigit),
+                        "Invalid cached bundle identity"
+                    );
+                    path = Path.Combine(root, ".wpilib-manager", oldHash + ".zip");
+                }
+                if (preview || command == "check-updates")
+                {
+                    // A preview authenticates metadata, not every unselected payload.
+                    // Apply reopens the source and binds its freshly checked plan to approval.
+                    using (var input = File.OpenRead(path))
+                    {
+                        DiskSpace.RequireEnough(
+                            DiskSpace.Assess([
+                                new SpaceRequest(
+                                    "Offline bundle metadata",
+                                    work.Path,
+                                    DiskSpace.ExpandedZipBytes(input, metadataOnly: true)
+                                ),
+                            ])
+                        );
+                    }
+                    snapshot = path;
+                    retainBundle = request.Bundle is not null;
+                    bundle = Bundle.Open(path, source, log, metadataOnly: true);
+                }
+                else
+                {
+                    snapshot = Path.Combine(work.Path, "bundle.zip");
+                    using (var input = File.OpenRead(path))
+                    {
+                        DiskSpace.RequireEnough(
+                            DiskSpace.Assess([
+                                new SpaceRequest(
+                                    "Offline bundle verification",
+                                    work.Path,
+                                    checked(
+                                        input.Length
+                                        + DiskSpace.ExpandedZipBytes(
+                                            input,
+                                            metadataOnly: command != "verify"
+                                        )
+                                    )
+                                ),
+                            ])
+                        );
+                        input.Position = 0;
+                        using var copyTimer = new OperationTiming(log, "bundle.copy-and-hash");
+                        hash = Files.CopyHashed(input, snapshot, input.Length);
+                    }
+                    if (request.Bundle is null)
+                    {
+                        Archive.Require(
+                            hash == Files.Text(state!["bundle_sha256"]),
+                            "Cached bundle digest mismatch"
+                        );
+                    }
+                    var retainedPath = Path.Combine(root, ".wpilib-manager", hash + ".zip");
+                    retainBundle =
+                        Path.GetFullPath(path) != Path.GetFullPath(retainedPath)
+                        && (!File.Exists(retainedPath) || Files.Hash(retainedPath) != hash);
+                    bundle = Bundle.Open(snapshot, source, log, metadataOnly: command != "verify");
+                }
             }
-            File.Copy(path, snapshot);
-            hash = Files.Hash(snapshot);
-            if (request.Bundle is null)
-            {
-                Archive.Require(
-                    hash == Files.Text(state!["bundle_sha256"]),
-                    "Cached bundle digest mismatch"
-                );
-            }
-            bundle = Bundle.Open(snapshot, source, log);
         }
         using (bundle)
         {
@@ -334,6 +373,8 @@ public static class Installation
                     || !Directory.EnumerateFileSystemEntries(root).Any(),
                 "Fresh installation needs an empty directory"
             );
+            using var planningTimer = new OperationTiming(log, "planning");
+            var before = InstalledRecords(state, installed);
             var selected = new HashSet<string>(request.Packages, StringComparer.Ordinal);
             if (request.Profile is not null)
             {
@@ -355,7 +396,7 @@ public static class Installation
                 selected.IntersectWith(updates.Select(u => Files.Text(u!["id"])));
                 if (selected.Count == 0)
                 {
-                    var unchanged = InstalledRecords(state, installed);
+                    var unchanged = before;
                     var noChangePlan = PlanPreview.Create(
                         root,
                         command,
@@ -420,7 +461,7 @@ public static class Installation
                     );
                 }
             }
-            var planned = InstalledRecords(state, installed);
+            var planned = before.DeepClone().AsObject();
             foreach (var id in selected)
             {
                 if (command == "remove")
@@ -446,7 +487,7 @@ public static class Installation
             // Validate the complete resulting package set, including unselected packages.
             // Download and verify every needed archive before invoking the mutating worker.
             Bundle.ValidatePlan(planned);
-            InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
+            InstallationPaths.Check(root, before, planned, selected);
             var next = new JsonObject
             {
                 ["schema"] = 1,
@@ -474,7 +515,7 @@ public static class Installation
             var plan = PlanPreview.Create(
                 root,
                 command,
-                InstalledRecords(state, installed),
+                before,
                 planned,
                 selected,
                 bundle.Identity
@@ -489,69 +530,82 @@ public static class Installation
                 root,
                 command,
                 bundle,
-                InstalledRecords(state, installed),
+                before,
                 selected,
                 snapshot,
                 hash,
                 state is null,
                 onlineCache,
-                assets: request.Assets
+                assets: request.Assets,
+                retainBundle: retainBundle,
+                includeSnapshot: preview
             );
             if (preview)
             {
                 return plan;
             }
+            planningTimer.Dispose();
             PlanPreview.RequireApproval(plan, request.ExpectedPlan);
             Archive.Require(
                 request.AcceptLicenses,
                 "Review and explicitly accept package licenses before applying changes"
             );
             DiskSpace.RequireEnough(plan["storage"]!.AsObject());
-            if (online)
+            using (new OperationTiming(log, "payloads"))
             {
-                await OnlinePackages.Materialize(
-                    bundle,
-                    command == "remove" ? [] : selected,
-                    onlineCache,
-                    source,
-                    request.Cached,
-                    log,
-                    request.Assets
-                );
-            }
-            else if (command != "remove")
-            {
-                foreach (
-                    var file in bundle.RequiredFiles(selected).Where(f => f.External is not null)
-                )
-                    await ExternalAssets.Materialize(
-                        file,
+                if (online)
+                {
+                    await OnlinePackages.Materialize(
+                        bundle,
+                        command == "remove" ? [] : selected,
                         onlineCache,
-                        Storage.Under(bundle.Repositories[file.Publisher], file.Name),
-                        request.Assets,
-                        false,
-                        source["allow_loopback_http"]?.GetValue<bool>() == true,
-                        bundle.Registry["repositories"]![file.Publisher]!,
-                        log
+                        source,
+                        request.Cached,
+                        log,
+                        request.Assets
                     );
+                }
+                else
+                {
+                    bundle.Materialize(command == "remove" ? new HashSet<string>() : selected, log);
+                    foreach (
+                        var file in bundle
+                            .RequiredFiles(command == "remove" ? new HashSet<string>() : selected)
+                            .Where(f => f.External is not null)
+                    )
+                        await ExternalAssets.Materialize(
+                            file,
+                            onlineCache,
+                            Storage.Under(bundle.Repositories[file.Publisher], file.Name),
+                            request.Assets,
+                            false,
+                            source["allow_loopback_http"]?.GetValue<bool>() == true,
+                            bundle.Registry["repositories"]![file.Publisher]!,
+                            log
+                        );
+                }
             }
             // Recheck after downloads: a file may have appeared since the review.
-            InstallationPaths.Check(root, InstalledRecords(state, installed), planned, selected);
+            InstallationPaths.Check(root, before, planned, selected);
             DiskSpace.RequireEnough(
                 SpaceForOperation(
                     root,
                     command,
                     bundle,
-                    InstalledRecords(state, installed),
+                    before,
                     selected,
                     snapshot,
                     hash,
                     state is null,
                     onlineCache,
-                    includeTransfers: false
+                    includeTransfers: false,
+                    retainBundle: retainBundle
                 )
             );
-            await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
+            using (new OperationTiming(log, "qt"))
+            {
+                await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
+            }
             var after = Files.Inventory(root);
             foreach (var id in selected)
             {
@@ -580,13 +634,10 @@ public static class Installation
             // Save maintenance assets and new state only after the worker's inventory
             // matches the plan. Preserve the offline registry identity across online updates.
             PersistApplication(root);
-            if (snapshot is not null && hash is not null)
+            if (retainBundle && snapshot is not null && hash is not null)
             {
                 var cached = Path.Combine(root, ".wpilib-manager", hash + ".zip");
-                if (!File.Exists(cached) || Files.Hash(cached) != hash)
-                {
-                    Files.CopyAtomic(snapshot, cached);
-                }
+                Files.CopyAtomic(snapshot, cached);
             }
             Storage.Write(statePath, nextStateBytes);
             log(
@@ -613,7 +664,9 @@ public static class Installation
         bool fresh,
         string? onlineCache = null,
         bool includeTransfers = true,
-        IReadOnlyList<string>? assets = null
+        IReadOnlyList<string>? assets = null,
+        bool retainBundle = true,
+        bool includeSnapshot = false
     )
     {
         var parent = Path.GetDirectoryName(root)!;
@@ -658,7 +711,14 @@ public static class Installation
                 var size = file.Record["size"]!.GetValue<long>();
                 archives = checked(archives + size + 4096);
                 var digest = Files.Text(file.Record["sha256"]);
-                if (includeTransfers && (bundle.Remote is not null || file.External is not null))
+                if (
+                    includeTransfers
+                    && (
+                        bundle.Remote is not null
+                        || bundle.HasUnstagedPayloads
+                        || file.External is not null
+                    )
+                )
                     staging = checked(staging + size + 4096);
                 if (
                     (bundle.Remote is not null || file.External is not null)
@@ -684,15 +744,7 @@ public static class Installation
         var engine = fresh ? Expanded("engine.zip") : 0;
         var runtime = OperatingSystem.IsLinux() ? Expanded("runtime.zip") : 0;
         var manager = command == "uninstall" ? 0 : new FileInfo(PublicApplication).Length;
-        long retained = 0;
-        if (snapshot is not null && hash is not null)
-        {
-            var cached = Path.Combine(root, ".wpilib-manager", hash + ".zip");
-            if (!File.Exists(cached) || Files.Hash(cached) != hash)
-            {
-                retained = new FileInfo(snapshot).Length;
-            }
-        }
+        long retained = snapshot is not null && retainBundle ? new FileInfo(snapshot).Length : 0;
         var data = Path.Combine(root, ".wpilib-engine.dat");
         var maintenance = File.Exists(data) ? new FileInfo(data).Length : 0;
         // Keep old files until replacements succeed, allow a staging copy of new
@@ -712,7 +764,11 @@ public static class Installation
             new SpaceRequest(
                 "Temporary extraction and archive staging",
                 temporary,
-                checked(newFiles + staging)
+                checked(
+                    newFiles
+                    + staging
+                    + (includeSnapshot && snapshot is not null ? new FileInfo(snapshot).Length : 0)
+                )
             ),
             new SpaceRequest("Verified package archive cache", onlineCache ?? parent, cache),
         ]);

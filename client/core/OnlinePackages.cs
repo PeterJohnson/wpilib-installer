@@ -78,11 +78,13 @@ public static class OnlinePackages
     static async Task<List<JsonObject>> Releases(
         JsonNode catalog,
         JsonObject registry,
+        JsonNode policy,
         string publisher,
         string cache,
         bool development,
         bool cacheOnly,
-        Action<string> log
+        Action<string> log,
+        TransferBatch transfers
     )
     {
         var schema = catalog["schema"]!.GetValue<int>();
@@ -93,7 +95,6 @@ public static class OnlinePackages
             "Publisher catalog identity mismatch"
         );
         Bundle.Scope(catalog, registry);
-        var policy = registry["repositories"]![publisher]!;
         var rows = catalog["releases"]!.AsArray();
         Archive.Require(rows.Count is > 0 and <= 8, "Invalid retained history");
         var all = new List<JsonObject>();
@@ -120,7 +121,8 @@ public static class OnlinePackages
                     cache,
                     path,
                     development,
-                    cacheOnly
+                    cacheOnly,
+                    transfers
                 );
                 var envelope = Storage.Object(path);
                 Archive.Require(
@@ -188,7 +190,7 @@ public static class OnlinePackages
         var indices = new int[order.Length];
         for (int attempt = 0; attempt < 4096; attempt++)
         {
-            var packages = new JsonObject();
+            var packages = new Dictionary<string, JsonNode>();
             bool valid = true;
             for (int i = 0; i < order.Length; i++)
             {
@@ -202,7 +204,7 @@ public static class OnlinePackages
                         valid = false;
                         break;
                     }
-                    packages[id] = package.DeepClone();
+                    packages[id] = package;
                 }
             }
             if (valid)
@@ -241,6 +243,7 @@ public static class OnlinePackages
         Action<string> log
     )
     {
+        log = TransferBatch.Synchronized(log);
         bool dev = source["allow_loopback_http"]?.GetValue<bool>() == true;
         var catalog = await CatalogStore.Load(source["tuf"]!, cache, dev, cacheOnly, log);
         var record = catalog.Value;
@@ -277,6 +280,7 @@ public static class OnlinePackages
             "Invalid publisher order"
         );
         var ids = new HashSet<string> { Files.Text(source["tuf"]!["repository_id"]) };
+        using var transfers = new TransferBatch();
         var available = new Dictionary<string, List<JsonObject>>();
         var catalogs = new List<VerifiedCatalog> { catalog };
         var statuses = new JsonArray(
@@ -287,6 +291,7 @@ public static class OnlinePackages
                 ["root_version"] = catalog.RootVersion,
             }
         );
+        // Validate identities before starting independent repository refreshes.
         foreach (var publisher in order)
         {
             Archive.Require(
@@ -302,31 +307,59 @@ public static class OnlinePackages
                 ids.Add(Files.Text(policy["tuf"]!["repository_id"])),
                 "Publishers must have independent TUF identities"
             );
+        }
+        // JsonNode materializes children lazily. Give each task its own policy/scope
+        // rather than sharing even nominally read-only JSON across worker threads.
+        var inputs = order
+            .Select(publisher =>
+                (
+                    Publisher: publisher,
+                    Policy: policies[publisher]!.DeepClone(),
+                    Scope: new JsonObject
+                    {
+                        ["target"] = registry["target"]!.DeepClone(),
+                        ["season"] = registry["season"]!.DeepClone(),
+                        ["channel"] = registry["channel"]!.DeepClone(),
+                    }
+                )
+            )
+            .ToArray();
+        var results = new (VerifiedCatalog Catalog, List<JsonObject> Releases)[order.Length];
+        await TransferBatch.ForEach(Enumerable.Range(0, inputs.Length), async i =>
+        {
+            var (publisher, policy, scope) = inputs[i];
             log("Refreshing " + publisher + "…");
             var c = await CatalogStore.Load(policy["tuf"]!, cache, dev, cacheOnly, log);
             var candidates = await Releases(
                 c.Value,
-                registry,
+                scope,
+                policy,
                 publisher,
                 cache,
                 dev,
                 cacheOnly,
-                log
+                log,
+                transfers
             );
             if (c.Previous is not null)
             {
                 Monotonic(LatestIdentity(c.Value), LatestIdentity(c.Previous));
             }
+            results[i] = (c, candidates);
+        });
+        for (int i = 0; i < order.Length; i++)
+        {
+            var (c, candidates) = results[i];
             statuses.Add(
                 (JsonNode)
                     new JsonObject
                     {
-                        ["repository"] = publisher,
+                        ["repository"] = order[i],
                         ["status"] = c.Status,
                         ["root_version"] = c.RootVersion,
                     }
             );
-            available[publisher] = candidates;
+            available[order[i]] = candidates;
             catalogs.Add(c);
         }
         var chosen = Choose(order, available);
@@ -356,7 +389,8 @@ public static class OnlinePackages
                     cache,
                     Path.Combine(directory, "Updates.xml"),
                     dev,
-                    cacheOnly
+                    cacheOnly,
+                    transfers
                 );
                 remote[name] = new JsonObject
                 {
@@ -420,7 +454,8 @@ public static class OnlinePackages
         string cache,
         string destination,
         bool development,
-        bool cacheOnly
+        bool cacheOnly,
+        TransferBatch transfers
     )
     {
         Files.Safe(name);
@@ -432,21 +467,23 @@ public static class OnlinePackages
         long size = record["size"]!.GetValue<long>();
         Archive.Require(size is >= 0 and <= 32L * 1024 * 1024 * 1024, "Invalid payload size");
         var cached = Path.Combine(cache, "objects", hash);
-        if (File.Exists(cached))
+        await transfers.Object(hash, async () =>
         {
-            Files.Verify(cached, record);
-        }
-        else
-        {
-            Archive.Require(!cacheOnly, "Verified payload is not cached: " + name);
-            var url = new Uri(CatalogStore.Url(baseUrl.TrimEnd('/') + "/", development), name);
-            using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
-            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            await VerifiedDownloads.Fetch(client, url, record, cached, deadline.Token);
-        }
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        File.Copy(cached, destination, true);
-        Files.Verify(destination, record);
+            if (!File.Exists(cached))
+            {
+                Archive.Require(!cacheOnly, "Verified payload is not cached: " + name);
+                var url = new Uri(CatalogStore.Url(baseUrl.TrimEnd('/') + "/", development), name);
+                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+                await VerifiedDownloads.Fetch(
+                    VerifiedDownloads.Client,
+                    url,
+                    record,
+                    cached,
+                    deadline.Token
+                );
+            }
+            Files.CopyVerified(cached, destination, record);
+        });
     }
 
     public static async Task Materialize(
@@ -459,33 +496,52 @@ public static class OnlinePackages
         IReadOnlyList<string>? assets = null
     )
     {
-        foreach (var file in bundle.RequiredFiles(selected))
+        log = TransferBatch.Synchronized(log);
+        using var transfers = new TransferBatch();
+        bool development = source["allow_loopback_http"]?.GetValue<bool>() == true;
+        var inputs = bundle
+            .RequiredFiles(selected)
+            .Select(file =>
+                (
+                    File: file,
+                    Destination: Storage.Under(bundle.Repositories[file.Publisher], file.Name),
+                    Url: Files.Text(bundle.Remote![file.Publisher]!["url"]),
+                    Policy: bundle.Registry["repositories"]![file.Publisher]!.DeepClone()
+                )
+            )
+            .ToArray();
+        await TransferBatch.ForEach(inputs, async input =>
         {
+            var file = input.File;
             if (file.External is not null)
             {
-                await ExternalAssets.Materialize(
-                    file,
-                    cache,
-                    Storage.Under(bundle.Repositories[file.Publisher], file.Name),
-                    assets ?? [],
-                    !cacheOnly,
-                    source["allow_loopback_http"]?.GetValue<bool>() == true,
-                    bundle.Registry["repositories"]![file.Publisher]!,
-                    log
+                await transfers.Object(Files.Text(file.Record["sha256"]), () =>
+                    ExternalAssets.Materialize(
+                        file,
+                        cache,
+                        input.Destination,
+                        assets ?? [],
+                        !cacheOnly,
+                        development,
+                        input.Policy,
+                        log
+                    )
                 );
-                continue;
             }
-            var remote = bundle.Remote![file.Publisher]!;
-            log("Verifying/download " + file.Publisher + "/" + file.Name);
-            await VerifiedFile(
-                Files.Text(remote["url"]),
-                file.Name,
-                file.Record,
-                cache,
-                Storage.Under(bundle.Repositories[file.Publisher], file.Name),
-                source["allow_loopback_http"]?.GetValue<bool>() == true,
-                cacheOnly
-            );
-        }
+            else
+            {
+                log("Verifying/download " + file.Publisher + "/" + file.Name);
+                await VerifiedFile(
+                    input.Url,
+                    file.Name,
+                    file.Record,
+                    cache,
+                    input.Destination,
+                    development,
+                    cacheOnly,
+                    transfers
+                );
+            }
+        });
     }
 }

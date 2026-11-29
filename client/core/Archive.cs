@@ -19,6 +19,11 @@ public static class Archive
             output.Append('"');
             foreach (char c in s)
             {
+                if (c is >= ' ' and <= '~' && c is not ('"' or '\\'))
+                {
+                    output.Append(c);
+                    continue;
+                }
                 output.Append(
                     c switch
                     {
@@ -106,16 +111,21 @@ public static class Archive
 
     static int ScalarCompare(string? a, string? b)
     {
-        var x = a!.EnumerateRunes().Select(r => r.Value).ToArray();
-        var y = b!.EnumerateRunes().Select(r => r.Value).ToArray();
-        for (int i = 0; i < Math.Min(x.Length, y.Length); i++)
+        var x = a!.EnumerateRunes();
+        var y = b!.EnumerateRunes();
+        while (x.MoveNext())
         {
-            if (x[i] != y[i])
+            if (!y.MoveNext())
             {
-                return x[i].CompareTo(y[i]);
+                return 1;
+            }
+            var comparison = x.Current.Value.CompareTo(y.Current.Value);
+            if (comparison != 0)
+            {
+                return comparison;
             }
         }
-        return x.Length.CompareTo(y.Length);
+        return y.MoveNext() ? -1 : 0;
     }
 
     public static void Require(bool condition, string message)

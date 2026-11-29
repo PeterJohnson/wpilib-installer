@@ -1,0 +1,27 @@
+name: Build cached Linux client images
+description: Load the exact build/runtime images using persistent BuildKit layers
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@v3
+    - name: Build private worker runtime image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: .github/containers/linux-runtime.Dockerfile
+        tags: wpilib-installer-linux-runtime:22.04
+        load: true
+        cache-from: type=gha,scope=installer-linux-runtime
+        cache-to: type=gha,scope=installer-linux-runtime,mode=max
+    - name: Build NativeAOT compiler image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: .github/containers/dotnet-client.Dockerfile
+        tags: wpilib-installer-dotnet:22.04-11.0.100
+        load: true
+        cache-from: type=gha,scope=installer-dotnet-client
+        cache-to: type=gha,scope=installer-dotnet-client,mode=max
+    - name: Reuse loaded images during the client build
+      shell: bash
+      run: echo 'WPILIB_CLIENT_IMAGES_READY=1' >> "$GITHUB_ENV"

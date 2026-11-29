@@ -234,4 +234,73 @@ public static class Files
             }
         }
     }
+
+    // Verify the bytes actually copied, not a separate earlier read of mutable
+    // media/cache files. Failed copies never replace an existing destination.
+    public static void CopyVerified(string source, string destination, JsonNode record)
+    {
+        RejectLink(source);
+        using var input = File.OpenRead(source);
+        CopyVerified(input, destination, record);
+    }
+
+    public static void CopyVerified(Stream input, string destination, JsonNode record) =>
+        CopyHashed(input, destination, record["size"]!.GetValue<long>(), Text(record["sha256"]));
+
+    public static string CopyHashed(
+        Stream input,
+        string destination,
+        long size,
+        string? expectedHash = null
+    )
+    {
+        Archive.Require(size is >= 0 and <= 100L * 1024 * 1024 * 1024, "Invalid copy length");
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination)!);
+        var pending = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            string digest;
+            using (
+                var output = new FileStream(
+                    pending,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None
+                )
+            )
+            {
+                var buffer = new byte[65536];
+                long written = 0;
+                int count;
+                while (
+                    (
+                        count = input.Read(
+                            buffer,
+                            0,
+                            (int)Math.Min(buffer.Length, size - written + 1)
+                        )
+                    ) > 0
+                )
+                {
+                    written += count;
+                    Archive.Require(written <= size, "Copy exceeds its expected length");
+                    hash.AppendData(buffer, 0, count);
+                    output.Write(buffer, 0, count);
+                }
+                digest = Convert.ToHexStringLower(hash.GetHashAndReset());
+                Archive.Require(
+                    written == size && (expectedHash is null || digest == expectedHash),
+                    "Corrupt copied file: " + destination
+                );
+                output.Flush(true);
+            }
+            File.Move(pending, destination, true);
+            return digest;
+        }
+        finally
+        {
+            File.Delete(pending);
+        }
+    }
 }

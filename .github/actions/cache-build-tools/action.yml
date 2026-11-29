@@ -1,0 +1,34 @@
+name: Cache installer build dependencies
+description: Cache public pinned tooling and NuGet packages, never package payloads or trust keys
+inputs:
+  nuget:
+    description: Restore packages for a native client build
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Restore pinned Qt IFW downloads
+      uses: actions/cache@v4
+      with:
+        path: .tools/ifw-downloads
+        key: ifw-v1-${{ runner.os }}-${{ hashFiles('tools/ifw-lock.json') }}
+    - name: Select shared host and container NuGet cache
+      if: inputs.nuget == 'true'
+      shell: bash
+      run: |
+        python - <<'PYTHON'
+        import os
+        from pathlib import Path
+        cache = Path(os.environ['GITHUB_WORKSPACE']) / '.tools' / 'nuget'
+        cache.mkdir(parents=True, exist_ok=True)
+        with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
+            env.write('NUGET_PACKAGES=' + str(cache) + '\n')
+        PYTHON
+    - name: Restore NuGet packages
+      if: inputs.nuget == 'true'
+      uses: actions/cache@v4
+      with:
+        path: .tools/nuget
+        key: nuget-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('client/global.json', 'client/**/*.csproj', 'client/.config/dotnet-tools.json') }}
+        restore-keys: |
+          nuget-v1-${{ runner.os }}-${{ runner.arch }}-

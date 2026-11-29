@@ -112,13 +112,25 @@ public static class DiskSpace
 
     public static string Display(long bytes) => $"{bytes / (1024.0 * 1024):N1} MiB";
 
-    public static long ExpandedZipBytes(Stream stream)
+    public static long ExpandedZipBytes(Stream stream, bool metadataOnly = false)
     {
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         Archive.Require(zip.Entries.Count <= 200000, "Too many archive members");
         long total = 0;
         foreach (var member in zip.Entries)
         {
+            if (
+                metadataOnly
+                && !(
+                    member.FullName.EndsWith("/registry.json", StringComparison.Ordinal)
+                    || member.FullName.EndsWith("/bundle-manifest.json", StringComparison.Ordinal)
+                    || member.FullName.EndsWith("/release.json", StringComparison.Ordinal)
+                    || member.FullName.EndsWith("/Updates.xml", StringComparison.Ordinal)
+                )
+            )
+            {
+                continue;
+            }
             // Allow for filesystem allocation blocks and directory entries too.
             total = checked(total + member.Length + 4096);
             Archive.Require(

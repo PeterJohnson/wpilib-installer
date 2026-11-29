@@ -10,9 +10,33 @@ import tempfile
 from urllib.request import urlopen
 
 
+def acquire(lock, cache):
+    """Cache only the public IFW archive; recheck its pinned hash on every use."""
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache / (lock["sha256"] + ".7z")
+    if archive.exists():
+        with archive.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() == lock["sha256"]:
+                return archive
+        archive.unlink()
+    with tempfile.TemporaryDirectory(prefix=".ifw-", dir=cache) as tmp:
+        pending = Path(tmp) / "download.7z"
+        with urlopen(lock["url"], timeout=180) as response, pending.open("wb") as output:
+            digest = hashlib.sha256()
+            while chunk := response.read(1024 * 1024):
+                digest.update(chunk)
+                output.write(chunk)
+        if digest.hexdigest() != lock["sha256"]:
+            raise ValueError("Qt IFW archive does not match the checked-in SHA-256")
+        pending.replace(archive)
+    return archive
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, default=Path(".tools/ifw"))
+    p.add_argument("--cache", type=Path, default=Path(".tools/ifw-downloads"))
     args = p.parse_args()
     system = platform.system()
     if system in ("Linux", "Windows") and platform.machine().lower() not in ("x86_64", "amd64"):
@@ -24,15 +48,8 @@ def main():
     output = args.output.resolve()
     if output.exists():
         raise SystemExit(f"Output already exists; use it or choose a new directory: {output}")
-    with tempfile.TemporaryDirectory(prefix="qt-ifw-") as tmp:
-        archive = Path(tmp) / "ifw.7z"
-        with urlopen(lock["url"], timeout=180) as response, archive.open("wb") as stream:
-            shutil.copyfileobj(response, stream)
-        with archive.open("rb") as stream:
-            actual = hashlib.file_digest(stream, "sha256").hexdigest()
-        if actual != lock["sha256"]:
-            raise SystemExit("Qt IFW archive does not match the checked-in SHA-256")
-        subprocess.run([extractor, "x", "-y", f"-o{output}", str(archive)], check=True)
+    archive = acquire(lock, args.cache)
+    subprocess.run([extractor, "x", "-y", f"-o{output}", str(archive)], check=True)
     print(output)
 
 
