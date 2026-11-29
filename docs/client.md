@@ -74,7 +74,16 @@ writing but returns an empty value, publishes no text-change values and exports 
 text-presenter children. This protects the value beyond visual masking. The pinned
 framework does not expose a password-role flag through its peer API; OS-specific
 secure-field semantics and screen-reader speech still require platform acceptance.
-Those platform acceptance items remain release work.
+The Linux native matrix also invokes `tools/check_client_atspi.py` through an
+isolated D-Bus session. An external AT-SPI client discovers the shipped application,
+reads the named editable installation field, opens Network settings through its
+accessible action, checks that the populated password cannot be read through the
+OS bridge, and cancels without modifying settings or installing anything. This
+is independent of the application's UI report hooks. Avalonia 12.1.6 fixes an
+[X11 accessibility startup thread race](https://github.com/AvaloniaUI/Avalonia/blob/12.1.6/src/Avalonia.X11/X11AtSpiAccessibility.cs)
+that left the native application unregistered with 12.1.1.
+Windows UIA, macOS accessibility, screen-reader speech, secure-field roles,
+physical keyboard layouts and high-contrast acceptance remain release work.
 
 ## UI language resources
 

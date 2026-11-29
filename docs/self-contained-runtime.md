@@ -54,3 +54,15 @@ acceptance even if its application exits successfully. SDK evidence includes the
 saved policy, watchdog log and marker when present. Windows preflight-only runs
 also exercise sustained isolation before downloading and assembling real SDKs.
 This is CI infrastructure isolation, not a firewall installed on users' machines.
+
+### Linux text-library isolation
+
+The GUI loads its bundled `libHarfBuzzSharp.so` with local `RTLD_NOW | RTLD_DEEPBIND`
+binding before initializing Avalonia. Newer host FreeType versions can load a
+second HarfBuzz globally; allowing its symbols to replace the bundled library's
+internal calls mixes incompatible font objects and can abort startup. The loader
+binds only the bundled text shaper, retains it for the GUI process lifetime, and
+adds no library or renderer to the distribution. CLI operations do not load it.
+The private Qt worker continues to use its separate dependency environment.
+Native accessibility acceptance exercises startup with the real desktop bus;
+clean Desktop and headless checks remain required for runtime changes.

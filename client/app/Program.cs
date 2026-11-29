@@ -45,6 +45,7 @@ internal static class Program
                 return 0;
             }
             Wpilib.Installer.Ui.UiText.Initialize(Request.UiLanguage, Request.UiReport is not null);
+            LinuxTextRuntime.Initialize();
             var builder = AppBuilder.Configure<ManagerApp>().UsePlatformDetect();
             if (
                 OperatingSystem.IsLinux()
@@ -70,7 +71,11 @@ internal static class Program
 
 internal sealed class ManagerApp : Application
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize()
+    {
+        Name = "WPILib Manager";
+        Styles.Add(new FluentTheme());
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

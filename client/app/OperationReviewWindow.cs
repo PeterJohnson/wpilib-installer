@@ -323,6 +323,9 @@ internal sealed class OperationReviewWindow : Window
                     Height = MinHeight;
                     await Task.Delay(150);
                     UpdateLayout();
+                    // A forced layout can invalidate cached composition nodes.
+                    // Let that frame render before taking the off-screen bitmap.
+                    await Task.Delay(150);
                     Capture("review-compact.png");
                     Archive.Require(
                         removal || licenseText.Bounds.Height >= 60,

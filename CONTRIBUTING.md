@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Python 3.11+ is for build, publishing, and test tooling. .NET SDK 11.0.100 is pinned in `client/global.json`; NativeAOT targets .NET 11.0.0 and Avalonia 12.1.1. Qt Installer Framework 4.11.0 is pinned in `tools/ifw-lock.json`; the bootstrap verifies its archive hash. Download extraction requires `7z` or `7zz`.
+Python 3.11+ is for build, publishing, and test tooling. .NET SDK 11.0.100 is pinned in `client/global.json`; NativeAOT targets .NET 11.0.0 and Avalonia 12.1.6. Qt Installer Framework 4.11.0 is pinned in `tools/ifw-lock.json`; the bootstrap verifies its archive hash. Download extraction requires `7z` or `7zz`.
 
 On Ubuntu build hosts, `.github/scripts/install-linux-dependencies.sh` installs Qt tool dependencies and the extractor. Linux client compilation runs in Docker on an Ubuntu 22.04 baseline and includes its .NET SDK and native compiler. Native GUI tests additionally need a display or Xvfb. Clean Desktop acceptance uses host-only QEMU/KVM and xorriso; no packages are installed in the Desktop guest. These are development requirements, not end-user prerequisites.
 
@@ -76,6 +76,18 @@ the supplied **previously packaged** manager, not the current managed build. Nat
 acceptance is still needed for the current launcher's extraction, NativeAOT/trimming,
 retained maintenance, private Qt runtime and platform integration. Startup-only
 checks exercise empty layouts; use the fixture mode to inspect populated screens.
+
+For the Linux OS accessibility bridge, install test-host packages `dbus-x11`,
+`python3-gi`, `gir1.2-atspi-2.0` and `at-spi2-core`, then run:
+
+```sh
+xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --app build/client/download/wpilib-manager --work build/client-atspi --report build/client-atspi-report.json
+```
+
+Use a fresh work directory. The harness creates a private D-Bus session and XDG
+settings directories, exercises the actual native application's accessible actions,
+and never saves the disposable proxy credentials. These packages are acceptance
+tooling, not additional installer runtime requirements.
 
 ## UI text resources
 
