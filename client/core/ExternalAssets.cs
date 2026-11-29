@@ -262,9 +262,11 @@ public static class ExternalAssets
         bool online,
         bool development,
         JsonNode policy,
-        Action<string> log
+        Action<string> log,
+        CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var source = file.External ?? throw new IOException("Missing external source");
         ValidateSource(source, policy, development);
         ValidateRecord(file.Record);
@@ -275,7 +277,7 @@ public static class ExternalAssets
         if (local.Path is not null)
         {
             log("Verifying local archive " + Path.GetFileName(local.Path));
-            Files.CopyVerified(local.Path, cached, file.Record);
+            Files.CopyVerified(local.Path, cached, file.Record, cancellationToken);
         }
         if (!File.Exists(cached))
         {
@@ -288,7 +290,8 @@ public static class ExternalAssets
                     + ". Choose the downloaded archive or supply --asset PATH."
             );
             log("Downloading upstream archive " + Files.Text(source["download_name"]));
-            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromMinutes(10));
             await VerifiedDownloads.Fetch(
                 VerifiedDownloads.Client,
                 new Uri(Files.Text(source["url"])),
@@ -297,6 +300,6 @@ public static class ExternalAssets
                 deadline.Token
             );
         }
-        Files.CopyVerified(cached, destination, file.Record);
+        Files.CopyVerified(cached, destination, file.Record, cancellationToken);
     }
 }

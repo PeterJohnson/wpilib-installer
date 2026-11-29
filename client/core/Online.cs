@@ -74,7 +74,10 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
 
     string FloorsPath => Path.Combine(state, "floors.json");
 
-    public async Task<JsonObject> Fetch(int limit = int.MaxValue)
+    public async Task<JsonObject> Fetch(
+        int limit = int.MaxValue,
+        CancellationToken cancellationToken = default
+    )
     {
         using var client = new TufClient(
             new TufClientOptions
@@ -86,7 +89,7 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
                 MaxRootRotations = limit == 0 ? 1024 : limit,
             }
         );
-        var result = await client.GetTargetAsync("catalog.json");
+        var result = await client.GetTargetAsync("catalog.json", cancellationToken);
         if (!reachedEnd)
         {
             throw new IOException("root-update-pending");
@@ -178,6 +181,7 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
         CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (role == "root")
         {
             var relative = $"metadata/{version}.root.json";

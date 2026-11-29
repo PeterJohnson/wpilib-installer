@@ -34,6 +34,10 @@ class DevUiTests(unittest.TestCase):
             self.assertNotIn('--accept-licenses', command)
             self.assertFalse((root / 'installation').exists())
 
+    def test_cancellation_hook_requires_an_automated_report(self):
+        with self.assertRaisesRegex(ValueError, '--cancel-on requires --report'):
+            launch_arguments(arguments(['--cancel-on', 'Verifying offline bundle']))
+
     def test_missing_fixture_fails_before_build_or_launch(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, 'Prepare a matching fixture'):
@@ -52,6 +56,8 @@ class DevUiTests(unittest.TestCase):
             for path in paths:
                 path.write_text(json.dumps(value))
             check_report(report)
+            with self.assertRaisesRegex(ValueError, 'checkpoint was not reached'):
+                check_report(report, 'Verifying offline bundle')
             for bad in ({'error': 'Fixture trust mismatch'}, {'native_window': False},
                         {'actions_visible': False}, {'status_visible': False}):
                 with self.subTest(bad=bad):

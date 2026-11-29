@@ -18,6 +18,7 @@ public sealed class Request
     public bool AcceptLicenses { get; set; }
     public string? UiReport { get; set; }
     public string? UiCommand { get; set; }
+    public string? UiCancelOn { get; set; }
 
     public static Request Parse(string[] args)
     {
@@ -64,6 +65,9 @@ public sealed class Request
                 case "--ui-test-report":
                     r.UiReport = Value();
                     break;
+                case "--ui-test-cancel-on":
+                    r.UiCancelOn = Value();
+                    break;
                 case "--ui-test-command":
                     r.UiCommand = Value();
                     break;
@@ -71,6 +75,10 @@ public sealed class Request
                     throw new IOException("Unknown argument: " + args[i]);
             }
         }
+        Archive.Require(
+            r.UiCancelOn is null || r.UiReport is not null,
+            "UI cancellation test requires a report"
+        );
         return r;
     }
 }
@@ -156,8 +164,16 @@ public static class Installation
         return value;
     }
 
-    public static async Task<JsonObject> Execute(Request request, Action<string> log)
+    public static async Task<JsonObject> Execute(
+        Request request,
+        Action<string> log,
+        OperationControl? control = null
+    )
     {
+        using var ownedControl = control is null ? new OperationControl() : null;
+        control ??= ownedControl!;
+        var cancellationToken = control.Token;
+        cancellationToken.ThrowIfCancellationRequested();
         using var operationTimer = new OperationTiming(log, "operation." + request.Command);
         bool preview = request.Command == "plan";
         Archive.Require(
@@ -264,7 +280,7 @@ public static class Installation
             }
             PlanPreview.RequireApproval(uninstallPlan, request.ExpectedPlan);
             DiskSpace.RequireEnough(uninstallPlan["storage"]!.AsObject());
-            return await Uninstall(root, state, installed, request.AcceptLicenses, log);
+            return await Uninstall(root, state, installed, request.AcceptLicenses, log, control);
         }
         bool online =
             request.Online
@@ -280,7 +296,13 @@ public static class Installation
         {
             if (online)
             {
-                bundle = await OnlinePackages.Load(source, onlineCache, request.Cached, log);
+                bundle = await OnlinePackages.Load(
+                    source,
+                    onlineCache,
+                    request.Cached,
+                    log,
+                    cancellationToken
+                );
             }
             else
             {
@@ -313,7 +335,13 @@ public static class Installation
                     }
                     snapshot = path;
                     retainBundle = request.Bundle is not null;
-                    bundle = Bundle.Open(path, source, log, metadataOnly: true);
+                    bundle = Bundle.Open(
+                        path,
+                        source,
+                        log,
+                        metadataOnly: true,
+                        cancellationToken: cancellationToken
+                    );
                 }
                 else
                 {
@@ -337,7 +365,12 @@ public static class Installation
                         );
                         input.Position = 0;
                         using var copyTimer = new OperationTiming(log, "bundle.copy-and-hash");
-                        hash = Files.CopyHashed(input, snapshot, input.Length);
+                        hash = Files.CopyHashed(
+                            input,
+                            snapshot,
+                            input.Length,
+                            cancellationToken: cancellationToken
+                        );
                     }
                     if (request.Bundle is null)
                     {
@@ -350,13 +383,20 @@ public static class Installation
                     retainBundle =
                         Path.GetFullPath(path) != Path.GetFullPath(retainedPath)
                         && (!File.Exists(retainedPath) || Files.Hash(retainedPath) != hash);
-                    bundle = Bundle.Open(snapshot, source, log, metadataOnly: command != "verify");
+                    bundle = Bundle.Open(
+                        snapshot,
+                        source,
+                        log,
+                        metadataOnly: command != "verify",
+                        cancellationToken: cancellationToken
+                    );
                 }
             }
         }
         using (bundle)
         {
             var catalog = CatalogResult(root, bundle, installed, hash);
+            cancellationToken.ThrowIfCancellationRequested();
             var updates = catalog["updates"]!.AsArray();
             if (command is "verify" or "check-updates")
             {
@@ -562,12 +602,17 @@ public static class Installation
                         source,
                         request.Cached,
                         log,
-                        request.Assets
+                        request.Assets,
+                        cancellationToken
                     );
                 }
                 else
                 {
-                    bundle.Materialize(command == "remove" ? new HashSet<string>() : selected, log);
+                    bundle.Materialize(
+                        command == "remove" ? new HashSet<string>() : selected,
+                        log,
+                        cancellationToken
+                    );
                     foreach (
                         var file in bundle
                             .RequiredFiles(command == "remove" ? new HashSet<string>() : selected)
@@ -581,7 +626,8 @@ public static class Installation
                             false,
                             source["allow_loopback_http"]?.GetValue<bool>() == true,
                             bundle.Registry["repositories"]![file.Publisher]!,
-                            log
+                            log,
+                            cancellationToken
                         );
                 }
             }
@@ -602,6 +648,7 @@ public static class Installation
                     retainBundle: retainBundle
                 )
             );
+            control.BeginApply();
             using (new OperationTiming(log, "qt"))
             {
                 await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
@@ -842,7 +889,8 @@ public static class Installation
         JsonObject? state,
         SortedDictionary<string, string> inventory,
         bool accepted,
-        Action<string> log
+        Action<string> log,
+        OperationControl control
     )
     {
         Archive.Require(state is not null, "No managed installation");
@@ -857,6 +905,7 @@ public static class Installation
             Path.Combine(repo, "Updates.xml"),
             "<?xml version=\"1.0\"?><Updates></Updates>"
         );
+        control.BeginApply();
         if (inventory.Count > 0)
         {
             await Qt(root, false, "remove", inventory.Keys, [repo], log);

@@ -20,10 +20,14 @@ internal sealed class TransferBatch : IDisposable
         };
     }
 
-    public async Task Object(string key, Func<Task> action)
+    public async Task Object(
+        string key,
+        Func<Task> action,
+        CancellationToken cancellationToken = default
+    )
     {
         var gate = objects.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
+        await gate.WaitAsync(cancellationToken);
         try
         {
             await action();
@@ -34,10 +38,18 @@ internal sealed class TransferBatch : IDisposable
         }
     }
 
-    public static Task ForEach<T>(IEnumerable<T> values, Func<T, Task> action) =>
+    public static Task ForEach<T>(
+        IEnumerable<T> values,
+        Func<T, Task> action,
+        CancellationToken cancellationToken = default
+    ) =>
         Parallel.ForEachAsync(
             values,
-            new ParallelOptions { MaxDegreeOfParallelism = 4 },
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 4,
+                CancellationToken = cancellationToken,
+            },
             async (value, _) => await action(value)
         );
 

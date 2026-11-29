@@ -220,6 +220,13 @@ def check(a):
         cli('referenced-publisher-rollback-recovered', 'verify', '--online')
         assert inventory(root) == before_manifest_checks
         gui('online-gui-discovery', 'verify', '--online')
+        before_cancel = (root / '.wpilib-manager.json').read_bytes()
+        canceled = gui('cancel-online-refresh', 'verify', '--online', '--ui-test-cancel-on', 'Refreshing ')
+        assert canceled['result']['cancelled'] and (root / '.wpilib-manager.json').read_bytes() == before_cancel
+        canceled_ui = json.loads((work / 'cancel-online-refresh.json').read_text())
+        assert canceled_ui['cancellation_test_triggered']
+        assert 'transport unavailable' not in (work / 'cancel-online-refresh.log').read_text()
+
         # Same process-independent high water survives key rotation and restarts.
         timestamp = registry_dir / 'tuf/metadata/timestamp.json'
         old_timestamp = timestamp.read_bytes()

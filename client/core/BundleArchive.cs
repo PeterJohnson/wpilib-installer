@@ -81,10 +81,15 @@ internal sealed class BundleArchive : IDisposable
             "Bundle file length differs from signed record: " + name
         );
 
-    public void Materialize(string name, string destination, JsonNode record)
+    public void Materialize(
+        string name,
+        string destination,
+        JsonNode record,
+        CancellationToken cancellationToken = default
+    )
     {
         using var input = Entry(name).Open();
-        Files.CopyVerified(input, destination, record);
+        Files.CopyVerified(input, destination, record, cancellationToken);
     }
 
     public void Dispose() => archive.Dispose();

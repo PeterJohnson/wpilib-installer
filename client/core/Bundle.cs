@@ -44,7 +44,8 @@ public sealed class Bundle : IDisposable
         string path,
         JsonObject source,
         Action<string> log,
-        bool metadataOnly = false
+        bool metadataOnly = false,
+        CancellationToken cancellationToken = default
     )
     {
         var workspace = new Workspace();
@@ -52,6 +53,7 @@ public sealed class Bundle : IDisposable
         try
         {
             log(metadataOnly ? "Verifying offline bundle metadata…" : "Verifying offline bundle…");
+            cancellationToken.ThrowIfCancellationRequested();
             archive = new BundleArchive(path);
             var root = workspace.Path;
             archive.Metadata("registry.json", System.IO.Path.Combine(root, "registry.json"));
@@ -110,7 +112,11 @@ public sealed class Bundle : IDisposable
             result.archive = archive;
             if (!metadataOnly)
             {
-                result.Materialize(result.Packages.Select(p => p.Key).ToHashSet(), log);
+                result.Materialize(
+                    result.Packages.Select(p => p.Key).ToHashSet(),
+                    log,
+                    cancellationToken
+                );
             }
             return result;
         }
@@ -122,7 +128,11 @@ public sealed class Bundle : IDisposable
         }
     }
 
-    public void Materialize(IReadOnlySet<string> selected, Action<string> log)
+    public void Materialize(
+        IReadOnlySet<string> selected,
+        Action<string> log,
+        CancellationToken cancellationToken = default
+    )
     {
         if (archive is null)
         {
@@ -139,7 +149,8 @@ public sealed class Bundle : IDisposable
             archive.Materialize(
                 relative,
                 Storage.Under(Repositories[file.Publisher], file.Name),
-                file.Record
+                file.Record,
+                cancellationToken
             );
             materialized.Add(relative);
         }

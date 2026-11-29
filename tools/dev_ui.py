@@ -31,6 +31,7 @@ def arguments(argv=None):
                         help='Capture UI reports/screenshots and exit; reviews cancel without applying')
     parser.add_argument('--ui-command', default='verify',
                         help='Comma-separated UI actions for --report, e.g. verify,install')
+    parser.add_argument('--cancel-on', help='Exercise Cancel at the first matching operation message (requires --report)')
     parser.add_argument('--startup-only', action='store_true',
                         help='Capture startup without assets or operations; always exits automatically')
     parser.add_argument('--build-only', action='store_true')
@@ -50,6 +51,10 @@ def launch_arguments(args):
     work = args.work.resolve()
     root = (args.root or work / 'installation').resolve()
     command = ['--root', str(root)]
+    if args.cancel_on:
+        if args.report is None:
+            raise ValueError('--cancel-on requires --report')
+        command += ['--ui-test-cancel-on', args.cancel_on]
     env = {**os.environ, 'DOTNET_CLI_TELEMETRY_OPTOUT': '1',
            'AVALONIA_TELEMETRY_OPTOUT': '1'}
     # Never inherit another installer's identity from a parent process.
@@ -90,7 +95,7 @@ def launch_arguments(args):
     return command, env, report
 
 
-def check_report(report):
+def check_report(report, cancel_on=None):
     """The GUI reports operation failures in JSON even when its process exits 0."""
     for phase in ('startup', 'final', 'compact', 'compact-details'):
         path = report if phase == 'final' else report.with_suffix(f'.{phase}.json')
@@ -100,6 +105,8 @@ def check_report(report):
         if not value['status_visible'] or not value['actions_visible']:
             raise ValueError(f'UI controls are clipped: {path}')
         require_file(Path(value['screenshot']))
+        if phase == 'final' and cancel_on and not value.get('cancellation_test_triggered'):
+            raise ValueError('Cancellation checkpoint was not reached: ' + cancel_on)
 
 
 def main(argv=None):
@@ -130,7 +137,7 @@ def main(argv=None):
         subprocess.run(['dotnet', str(output / 'wpilib-client.dll'), *command],
                        cwd=REPO, env=env, check=True, timeout=120 if report else None)
         if report:
-            check_report(report)
+            check_report(report, args.cancel_on)
             print(f'UI reports and screenshots: {report.parent}', flush=True)
         return 0
     except (ValueError, OSError, subprocess.SubprocessError) as error:

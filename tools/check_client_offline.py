@@ -130,12 +130,25 @@ def worker(a):
     rejected = cli('changed-plan-rejected', 'install', '--bundle', candidate, '--package', primary,
                    '--expected-plan', install_plan['plan_id'], '--accept-licenses', ok=False)
     assert 'Review a new plan' in rejected['message'] and not root.exists()
+    gui('cancelled-verification', 'verify', '--bundle', baseline,
+        '--ui-test-cancel-on', 'Verifying offline bundle')
+    canceled = json.loads((work / 'cancelled-verification.json').read_text())
+    assert canceled['cancellation_test_triggered'] and canceled['result']['cancelled'] and not root.exists()
+    ready = json.loads((work / 'cancelled-verification.cancel-ready.json').read_text())
+    requested = json.loads((work / 'cancelled-verification.cancel-requested.json').read_text())
+    assert ready['cancel_visible'] and ready['cancel_enabled']
+    compact_cancel = json.loads((work / 'cancelled-verification.cancel-ready-compact.json').read_text())
+    assert compact_cancel['cancel_visible'] and compact_cancel['status_visible'] and compact_cancel['actions_visible']
+    assert requested['cancel_visible'] and not requested['cancel_enabled']
     gui('cancelled-install-review', 'install', '--bundle', baseline, '--package', primary)
     cancelled = json.loads((work / 'cancelled-install-review.json').read_text())
     assert cancelled['result']['cancelled'] and not root.exists()
     assert (work / 'cancelled-install-review.review.png').stat().st_size > 5000
     # GUI event-loop automation invokes the same background handler as the buttons.
-    installed_view = gui('offline-install', 'verify,install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses')
+    installed_view = gui('offline-install', 'verify,install', '--bundle', baseline, '--package', primary, '--expected-plan', install_plan['plan_id'], '--accept-licenses', '--ui-test-cancel-on', 'Applying install:')
+    assert installed_view['cancellation_test_triggered'] and not installed_view['result'].get('cancelled', False)
+    applying = json.loads((work / 'offline-install.cancel-requested.json').read_text())
+    assert applying['cancel_visible'] and not applying['cancel_enabled']
     assert '; installed ' + initial[primary]['version'] in installed_view['package_labels'][primary]
     assert '; not installed' in installed_view['package_labels'][secondary]
     shown_plan = json.loads((work / 'offline-install.review.json').read_text())

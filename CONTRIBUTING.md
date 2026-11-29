@@ -59,6 +59,12 @@ compiles without opening a window. After a successful build with the same settin
 `--no-restore` avoids another NuGet restore; omit it after dependency changes or when
 switching between startup-only and fixture mode.
 
+To inspect cancellation with the same fixture, use `--report` with
+`--cancel-on 'Verifying offline bundle'`. The runner invokes the actual Cancel
+button at that operation message and captures the available/requested states.
+To retain a populated catalog, use `--ui-command verify,install` with
+`--cancel-on 'Verifying offline bundle metadata'` and select a package.
+
 Interactive Apply performs real operations in that disposable installation. Automated
 `--report` reviews cancel without accepting changes. A modifying operation retains
 the supplied **previously packaged** manager, not the current managed build. Native

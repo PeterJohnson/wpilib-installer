@@ -128,9 +128,11 @@ public static class CatalogStore
         string cache,
         bool development,
         bool cacheOnly,
-        Action<string> log
+        Action<string> log,
+        CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var id = Files.Text(trust["repository_id"]);
         Archive.Require(
             id.Length is > 0 and <= 160
@@ -230,7 +232,7 @@ public static class CatalogStore
                     1024,
                     roots
                 );
-                result = await online.Fetch();
+                result = await online.Fetch(cancellationToken: cancellationToken);
             }
             catch (Exception e)
             {
@@ -268,6 +270,9 @@ public static class CatalogStore
             );
             checkpoint = next;
             Storage.Write(checkpointPath, Archive.Canonical(checkpoint));
+            // User cancellation is never a transport outage. Preserve authenticated
+            // rotation progress above, then stop instead of falling back to a cache.
+            cancellationToken.ThrowIfCancellationRequested();
             if (failure is not null)
             {
                 if (!cached && head is not null && Unavailable(failure))

@@ -130,6 +130,9 @@ internal sealed class ManagerWindow : Window
         TextWrapping = TextWrapping.Wrap,
     };
     readonly WrapPanel actions = new() { Orientation = Orientation.Horizontal };
+    readonly Button cancelOperation = new() { Content = "Cancel", IsVisible = false };
+    OperationControl? operationControl;
+    bool cancellationTestTriggered;
     readonly ProgressBar progress = new()
     {
         IsIndeterminate = true,
@@ -304,6 +307,11 @@ internal sealed class ManagerWindow : Window
             packageScroll.IsVisible = showPackages.IsChecked == true;
         inputs.Children.Add(showPackages);
         inputs.Children.Add(packageScroll);
+        cancelOperation.Click += (_, _) => CancelOperation();
+        Avalonia.Automation.AutomationProperties.SetName(
+            cancelOperation,
+            "Cancel current operation"
+        );
         details.Content = logs;
         var header = new StackPanel
         {
@@ -331,7 +339,7 @@ internal sealed class ManagerWindow : Window
             Child = new StackPanel
             {
                 Spacing = 8,
-                Children = { status, progress, actions, details },
+                Children = { status, progress, cancelOperation, actions, details },
             },
         };
         var layout = new Grid
@@ -356,6 +364,15 @@ internal sealed class ManagerWindow : Window
             if (busy)
             {
                 e.Cancel = true;
+                if (operationControl?.Cancel() == true)
+                {
+                    cancelOperation.IsEnabled = false;
+                    status.Text = "Canceling… Waiting for verification and downloads to stop.";
+                }
+                else
+                {
+                    status.Text = "Finishing package changes. Keep this window open.";
+                }
             }
         };
         Opened += (_, _) =>
@@ -431,6 +448,17 @@ internal sealed class ManagerWindow : Window
             return;
         }
         busy = true;
+        using var control = new OperationControl(() =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                cancelOperation.IsEnabled = false;
+                status.Text =
+                    "Applying package changes. Cancellation is unavailable until this step finishes.";
+            })
+        );
+        operationControl = control;
+        cancelOperation.IsVisible = true;
+        cancelOperation.IsEnabled = true;
         inputs.IsEnabled = false;
         actions.IsEnabled = false;
         progress.IsVisible = true;
@@ -467,15 +495,58 @@ internal sealed class ManagerWindow : Window
             // thread, and marshal progress messages back through the dispatcher.
             Task<JsonObject> Execute(Request operation) =>
                 Task.Run(() =>
-                    Installation.Execute(operation, line =>
-                        Dispatcher.UIThread.Post(() =>
+                    Installation.Execute(
+                        operation,
+                        line =>
                         {
-                            logs.Text = (logs.Text + line + Environment.NewLine);
-                            if (logs.Text.Length > 30000)
+                            // The acceptance hook waits for the real UI handler at a named
+                            // operation message, avoiding a race against tiny fixture files.
+                            if (
+                                !cancellationTestTriggered
+                                && initial.UiCancelOn is string prefix
+                                && line.StartsWith(prefix, StringComparison.Ordinal)
+                            )
                             {
-                                logs.Text = logs.Text[^25000..];
+                                Dispatcher
+                                    .UIThread.InvokeAsync(async () =>
+                                    {
+                                        if (cancellationTestTriggered)
+                                        {
+                                            return;
+                                        }
+                                        cancellationTestTriggered = true;
+                                        Capture("cancel-ready");
+                                        var normalWidth = Width;
+                                        var normalHeight = Height;
+                                        Width = MinWidth;
+                                        Height = MinHeight;
+                                        await Task.Delay(150);
+                                        UpdateLayout();
+                                        Capture("cancel-ready-compact");
+                                        Width = normalWidth;
+                                        Height = normalHeight;
+                                        await Task.Delay(150);
+                                        UpdateLayout();
+                                        cancelOperation.RaiseEvent(
+                                            new Avalonia.Interactivity.RoutedEventArgs(
+                                                Button.ClickEvent
+                                            )
+                                        );
+                                        Capture("cancel-requested");
+                                    })
+                                    .GetAwaiter()
+                                    .GetResult();
                             }
-                        })
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                logs.Text = (logs.Text + line + Environment.NewLine);
+                                if (logs.Text.Length > 30000)
+                                {
+                                    logs.Text = logs.Text[^25000..];
+                                }
+                            });
+                        },
+                        control
                     )
                 );
             if (command is "install" or "update" or "remove" or "uninstall")
@@ -608,6 +679,17 @@ internal sealed class ManagerWindow : Window
                 RefreshSelection();
             }
         }
+        catch (OperationCanceledException) when (control.CancellationRequested)
+        {
+            result = new JsonObject
+            {
+                ["status"] = "ok",
+                ["changed"] = false,
+                ["cancelled"] = true,
+            };
+            status.Text =
+                "Canceled. No packages were changed. Download progress is saved for retry.";
+        }
         catch (Exception e)
         {
             InvalidateCatalog();
@@ -620,10 +702,21 @@ internal sealed class ManagerWindow : Window
         }
         finally
         {
+            operationControl = null;
+            cancelOperation.IsVisible = false;
             busy = false;
             inputs.IsEnabled = true;
             actions.IsEnabled = true;
             progress.IsVisible = false;
+        }
+    }
+
+    void CancelOperation()
+    {
+        if (operationControl?.Cancel() == true)
+        {
+            cancelOperation.IsEnabled = false;
+            status.Text = "Canceling… Waiting for verification and downloads to stop.";
         }
     }
 
@@ -751,6 +844,9 @@ internal sealed class ManagerWindow : Window
             ["error"] = error,
             ["status_text"] = status.Text,
             ["status_visible"] = WithinClient(status),
+            ["cancel_visible"] = cancelOperation.IsVisible && WithinClient(cancelOperation),
+            ["cancel_enabled"] = cancelOperation.IsEnabled,
+            ["cancellation_test_triggered"] = cancellationTestTriggered,
             ["actions_visible"] = WithinClient(actions),
             ["details_expanded"] = details.IsExpanded,
             ["details_visible"] = details.IsExpanded && WithinClient(logs),

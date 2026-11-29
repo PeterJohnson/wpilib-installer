@@ -237,23 +237,41 @@ public static class Files
 
     // Verify the bytes actually copied, not a separate earlier read of mutable
     // media/cache files. Failed copies never replace an existing destination.
-    public static void CopyVerified(string source, string destination, JsonNode record)
+    public static void CopyVerified(
+        string source,
+        string destination,
+        JsonNode record,
+        CancellationToken cancellationToken = default
+    )
     {
         RejectLink(source);
         using var input = File.OpenRead(source);
-        CopyVerified(input, destination, record);
+        CopyVerified(input, destination, record, cancellationToken);
     }
 
-    public static void CopyVerified(Stream input, string destination, JsonNode record) =>
-        CopyHashed(input, destination, record["size"]!.GetValue<long>(), Text(record["sha256"]));
+    public static void CopyVerified(
+        Stream input,
+        string destination,
+        JsonNode record,
+        CancellationToken cancellationToken = default
+    ) =>
+        CopyHashed(
+            input,
+            destination,
+            record["size"]!.GetValue<long>(),
+            Text(record["sha256"]),
+            cancellationToken
+        );
 
     public static string CopyHashed(
         Stream input,
         string destination,
         long size,
-        string? expectedHash = null
+        string? expectedHash = null,
+        CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Archive.Require(size is >= 0 and <= 100L * 1024 * 1024 * 1024, "Invalid copy length");
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination)!);
         var pending = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -283,6 +301,7 @@ public static class Files
                     ) > 0
                 )
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     written += count;
                     Archive.Require(written <= size, "Copy exceeds its expected length");
                     hash.AppendData(buffer, 0, count);
@@ -295,6 +314,7 @@ public static class Files
                 );
                 output.Flush(true);
             }
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(pending, destination, true);
             return digest;
         }
