@@ -134,6 +134,18 @@ class DocumentationTests(unittest.TestCase):
         page.write_text('<a href="https://example.test/reference">Optional reference</a>')
         self.assertEqual(len(audit(self.normalized)), 2)
 
+    def test_audit_rechecks_repeated_references_after_payload_changes(self):
+        from tools.check_documentation import audit
+        page = self.normalized / 'documentation/java/index.html'
+        asset = page.parent / 'local.css'
+        asset.write_text('body {}')
+        page.write_text('<link href="local.css">' * 5)
+        report = audit(self.normalized)
+        self.assertEqual(report[1]['local_references'], 5)
+        asset.unlink()
+        with self.assertRaisesRegex(ValueError, 'Unavailable local reference'):
+            audit(self.normalized)
+
     def test_invalid_target_or_producer_revision(self):
         for target, revision, source in [('linux-arm64', 1, None), ('linux-x64', 0, None), ('linux-x64', 1, 'main')]:
             with self.assertRaises(ValueError):

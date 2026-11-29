@@ -6,6 +6,7 @@ not an audit of every upstream prose assertion or every browser interaction.
 import argparse
 from collections import Counter
 from html.parser import HTMLParser
+from functools import lru_cache
 import json
 import os
 import sys
@@ -38,6 +39,15 @@ def audit(root):
     for kind in ('cpp', 'java'):
         directory = root / 'documentation' / kind
         count, local, external = 0, 0, Counter()
+
+        @lru_cache(maxsize=16384)
+        def available(parent, path):
+            # Generated API pages repeat the same navigation and stylesheet
+            # paths. Resolve each unique reference once per audit, including
+            # symlinks, without retaining results across installation changes.
+            target = (parent / path).resolve()
+            return target.is_relative_to(directory) and target.exists()
+
         for page in sorted(directory.rglob('*.html')):
             if page.is_relative_to(directory / 'mathjax'): continue
             count += 1
@@ -52,8 +62,7 @@ def audit(root):
                     external[url.scheme] += 1
                     continue
                 if not url.path: continue
-                target = (page.parent / unquote(url.path)).resolve()
-                if not target.is_relative_to(directory) or not target.exists():
+                if not available(page.parent, unquote(url.path)):
                     raise ValueError(f'Unavailable local reference in {page.name}: {value}')
                 local += 1
         if not count or not (directory / 'index.html').is_file():
