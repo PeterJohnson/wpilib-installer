@@ -51,6 +51,16 @@ jobs:
       - name: Verify private Qt ownership after manager termination
         timeout-minutes: 3
         run: python tools/check_worker_lease.py --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/online-fixture/assets --work build/online-fixture/worker-lease --report build/online-fixture/worker-lease-report.json
+      - name: Recover interrupted Qt operations and retained maintenance
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          app=build/online-fixture/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python tools/check_operation_recovery.py --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/online-fixture/assets --app "$app" --baseline build/online-fixture/baseline/*.zip --candidate build/online-fixture/candidate/*.zip --work build/online-fixture/recovery --report build/online-fixture/recovery-report.json
       - name: Native Linux accessibility bridge
         if: runner.os == 'Linux'
         run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --orca --allow-test-desktop --app build/online-fixture/download/wpilib-manager --work build/online-fixture/atspi --report build/online-fixture/atspi-report.json
@@ -163,6 +173,10 @@ jobs:
             build/online-fixture/school-tls/*.json
             build/online-fixture/school-tls/*.log
             build/online-fixture/school-tls/*.png
+            build/online-fixture/recovery-report.json
+            build/online-fixture/recovery/*.log
+            build/online-fixture/recovery/*.json
+            build/online-fixture/recovery/*.png
             build/online-fixture/trust-report.json
             build/online-fixture/trust/invocations.json
             build/online-fixture/report.json

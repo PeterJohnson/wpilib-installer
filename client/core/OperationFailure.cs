@@ -10,9 +10,13 @@ public static class OperationFailure
 {
     public static string Summary(Exception error, bool changesStarted)
     {
+        if (error is RecoveryRequiredException)
+        {
+            return "An interrupted installation needs recovery. Choose Recover interrupted operation to inspect its saved evidence before making more changes.";
+        }
         if (changesStarted)
         {
-            return "Package changes started but did not finish. Open details and inspect the installation before trying another operation.";
+            return "Package changes may have completed. Open details and inspect the installation before trying another operation.";
         }
         return error switch
         {

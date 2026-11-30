@@ -13,6 +13,7 @@ internal static class CoordinatorFailure
             ["kind"] = "error",
             ["category"] = error switch
             {
+                RecoveryRequiredException => "recovery-required",
                 RootUpdatePendingException => "root-pending",
                 FileNotFoundException => "file-missing",
                 DirectoryNotFoundException => "directory-missing",
@@ -24,6 +25,7 @@ internal static class CoordinatorFailure
                 TimeoutException => "timeout",
                 _ => "io",
             },
+            ["installation"] = error is RecoveryRequiredException recovery ? recovery.Root : null,
             ["message"] = error.Message,
             ["details"] = error.ToString(),
             ["http_error"] = error is HttpRequestException http ? (int)http.HttpRequestError : null,
@@ -35,6 +37,7 @@ internal static class CoordinatorFailure
     public static Exception Decode(JsonObject value) =>
         Files.Text(value["category"]) switch
         {
+            "recovery-required" => new RecoveryRequiredException(Files.Text(value["installation"])),
             "root-pending" => new RootUpdatePendingException(),
             "file-missing" => new FileNotFoundException(Files.Text(value["message"])),
             "directory-missing" => new DirectoryNotFoundException(Files.Text(value["message"])),

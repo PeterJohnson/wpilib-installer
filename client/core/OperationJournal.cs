@@ -1,0 +1,659 @@
+using System.Text.Json.Nodes;
+
+namespace Wpilib.Installer;
+
+public sealed class RecoveryRequiredException(string root, Exception? inner = null)
+    : IOException(
+        "An interrupted operation needs recovery. Inspect it with --command recovery-status --root \""
+            + root
+            + "\" before making more changes.",
+        inner
+    )
+{
+    public string Root { get; } = root;
+}
+
+// Local transaction bookkeeping, not a signing authority. Every path written by
+// recovery is derived here; the journal cannot supply an executable or write path.
+internal sealed class OperationJournal : IDisposable
+{
+    const string IntentName = "intent.json";
+    readonly string root;
+    readonly string directory;
+    readonly JsonObject intent;
+    readonly JsonObject after;
+    readonly JsonObject? before;
+    readonly string identity;
+    bool started;
+    bool retired;
+
+    // Tests can terminate a managed coordinator at real transaction boundaries.
+    // The delivered application exposes no flag/environment variable for this hook.
+    internal static Action<string>? Checkpoint { get; set; }
+
+    OperationJournal(
+        string root,
+        string directory,
+        JsonObject intent,
+        JsonObject? before,
+        JsonObject after
+    )
+    {
+        this.root = root;
+        this.directory = directory;
+        this.intent = intent;
+        this.before = before;
+        this.after = after;
+        identity = Storage.Hash(Archive.Canonical(intent));
+    }
+
+    static string Location(string root) =>
+        Path.Combine(Path.GetDirectoryName(root)!, "." + Path.GetFileName(root) + ".operation");
+
+    static bool Exists(string root) => RecoveryFiles.Attributes(Location(root)) is not null;
+
+    string FilePath(string name) => RecoveryFiles.Under(directory, name);
+
+    string[] Selected => intent["selected"]!.AsArray().Select(Files.Text).ToArray();
+    JsonObject BeforePackages => before?["packages"]?.AsObject() ?? new JsonObject();
+    JsonObject AfterPackages => after["packages"]!.AsObject();
+    IEnumerable<string> Affected => RecoveryFiles.Affected(BeforePackages, AfterPackages, Selected);
+    string StatePath => RecoveryFiles.Under(root, ".wpilib-manager.json");
+    string? StateHash => RecoveryFiles.Record(StatePath)?["sha256"]?.GetValue<string>();
+
+    static byte[] Bounded(JsonObject value)
+    {
+        var bytes = Archive.Canonical(value);
+        Archive.Require(bytes.Length <= Storage.Limit, "Operation record exceeds 8 MiB");
+        return bytes;
+    }
+
+    static void Save(string path, JsonObject body) =>
+        DurableFile.Write(
+            path,
+            Bounded(
+                new JsonObject
+                {
+                    ["schema"] = 1,
+                    ["sha256"] = Storage.Hash(Bounded(body)),
+                    ["body"] = body.DeepClone(),
+                }
+            )
+        );
+
+    static JsonObject Load(string path)
+    {
+        Files.RejectLink(path);
+        var value = Storage.Object(path);
+        Archive.Require(
+            value.Count == 3
+                && value["schema"]?.GetValue<int>() == 1
+                && value["body"] is JsonObject,
+            "Invalid operation record"
+        );
+        var body = value["body"]!.AsObject();
+        Archive.Require(
+            Files.Text(value["sha256"]) == Storage.Hash(Bounded(body)),
+            "Corrupt operation record"
+        );
+        return body;
+    }
+
+    static void EnsureDirectory(string path)
+    {
+        RecoveryFiles.Directory(path);
+        if (Directory.Exists(path))
+            return;
+        EnsureDirectory(Path.GetDirectoryName(path)!);
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(path);
+        else
+            Directory.CreateDirectory(path, (UnixFileMode)448);
+        DurableFile.DirectoryBarrier(Path.GetDirectoryName(path)!);
+    }
+
+    static void Copy(string source, string destination, JsonNode record, CancellationToken token)
+    {
+        EnsureDirectory(Path.GetDirectoryName(destination)!);
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".copy";
+        try
+        {
+            Files.CopyVerified(source, temporary, record, token);
+            using (
+                var stream = new FileStream(
+                    temporary,
+                    FileMode.Open,
+                    FileAccess.ReadWrite,
+                    FileShare.Read
+                )
+            )
+            {
+                // Open the write handle before restoring a read-only source mode.
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(temporary, (UnixFileMode)record["mode"]!.GetValue<int>());
+                DurableFile.Flush(stream);
+            }
+            DurableFile.Move(temporary, destination, true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    string Target(string asset) =>
+        asset switch
+        {
+            "application" => RecoveryFiles.Under(
+                root,
+                Path.GetRelativePath(root, Installation.AppPath(root)).Replace('\\', '/')
+            ),
+            "plist" when OperatingSystem.IsMacOS() => RecoveryFiles.Under(
+                root,
+                "WPILib Manager.app/Contents/Info.plist"
+            ),
+            "bundle" => RecoveryFiles.Under(root, ".wpilib-manager/" + BundleHash() + ".zip"),
+            _ => throw new IOException("Unsupported staged maintenance asset"),
+        };
+
+    string BundleHash()
+    {
+        var hash = Files.Text(after["bundle_sha256"]);
+        Archive.Require(
+            hash.Length == 64 && hash.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f'),
+            "Invalid retained bundle identity"
+        );
+        return hash;
+    }
+
+    public static OperationJournal Prepare(
+        string root,
+        JsonObject binding,
+        string command,
+        JsonObject plan,
+        JsonObject? before,
+        JsonObject after,
+        IReadOnlySet<string> selected,
+        string? bundle,
+        CancellationToken token
+    )
+    {
+        Guard(root);
+        token.ThrowIfCancellationRequested();
+        var active = Location(root);
+        var staging = active + ".staging-" + Guid.NewGuid().ToString("N");
+        EnsureDirectory(staging);
+        var intent = new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString("N"),
+            ["root"] = root,
+            ["binding"] = binding.DeepClone(),
+            ["command"] = command,
+            ["plan_id"] = plan["plan_id"]!.DeepClone(),
+            ["selected"] = new JsonArray(
+                selected
+                    .Order(StringComparer.Ordinal)
+                    .Select(p => (JsonNode?)JsonValue.Create(p))
+                    .ToArray()
+            ),
+            ["before_sha256"] = null,
+            ["after_sha256"] = null,
+            ["before_files"] = null,
+            ["before_qt"] = null,
+            ["assets"] = new JsonObject(),
+        };
+        var journal = new OperationJournal(root, staging, intent, before, after);
+        try
+        {
+            var afterBytes = InstallationState.Encode(after);
+            DurableFile.Write(journal.FilePath("after.json"), afterBytes);
+            intent["after_sha256"] = Storage.Hash(afterBytes);
+            if (before is not null)
+            {
+                Files.RejectLink(journal.StatePath);
+                var bytes = Storage.ReadBounded(
+                    journal.StatePath,
+                    InstallationState.Limit,
+                    "installation state"
+                );
+                Archive.Require(
+                    JsonNode.DeepEquals(Storage.Object(bytes), before),
+                    "Installation state changed while preparing recovery data"
+                );
+                DurableFile.Write(journal.FilePath("before.json"), bytes);
+                intent["before_sha256"] = Storage.Hash(bytes);
+            }
+            else
+                Archive.Require(
+                    RecoveryFiles.Attributes(journal.StatePath) is null,
+                    "Installation state appeared during preparation"
+                );
+            intent["before_files"] = RecoveryFiles.Fingerprint(root, journal.Affected, token);
+            intent["before_qt"] = RecoveryFiles.QtFingerprint(root, token);
+            void Stage(string name, string source)
+            {
+                var record = RecoveryFiles.Record(source, token)
+                    ?? throw new IOException("Missing maintenance asset: " + source);
+                Copy(source, journal.FilePath(name), record, token);
+                intent["assets"]![name] = new JsonObject
+                {
+                    ["record"] = record.DeepClone(),
+                    ["before"] = RecoveryFiles.Record(journal.Target(name)),
+                };
+            }
+            if (command is "install" or "update")
+            {
+                Stage("application", Installation.PublicApplication);
+                if (OperatingSystem.IsMacOS())
+                    Stage(
+                        "plist",
+                        Path.Combine(
+                            Path.GetDirectoryName(
+                                Path.GetDirectoryName(Installation.PublicApplication)!
+                            )!,
+                            "Info.plist"
+                        )
+                    );
+                if (bundle is not null)
+                {
+                    Stage("bundle", bundle);
+                    Archive.Require(
+                        Files.Text(intent["assets"]!["bundle"]!["record"]!["sha256"])
+                            == journal.BundleHash(),
+                        "Recovery bundle differs from authenticated media"
+                    );
+                }
+            }
+            Save(journal.FilePath(IntentName), intent);
+            token.ThrowIfCancellationRequested();
+            // Publish only a complete prepared record. A crash during staging
+            // cannot have invoked Qt and leaves no ambiguous active transaction.
+            DurableFile.Move(staging, active);
+            var ready = new OperationJournal(root, active, intent, before, after);
+            Checkpoint?.Invoke("prepared");
+            return ready;
+        }
+        catch
+        {
+            // Never delete an active record after a publication/barrier failure.
+            // Only this invocation's unpublished, flat staging files are removed.
+            if (Directory.Exists(staging))
+                RemoveKnown(staging);
+            throw;
+        }
+    }
+
+    public void Start()
+    {
+        started = true; // A failed barrier must preserve the evidence conservatively.
+        Save(FilePath("started.json"), new JsonObject { ["intent"] = identity });
+        Checkpoint?.Invoke("started");
+    }
+
+    public void Complete()
+    {
+        Archive.Require(started, "Cannot complete an operation that was not started");
+        Archive.Require(
+            JsonNode.DeepEquals(Files.Json(Files.Inventory(root)), after["inventory"]),
+            "Qt inventory differs from the approved package set"
+        );
+        RecoveryFiles.VerifyInstalled(root, AfterPackages, Selected);
+        Save(
+            FilePath("completed.json"),
+            new JsonObject
+            {
+                ["intent"] = identity,
+                ["files"] = RecoveryFiles.Fingerprint(root, Affected),
+                ["qt"] = RecoveryFiles.QtFingerprint(root),
+            }
+        );
+        Checkpoint?.Invoke("completed");
+    }
+
+    void VerifyCompletion()
+    {
+        var beginning = Load(FilePath("started.json"));
+        var completion = Load(FilePath("completed.json"));
+        Archive.Require(
+            beginning.Count == 1
+                && Files.Text(beginning["intent"]) == identity
+                && completion.Count == 3
+                && Files.Text(completion["intent"]) == identity,
+            "Completion receipt does not belong to this operation"
+        );
+        Archive.Require(
+            JsonNode.DeepEquals(Files.Json(Files.Inventory(root)), after["inventory"]),
+            "Recovery inventory changed after Qt completed"
+        );
+        RecoveryFiles.VerifyInstalled(root, AfterPackages, Selected);
+        Archive.Require(
+            Files.Text(completion["files"]) == RecoveryFiles.Fingerprint(root, Affected)
+                && Files.Text(completion["qt"]) == RecoveryFiles.QtFingerprint(root),
+            "Installed files or maintenance data changed after completion"
+        );
+        Archive.Require(
+            StateHash == intent["before_sha256"]?.GetValue<string>()
+                || StateHash == Files.Text(intent["after_sha256"]),
+            "Manager state changed after the interrupted operation"
+        );
+        foreach (var (name, value) in intent["assets"]!.AsObject())
+        {
+            var asset = value!.AsObject();
+            Archive.Require(asset.Count == 2, "Invalid staged maintenance asset");
+            RecoveryFiles.Verify(FilePath(name), asset["record"]!);
+            var actual = RecoveryFiles.Record(Target(name));
+            Archive.Require(
+                JsonNode.DeepEquals(actual, asset["before"])
+                    || JsonNode.DeepEquals(actual, asset["record"]),
+                "A retained maintenance file changed after interruption: " + name
+            );
+        }
+    }
+
+    public void Commit()
+    {
+        VerifyCompletion();
+        foreach (var (name, asset) in intent["assets"]!.AsObject())
+        {
+            var record = asset!["record"]!;
+            if (!JsonNode.DeepEquals(RecoveryFiles.Record(Target(name)), record))
+                Copy(FilePath(name), Target(name), record, CancellationToken.None);
+            Checkpoint?.Invoke("saved-" + name);
+        }
+        var bytes = ReadStateBytes("after.json", Files.Text(intent["after_sha256"]));
+        DurableFile.Write(StatePath, bytes);
+        Checkpoint?.Invoke("state-saved");
+        Retire();
+    }
+
+    void Retire()
+    {
+        // Atomically stop advertising a pending transaction only after state is
+        // committed. A crash during garbage collection cannot block maintenance.
+        RecoveryFiles.Directory(directory);
+        var completed = Location(root) + ".done-" + Guid.NewGuid().ToString("N");
+        DurableFile.Move(directory, completed);
+        retired = true;
+        RemoveKnown(completed);
+    }
+
+    static void RemoveKnown(string directory)
+    {
+        RecoveryFiles.Directory(directory);
+        // Do not recurse or delete unknown entries left by another actor.
+        foreach (
+            var name in new[]
+            {
+                IntentName,
+                "before.json",
+                "after.json",
+                "started.json",
+                "completed.json",
+                "application",
+                "plist",
+                "bundle",
+            }
+        )
+        {
+            var path = Path.Combine(directory, name);
+            try
+            {
+                if (
+                    RecoveryFiles.Attributes(path) is { } attributes
+                    && (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0
+                )
+                    File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        try
+        {
+            Directory.Delete(directory);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    byte[] ReadStateBytes(string name, string hash)
+    {
+        var path = FilePath(name);
+        Files.RejectLink(path);
+        var bytes = Storage.ReadBounded(path, InstallationState.Limit, "staged installation state");
+        Archive.Require(Storage.Hash(bytes) == hash, "Corrupt staged installation state");
+        return bytes;
+    }
+
+    static OperationJournal Open(string root, JsonObject binding)
+    {
+        var location = Location(root);
+        RecoveryFiles.Directory(location);
+        var intent = Load(RecoveryFiles.Under(location, IntentName));
+        Archive.Require(
+            intent.Count == 11
+                && Files.Text(intent["root"]) == root
+                && JsonNode.DeepEquals(intent["binding"], binding)
+                && Guid.TryParseExact(Files.Text(intent["id"]), "N", out _)
+                && Files.Text(intent["command"])
+                    is "install"
+                        or "update"
+                        or "remove"
+                        or "uninstall",
+            "Operation record belongs to a different installation or trust scope"
+        );
+        Archive.Require(
+            intent["selected"] is JsonArray selection
+                && selection.Count <= 4096
+                && selection.Select(Files.Text).Distinct(StringComparer.Ordinal).Count()
+                    == selection.Count,
+            "Invalid recovery selection"
+        );
+        var partial = new OperationJournal(root, location, intent, null, new JsonObject());
+        var after = Storage.Object(
+            partial.ReadStateBytes("after.json", Files.Text(intent["after_sha256"]))
+        );
+        var before = intent["before_sha256"] is null
+            ? null
+            : Storage.Object(
+                partial.ReadStateBytes("before.json", Files.Text(intent["before_sha256"]))
+            );
+        Archive.Require(
+            JsonNode.DeepEquals(after["binding"], binding)
+                && (before is null || JsonNode.DeepEquals(before["binding"], binding)),
+            "Staged state has another trust scope"
+        );
+        var journal = new OperationJournal(root, location, intent, before, after);
+        var plan = PlanPreview.Create(
+            root,
+            Files.Text(intent["command"]),
+            journal.BeforePackages,
+            journal.AfterPackages,
+            journal.Selected,
+            after["registry"]
+        );
+        Archive.Require(
+            Files.Text(plan["plan_id"]) == Files.Text(intent["plan_id"]),
+            "Staged state differs from the approved plan"
+        );
+        foreach (var (name, _) in intent["assets"]!.AsObject())
+            _ = journal.Target(name);
+        return journal;
+    }
+
+    public static void Guard(string root)
+    {
+        if (Exists(root))
+            throw new RecoveryRequiredException(root);
+    }
+
+    void VerifyPrepared()
+    {
+        Archive.Require(
+            RecoveryFiles.Attributes(FilePath("started.json")) is null
+                && RecoveryFiles.Attributes(FilePath("completed.json")) is null,
+            "Package mutation may have started"
+        );
+        Archive.Require(
+            StateHash == intent["before_sha256"]?.GetValue<string>()
+                && RecoveryFiles.Fingerprint(root, Affected) == Files.Text(intent["before_files"])
+                && RecoveryFiles.QtFingerprint(root) == Files.Text(intent["before_qt"]),
+            "Installation changed after operation preparation"
+        );
+        foreach (var (name, asset) in intent["assets"]!.AsObject())
+            Archive.Require(
+                JsonNode.DeepEquals(RecoveryFiles.Record(Target(name)), asset!["before"]),
+                "A maintenance file changed after operation preparation"
+            );
+    }
+
+    public static JsonObject Inspect(string root, JsonObject binding)
+    {
+        if (!Exists(root))
+            return new JsonObject
+            {
+                ["status"] = "ok",
+                ["pending"] = false,
+                ["installation"] = root,
+            };
+        try
+        {
+            return InspectPending(root, binding);
+        }
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or UnauthorizedAccessException
+                        or System.Text.Json.JsonException
+                        or InvalidOperationException
+                        or ArgumentException
+                        or FormatException
+            )
+        {
+            // Malformed local bookkeeping is evidence to preserve, never permission
+            // to bypass recovery or select a write path from partially parsed data.
+            return new JsonObject
+            {
+                ["status"] = "ok",
+                ["pending"] = true,
+                ["installation"] = root,
+                ["operation"] = "unknown",
+                ["phase"] = "invalid-record",
+                ["action"] = "none",
+                ["can_finish"] = false,
+                ["can_recover"] = false,
+                ["message"] = "The saved operation could not be verified: " + error.Message,
+            };
+        }
+    }
+
+    static JsonObject InspectPending(string root, JsonObject binding)
+    {
+        var journal = Open(root, binding);
+        var complete = RecoveryFiles.Attributes(journal.FilePath("completed.json")) is not null;
+        var prepared =
+            !complete && RecoveryFiles.Attributes(journal.FilePath("started.json")) is null;
+        string? failure = null;
+        if (complete || prepared)
+        {
+            try
+            {
+                if (complete)
+                    journal.VerifyCompletion();
+                else
+                    journal.VerifyPrepared();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                failure = error.Message;
+            }
+        }
+        var recoveryId = Storage.Hash(
+            Archive.Canonical(
+                new JsonObject
+                {
+                    ["intent"] = journal.identity,
+                    ["receipt"] = complete
+                        ? RecoveryFiles.Record(journal.FilePath("completed.json"))
+                        : null,
+                    ["state"] = journal.StateHash,
+                }
+            )
+        );
+        return new JsonObject
+        {
+            ["status"] = "ok",
+            ["pending"] = true,
+            ["installation"] = root,
+            ["operation"] = journal.intent["command"]!.DeepClone(),
+            ["plan_id"] = recoveryId,
+            ["can_finish"] = complete && failure is null,
+            ["can_recover"] = (complete || prepared) && failure is null,
+            ["action"] =
+                failure is not null ? "none"
+                : complete ? "finish"
+                : prepared ? "discard"
+                : "none",
+            ["phase"] =
+                complete ? "worker-completed"
+                : RecoveryFiles.Attributes(journal.FilePath("started.json")) is null ? "prepared"
+                : "interrupted",
+            ["message"] = failure
+                ?? (
+                    complete
+                        ? "Qt completed. Verified maintenance files and manager state can be saved without changing packages."
+                    : prepared
+                        ? "No package mutation began. Verified preparation records can be cleared without changing the installation."
+                    : "Completion is unproven. Preserve the installation and operation record for repair; matching component versions alone are insufficient."
+                ),
+        };
+    }
+
+    public static JsonObject Recover(
+        string root,
+        JsonObject binding,
+        string? expected,
+        bool confirmed,
+        OperationControl control
+    )
+    {
+        var status = Inspect(root, binding);
+        Archive.Require(
+            status["pending"]!.GetValue<bool>() && status["can_recover"]!.GetValue<bool>(),
+            "The interrupted operation cannot be finalized safely"
+        );
+        Archive.Require(
+            confirmed && expected is not null && expected == Files.Text(status["plan_id"]),
+            "Review recovery-status and pass its plan_id with --expected-plan and --confirm-recovery"
+        );
+        var journal = Open(root, binding);
+        bool discard = Files.Text(status["action"]) == "discard";
+        if (discard)
+            journal.VerifyPrepared();
+        else
+            journal.VerifyCompletion();
+        control.BeginApply();
+        control.Stage(OperationStage.SavingInstallation);
+        if (discard)
+            journal.Retire();
+        else
+            journal.Commit();
+        return new JsonObject
+        {
+            ["status"] = "ok",
+            ["installation"] = root,
+            ["inventory"] = Files.Json(Files.Inventory(root)),
+            ["recovered"] = true,
+            ["action"] = discard ? "discard" : "finish",
+        };
+    }
+
+    public void Dispose()
+    {
+        if (started || retired)
+            return;
+        // Normal preparation cancellation can discard its staging only while the
+        // original state, package bytes and Qt data still match the snapshot.
+        VerifyPrepared();
+        Retire();
+    }
+}

@@ -1,0 +1,403 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Wpilib.Installer;
+
+internal static class OperationJournalTests
+{
+    const string Id = "org.example.tool";
+    static readonly JsonObject Binding = new() { ["registry_id"] = "recovery-fixture" };
+
+    static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new IOException(message);
+    }
+
+    static void Reject(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        throw new IOException("Unsafe recovery was accepted");
+    }
+
+    sealed class Fixture : IDisposable
+    {
+        readonly Workspace work = new();
+        readonly string? previousApplication = Environment.GetEnvironmentVariable(
+            "WPILIB_MANAGER_APPLICATION"
+        );
+        public string Root { get; }
+        public string Application { get; }
+        public string Journal => Path.Combine(work.Path, ".installation.operation");
+        public JsonObject State { get; }
+        public JsonObject Plan { get; }
+
+        public Fixture()
+        {
+            Root = Path.Combine(work.Path, "installation");
+            Application = Installation.AppPath(Path.Combine(work.Path, "download"));
+            Directory.CreateDirectory(Path.GetDirectoryName(Application)!);
+            File.WriteAllText(Application, "fixture public application");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(Application, (UnixFileMode)448);
+            if (OperatingSystem.IsMacOS())
+                File.WriteAllText(
+                    Path.Combine(
+                        Path.GetDirectoryName(Path.GetDirectoryName(Application)!)!,
+                        "Info.plist"
+                    ),
+                    "fixture plist"
+                );
+            Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", Application);
+            var packages = new JsonObject
+            {
+                [Id] = new JsonObject
+                {
+                    ["id"] = Id,
+                    ["name"] = "Fixture",
+                    ["version"] = "1.0.0",
+                    ["dependencies"] = new JsonObject(),
+                    ["owned_files"] = new JsonArray("payload.txt"),
+                    ["file_records"] = new JsonObject
+                    {
+                        ["payload.txt"] = new JsonObject
+                        {
+                            ["type"] = "file",
+                            ["size"] = 3L,
+                            ["sha256"] = Storage.Hash(Encoding.UTF8.GetBytes("new")),
+                            ["executable"] = false,
+                        },
+                    },
+                    ["licenses"] = new JsonArray(
+                        new JsonObject { ["name"] = "Fixture license", ["text"] = "Test only" }
+                    ),
+                },
+            };
+            State = new JsonObject
+            {
+                ["schema"] = 1,
+                ["binding"] = Binding.DeepClone(),
+                ["packages"] = packages,
+                ["inventory"] = new JsonObject { [Id] = "1.0.0" },
+                ["registry"] = new JsonObject
+                {
+                    ["registry_id"] = "fixture",
+                    ["registry_revision"] = 1,
+                    ["registry_sha256"] = new string('a', 64),
+                },
+                ["offline_registry"] = new JsonObject { ["registry_revision"] = 1 },
+                ["last_source"] = "offline",
+                ["bundle_sha256"] = null,
+            };
+            Plan = PlanPreview.Create(
+                Root,
+                "install",
+                new JsonObject(),
+                packages,
+                [Id],
+                State["registry"]
+            );
+        }
+
+        public OperationJournal Prepare() =>
+            OperationJournal.Prepare(
+                Root,
+                Binding,
+                "install",
+                Plan,
+                null,
+                State,
+                new HashSet<string> { Id },
+                null,
+                CancellationToken.None
+            );
+
+        public void QtFinished()
+        {
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(Path.Combine(Root, "payload.txt"), "new");
+            File.WriteAllText(
+                Path.Combine(Root, "components.xml"),
+                "<Packages><Package><Name>"
+                    + Id
+                    + "</Name><Version>1.0.0</Version></Package></Packages>"
+            );
+            var engine = Installation.EnginePath(Root);
+            if (OperatingSystem.IsMacOS())
+            {
+                engine = Path.Combine(engine, "Contents/MacOS/engine");
+                Directory.CreateDirectory(Path.GetDirectoryName(engine)!);
+            }
+            File.WriteAllText(engine, "fixture Qt worker");
+            File.WriteAllText(Path.Combine(Root, ".wpilib-engine.dat"), "fixture maintenance data");
+        }
+
+        public JsonObject Inspect() => OperationJournal.Inspect(Root, Binding);
+
+        public void Recover()
+        {
+            var plan = Inspect();
+            Require(
+                plan["can_finish"]!.GetValue<bool>(),
+                "Completed operation was not recoverable"
+            );
+            using var control = new OperationControl();
+            var result = OperationJournal.Recover(
+                Root,
+                Binding,
+                Files.Text(plan["plan_id"]),
+                true,
+                control
+            );
+            Require(result["recovered"]!.GetValue<bool>(), "Recovery did not report completion");
+            Require(
+                !Inspect()["pending"]!.GetValue<bool>(),
+                "Successful recovery left a pending operation"
+            );
+            Require(
+                JsonNode.DeepEquals(
+                    InstallationState.Read(Path.Combine(Root, ".wpilib-manager.json")),
+                    State
+                ),
+                "Recovery changed approved state or offline identity"
+            );
+        }
+
+        public void Dispose()
+        {
+            OperationJournal.Checkpoint = null;
+            Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", previousApplication);
+            work.Dispose();
+        }
+    }
+
+    public static void Run()
+    {
+        using (var fixture = new Fixture())
+        {
+            using (var journal = fixture.Prepare())
+            {
+                Require(
+                    fixture.Inspect()["phase"]!.GetValue<string>() == "prepared",
+                    "Prepared phase was lost"
+                );
+                Reject(() => OperationJournal.Guard(fixture.Root));
+            }
+            Require(
+                !fixture.Inspect()["pending"]!.GetValue<bool>() && !Directory.Exists(fixture.Root),
+                "Preparation cancellation changed installation or retained a journal"
+            );
+        }
+        foreach (bool changed in new[] { false, true })
+        {
+            using var fixture = new Fixture();
+            OperationJournal.Checkpoint = point =>
+            {
+                if (point == "prepared")
+                    throw new IOException("Fixture termination before worker start");
+            };
+            Reject(() => fixture.Prepare());
+            OperationJournal.Checkpoint = null;
+            if (changed)
+            {
+                Directory.CreateDirectory(fixture.Root);
+                File.WriteAllText(Path.Combine(fixture.Root, "payload.txt"), "user file");
+            }
+            var status = fixture.Inspect();
+            Require(
+                status["can_recover"]!.GetValue<bool>() == !changed,
+                "Prepared recovery did not verify original files"
+            );
+            using var control = new OperationControl();
+            if (changed)
+                Reject(() =>
+                    OperationJournal.Recover(
+                        fixture.Root,
+                        Binding,
+                        Files.Text(status["plan_id"]),
+                        true,
+                        control
+                    )
+                );
+            else
+            {
+                var result = OperationJournal.Recover(
+                    fixture.Root,
+                    Binding,
+                    Files.Text(status["plan_id"]),
+                    true,
+                    control
+                );
+                Require(
+                    Files.Text(result["action"]) == "discard"
+                        && !Directory.Exists(fixture.Root)
+                        && !fixture.Inspect()["pending"]!.GetValue<bool>(),
+                    "Prepared recovery changed the installation"
+                );
+            }
+        }
+        foreach (var checkpoint in new[] { "completed", "saved-application", "state-saved" })
+        {
+            using var fixture = new Fixture();
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            if (checkpoint == "completed")
+                journal.Complete();
+            else
+            {
+                journal.Complete();
+                OperationJournal.Checkpoint = point =>
+                {
+                    if (point == checkpoint)
+                        throw new IOException("Fixture termination boundary");
+                };
+                Reject(journal.Commit);
+                OperationJournal.Checkpoint = null;
+            }
+            File.Delete(fixture.Application); // Recovery must use independently staged bytes.
+            var preview = fixture.Inspect();
+            using (var control = new OperationControl())
+            {
+                Reject(() =>
+                    OperationJournal.Recover(
+                        fixture.Root,
+                        Binding,
+                        Files.Text(preview["plan_id"]),
+                        false,
+                        control
+                    )
+                );
+                Reject(() =>
+                    OperationJournal.Recover(fixture.Root, Binding, "stale-approval", true, control)
+                );
+                Require(!control.HasStartedApplying, "Invalid recovery consent crossed apply");
+            }
+            fixture.Recover();
+        }
+        using (var fixture = new Fixture())
+        {
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished(); // Version numbers match, but no completed receipt exists.
+            Require(
+                !fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+                "Inventory alone authorized recovery"
+            );
+            using var control = new OperationControl();
+            Reject(() =>
+                OperationJournal.Recover(fixture.Root, Binding, "anything", true, control)
+            );
+            Require(
+                !File.Exists(Path.Combine(fixture.Root, ".wpilib-manager.json")),
+                "Unproven Qt completion was committed"
+            );
+        }
+        foreach (
+            var change in new[]
+            {
+                "payload",
+                "maintenance",
+                "application",
+                "state",
+                "scope",
+                "path",
+            }
+        )
+        {
+            using var fixture = new Fixture();
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            journal.Complete();
+            if (change == "payload")
+                File.WriteAllText(Path.Combine(fixture.Root, "payload.txt"), "user edit");
+            if (change == "maintenance")
+                File.AppendAllText(Path.Combine(fixture.Root, ".wpilib-engine.dat"), "changed");
+            if (change == "application")
+            {
+                Directory.CreateDirectory(
+                    Path.GetDirectoryName(Installation.AppPath(fixture.Root))!
+                );
+                File.WriteAllText(Installation.AppPath(fixture.Root), "user file");
+            }
+            if (change == "state")
+                File.AppendAllText(Path.Combine(fixture.Journal, "after.json"), " ");
+            if (change == "scope")
+                Require(
+                    !OperationJournal.Inspect(
+                        fixture.Root,
+                        new JsonObject { ["registry_id"] = "another" }
+                    )["can_recover"]!.GetValue<bool>(),
+                    "Another trust scope accepted recovery"
+                );
+            else if (change == "path")
+            {
+                var path = Path.Combine(fixture.Journal, "intent.json");
+                var value = Storage.Object(path);
+                value["body"]!["assets"]!["../outside"] = new JsonObject();
+                value["sha256"] = Storage.Hash(Archive.Canonical(value["body"]!));
+                Storage.Write(path, Archive.Canonical(value));
+                Require(
+                    !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                    "Corrupt record authorized recovery"
+                );
+            }
+            else if (change == "state")
+                Require(
+                    !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                    "Corrupt record authorized recovery"
+                );
+            else
+                Require(
+                    !fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+                    "Changed files were accepted for recovery"
+                );
+            Reject(() => OperationJournal.Guard(fixture.Root));
+        }
+        using (var fixture = new Fixture())
+        {
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(fixture.Application, (UnixFileMode)292); // Read-only source.
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            journal.Complete();
+            journal.Commit();
+            Require(
+                !fixture.Inspect()["pending"]!.GetValue<bool>(),
+                "Read-only maintenance asset prevented commit"
+            );
+        }
+        var request = new Request
+        {
+            Command = "recover",
+            Root = "/fixture",
+            ExpectedPlan = "review",
+            ConfirmRecovery = true,
+        };
+        var decoded = CoordinatorRequest.Decode(CoordinatorRequest.Encode(request));
+        Require(
+            decoded.ConfirmRecovery
+                && decoded.ExpectedPlan == "review"
+                && decoded.Command == "recover",
+            "Private coordinator lost explicit recovery consent"
+        );
+        Require(
+            CoordinatorFailure.Decode(
+                CoordinatorFailure.Encode(new RecoveryRequiredException("/fixture"))
+            )
+                is RecoveryRequiredException { Root: "/fixture" },
+            "Recovery guidance lost across coordinator boundary"
+        );
+        Console.WriteLine(
+            "Passed operation intent, completion proof, consent, interrupted commit, original-media removal and tamper rejection contracts"
+        );
+    }
+}

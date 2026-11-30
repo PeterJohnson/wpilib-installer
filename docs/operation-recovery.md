@@ -1,15 +1,17 @@
 # Interrupted-operation recovery
 
-Status: implementation work remains. This design scopes the recovery required by
-both the Installation behavior and Client UX release gates. It does not describe
-an available repair command.
+Status: the private coordinator and local commit-recovery path are implemented.
+Recovery can clear verified preparation or finish bookkeeping after proven Qt
+completion. Partial mutation repair and power-loss acceptance remain release work.
 
 ## Current failure boundary
 
 The manager holds its installation lock while invoking Qt. It checks the resulting
 inventory, retains maintenance assets, and then atomically writes manager state.
-If the manager exits between those steps, Qt and manager state can disagree. The
-current client rejects that mismatch; it cannot yet recover it.
+If the coordinator exits between those steps, Qt and manager state can disagree.
+A sibling operation journal now preserves the approved state and maintenance assets.
+The client blocks normal operations while that record is active and offers a local
+recovery review; it does not infer successful completion from matching versions.
 
 The installation lease is now passed to Qt as its noninteractive standard-input
 handle using the pinned [.NET process API](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessStartInfo.cs).
@@ -45,8 +47,9 @@ final state commit. Losing the front end before the apply acknowledgment cancels
 preparation; after acknowledgment, the coordinator continues through inventory
 verification and state persistence. This adds no public executable or installed
 runtime. Verification, planning and cache cleanup still run in the front end.
-Coordinator termination or power loss can still interrupt bookkeeping: the durable
-operation record and repair path described below remain unimplemented.
+Coordinator termination can still interrupt bookkeeping. The journal and explicit
+recovery review described below handle verified preparation and completion records.
+A partial or ambiguous Qt mutation remains blocked pending a repair implementation.
 
 Before mutation, persist a bounded operation record and stage the information
 needed to finish bookkeeping. Bind it to the installation, bootstrap scope, exact
@@ -173,9 +176,73 @@ denying IP networking. A preflight and each isolated worker verify permitted
 IPC and denied IPv4/IPv6 TCP/UDP operations. The first packaged macOS attempt
 exposed the old harness's blanket denial of Unix sockets; it did not establish a
 package failure. This policy is test tooling, not part of the shipped application.
-The durable operation record, independent completion evidence and repair UI remain
-unimplemented. Preserve the existing cancellation, retry, network privacy and
-retained-maintenance checks while adding those recovery paths.
+The journal and recovery review now extend this coordinator checkpoint. Preserve
+the existing cancellation, retry, network privacy and retained-maintenance checks
+while adding acceptance for interrupted extraction and rollback.
+
+## Implemented local recovery
+
+The coordinator prepares `.INSTALLATION.operation` beside the installation while
+holding its lease. It stages bounded before/after manager state, the public
+application, macOS bundle information and any offline bundle being retained.
+The immutable intent binds the bootstrap scope, exact approved plan, selection,
+authenticated package/source records and fingerprints of the actual previous files,
+including user modifications. No proxy credentials or executable paths are stored.
+Only fixed, derived destinations can be written during recovery.
+
+A separate start record precedes Qt invocation. After Qt exits successfully and
+maintenance data normalization finishes, the coordinator verifies the complete
+inventory and selected payload bytes, then saves a completion receipt binding the
+actual affected files and Qt maintenance tree. Package versions alone never
+produce that receipt. Missing, corrupt, changed or mismatched evidence disables
+recovery and preserves the operation record. Checksums detect corruption; the
+journal is local bookkeeping under the current user, not a new trust authority or
+a defense against compromise of that user account.
+
+`--command recovery-status --root PATH` inspects without changing the installation.
+It reports `pending`, `phase`, `action`, `can_recover`, explanatory `message`, and a
+`plan_id` when the record is readable. The GUI **Recover interrupted operation…**
+action presents the installation, operation and consequences. An explicit review
+can authorize either:
+
+- `discard`: no start record exists and the original state, affected files, Qt data
+  and maintenance destinations still match. Clear only manager-owned preparation.
+- `finish`: a valid completion receipt exists and files still match. Copy staged
+  maintenance assets and commit the approved state, preserving the offline registry
+  identity. Already committed destinations are accepted for idempotent retry.
+- `none`: preserve the installation and evidence; normal mutation remains blocked.
+
+CLI application requires the exact reviewed identity and separate consent:
+`--command recover --root PATH --expected-plan PLAN_ID --confirm-recovery`.
+Recovery uses the same private coordinator and installation lease. It performs no
+network fetch and cannot substitute newer packages or overwrite an externally
+changed maintenance destination. The original download can be removed once its
+needed bytes have been staged. A launchable matching application is still needed
+if a fresh installation was interrupted before its public manager was retained.
+
+Journal and staged-state writes flush file contents before atomic name changes.
+Unix name changes include parent-directory `fsync`; macOS file barriers also use
+`F_FULLFSYNC`; Windows moves request `MOVEFILE_WRITE_THROUGH`. See the
+[Linux fsync contract](https://man7.org/linux/man-pages/man2/fsync.2.html),
+[Apple fsync/F_FULLFSYNC contract](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fsync.2.html),
+and [Windows move contract](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw).
+These are implementation barriers, not completed power-loss qualification. Qt's
+payload writes and filesystem/device behavior still need reboot and storage-fault
+acceptance before claiming end-to-end crash durability. Interrupted unpublished
+staging and interrupted retired-record cleanup may leave inert sibling directories;
+the client does not recursively delete unknown files.
+
+Local Linux checks pass with the actual Qt engine and signed fixture packages:
+termination after preparation, after the start record, after install completion,
+during application persistence, after upgrade/removal completion and after uninstall
+state persistence. Recovery rejects missing/stale consent, verifies payloads, and
+supports subsequent retained offline maintenance after original test downloads are
+deleted. The fault injector is development-only managed code; recovery uses the
+packaged NativeAOT application. Core contracts additionally reject changed payloads,
+maintenance files, staged state, trust scope and unsupported destinations.
+The native recovery review passes minimum-size and keyboard traversal checks.
+`tools/check_operation_recovery.py` runs these scenarios in the existing native
+matrix; cross-platform acceptance of this checkpoint is pending.
 
 ## Recovery classification
 

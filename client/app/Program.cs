@@ -310,6 +310,7 @@ internal sealed class ManagerWindow : Window
                 (T("Uninstall all packages"), "uninstall"),
                 (T("Clean download cache…"), "clean-cache"),
                 (T("Installed packages"), "list"),
+                (T("Recover interrupted operation…"), "recover"),
             }
         )
         {
@@ -632,11 +633,13 @@ internal sealed class ManagerWindow : Window
                 cancelOperation.IsEnabled = false;
                 details.Focus();
                 status.Text =
-                    command == "clean-cache"
+                    command == "recover"
+                        ? T("Saving reviewed recovery changes. Please wait for completion.")
+                    : command == "clean-cache"
                         ? T("Removing reviewed cache files. Please wait for cleanup to finish.")
-                        : T(
-                            "Applying package changes. Cancellation is unavailable until this step finishes."
-                        );
+                    : T(
+                        "Applying package changes. Cancellation is unavailable until this step finishes."
+                    );
             })
         );
         operationControl = control;
@@ -670,12 +673,14 @@ internal sealed class ManagerWindow : Window
                 // pre-accept terms for another selection. Explicit CLI consent is preserved.
                 AcceptLicenses = initial.AcceptLicenses,
                 ConfirmCacheCleanup = initial.ConfirmCacheCleanup,
+                ConfirmRecovery = initial.ConfirmRecovery,
                 ExpectedPlan = command
                     is "install"
                         or "update"
                         or "remove"
                         or "uninstall"
                         or "clean-cache"
+                        or "recover"
                     ? initial.ExpectedPlan
                     : null,
                 Profile =
@@ -747,6 +752,38 @@ internal sealed class ManagerWindow : Window
                         control
                     )
                 );
+            if (command == "recover")
+            {
+                status.Text = T("Inspecting the saved operation and installation files…");
+                var plan = await Execute(
+                    new Request { Command = "recovery-status", Root = req.Root }
+                );
+                result = plan;
+                if (!plan["pending"]!.GetValue<bool>())
+                {
+                    status.Text = T("No interrupted operation was found for this installation.");
+                    return;
+                }
+                logs.Text += Files.Text(plan["message"]) + Environment.NewLine;
+                PlanPreview.RequireApproval(plan, req.ExpectedPlan);
+                var review = new RecoveryReviewWindow(plan, req.ConfirmRecovery, initial.UiReport);
+                if (!await review.ShowDialog<bool>(this))
+                {
+                    status.Text = T("Recovery review closed. No changes were made.");
+                    return;
+                }
+                req.Bundle = null;
+                req.Online = false;
+                req.Cached = false;
+                req.ExpectedPlan = Files.Text(plan["plan_id"]);
+                req.ConfirmRecovery = true;
+                result = await Execute(req);
+                InvalidateCatalog();
+                status.Text = T(
+                    "Recovery completed. Open Installed packages or check a package source to continue."
+                );
+                return;
+            }
             if (command == "clean-cache")
             {
                 // Cleanup is local and never needs a selected repository or bundle.
@@ -960,7 +997,8 @@ internal sealed class ManagerWindow : Window
             // Keep requested roots as user intent, but discard the failed catalog.
             // The next attempt re-verifies metadata and resolves dependencies anew.
             selected.UnionWith(req.Packages);
-            OfferRetry(req, control);
+            if (e is not RecoveryRequiredException && command != "recover")
+                OfferRetry(req, control);
             Console.Error.WriteLine(e);
             error = e.Message;
             status.Text =

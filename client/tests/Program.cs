@@ -29,6 +29,33 @@ if (args.FirstOrDefault() == "--coordinator-process-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--recovery-tests")
+{
+    OperationJournalTests.Run();
+    return;
+}
+
+if (args.FirstOrDefault() == "--recovery-operation")
+{
+    // Development-only fault driver: the shipped application has no injection hook.
+    var assets = Path.GetFullPath(args[1]);
+    Installation.Resource = name => File.OpenRead(Path.Combine(assets, name));
+    Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", Path.GetFullPath(args[2]));
+    var checkpoint = args[3];
+    var marker = args[4];
+    OperationJournal.Checkpoint = point =>
+    {
+        if (point != checkpoint)
+            return;
+        File.WriteAllText(marker, point);
+        Thread.Sleep(Timeout.Infinite); // The harness terminates only its owned process.
+    };
+    var request = Request.Parse(args[5..]);
+    var result = await Installation.Execute(request, Console.Error.WriteLine);
+    Console.WriteLine(result.ToJsonString());
+    return;
+}
+
 // No test framework/runtime is shipped with the application. These focused core
 // contract checks run before the native build and complement process-level tests.
 static JsonObject Package(string text) =>
@@ -403,3 +430,5 @@ await InstallationLeaseTests.Run();
 await CoordinatorTests.Run();
 
 await CoordinatorProcessTests.Run();
+
+OperationJournalTests.Run();

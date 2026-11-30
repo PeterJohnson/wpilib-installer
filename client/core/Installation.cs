@@ -17,6 +17,7 @@ public sealed class Request
     public bool Cached { get; set; }
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
+    public bool ConfirmRecovery { get; set; }
     public string? NetworkSettingsPath { get; set; }
     public string? ProxyUsername { get; set; }
     public string? ProxyPasswordEnvironment { get; set; }
@@ -79,6 +80,9 @@ public sealed class Request
                     break;
                 case "--cached":
                     r.Cached = true;
+                    break;
+                case "--confirm-recovery":
+                    r.ConfirmRecovery = true;
                     break;
                 case "--confirm-cache-cleanup":
                     r.ConfirmCacheCleanup = true;
@@ -221,7 +225,13 @@ public static class Installation
         Archive.Require(
             request.ExpectedPlan is null
                 || !preview
-                    && command is "install" or "update" or "remove" or "uninstall" or "clean-cache",
+                    && command
+                        is "install"
+                            or "update"
+                            or "remove"
+                            or "uninstall"
+                            or "clean-cache"
+                            or "recover",
             "--expected-plan requires a modifying operation"
         );
         var source = Source();
@@ -235,6 +245,17 @@ public static class Installation
         Directory.CreateDirectory(parent);
         Archive.Require(Path.GetFileName(root).Length > 0, "Invalid installation root");
         using var gate = new InstallationLease(root);
+        if (command == "recovery-status")
+            return OperationJournal.Inspect(root, Binding(source));
+        if (command == "recover")
+            return OperationJournal.Recover(
+                root,
+                Binding(source),
+                request.ExpectedPlan,
+                request.ConfirmRecovery,
+                control
+            );
+        OperationJournal.Guard(root);
         var statePath = Path.Combine(root, ".wpilib-manager.json");
         var state = File.Exists(statePath) ? InstallationState.Read(statePath) : null;
         if (state is not null)
@@ -333,7 +354,7 @@ public static class Installation
                 ))
             );
             // Validate the prospective state before invoking the mutating worker.
-            var nextState = InstallationState.Encode(next);
+            _ = InstallationState.Encode(next);
             if (preview)
             {
                 return removalPlan;
@@ -341,13 +362,24 @@ public static class Installation
             PlanPreview.RequireApproval(removalPlan, request.ExpectedPlan);
             Archive.Require(request.AcceptLicenses, "Confirm removal with --accept-licenses");
             DiskSpace.RequireEnough(removalPlan["storage"]!.AsObject());
+            using var journal = OperationJournal.Prepare(
+                root,
+                Binding(source),
+                command,
+                removalPlan,
+                state,
+                next,
+                selected,
+                null,
+                cancellationToken
+            );
             return await RemoveInstalled(
                 gate,
                 root,
                 command,
                 selected,
                 next["inventory"]!.AsObject(),
-                nextState,
+                journal,
                 log,
                 control
             );
@@ -597,7 +629,7 @@ public static class Installation
             // Check that the resulting state can be reopened before either the
             // preview or the mutating worker. A successful install must never
             // leave its next maintenance invocation unable to read the state.
-            var nextStateBytes = InstallationState.Encode(next);
+            _ = InstallationState.Encode(next);
             var plan = PlanPreview.Create(
                 root,
                 command,
@@ -692,7 +724,21 @@ public static class Installation
                     retainBundle: retainBundle
                 )
             );
+            log("Staging interrupted-operation recovery data…");
+            using var journal = OperationJournal.Prepare(
+                root,
+                Binding(source),
+                command,
+                plan,
+                state,
+                next,
+                selected,
+                retainBundle ? snapshot : null,
+                cancellationToken
+            );
+            InstallationPaths.Check(root, before, planned, selected);
             control.BeginApply();
+            journal.Start();
             control.Stage(OperationStage.ApplyingPackages);
             using (new OperationTiming(log, "qt"))
             {
@@ -732,13 +778,8 @@ public static class Installation
             );
             // Save maintenance assets and new state only after the worker's inventory
             // matches the plan. Preserve the offline registry identity across online updates.
-            PersistApplication(root);
-            if (retainBundle && snapshot is not null && hash is not null)
-            {
-                var cached = Path.Combine(root, ".wpilib-manager", hash + ".zip");
-                Files.CopyAtomic(snapshot, cached);
-            }
-            Storage.Write(statePath, nextStateBytes);
+            journal.Complete();
+            journal.Commit();
             log(
                 "Completed. The installed manager and verified caches are retained for maintenance."
             );
@@ -855,12 +896,28 @@ public static class Installation
             new SpaceRequest(
                 "Installation and retained maintenance",
                 root,
-                checked(newFiles + backupFiles + retained + manager + engine + 2 * maintenance)
+                checked(
+                    newFiles
+                    + backupFiles
+                    + retained
+                    + manager
+                    + engine
+                    + 2 * maintenance
+                    + InstallationState.Limit
+                )
             ),
             new SpaceRequest(
                 "Private installation worker and archive cache",
                 parent,
-                checked(engine + runtime + archives + 8L * 1024 * 1024)
+                checked(
+                    engine
+                    + runtime
+                    + archives
+                    + 2L * InstallationState.Limit
+                    + manager
+                    + retained
+                    + 8L * 1024 * 1024
+                )
             ),
             new SpaceRequest(
                 "Temporary extraction and archive staging",
@@ -944,7 +1001,7 @@ public static class Installation
         string command,
         IReadOnlySet<string> selected,
         JsonObject expectedInventory,
-        byte[] nextState,
+        OperationJournal journal,
         Action<string> log,
         OperationControl control
     )
@@ -959,6 +1016,7 @@ public static class Installation
             "<?xml version=\"1.0\"?><Updates></Updates>"
         );
         control.BeginApply();
+        journal.Start();
         control.Stage(OperationStage.ApplyingPackages);
         if (selected.Count > 0)
         {
@@ -970,7 +1028,8 @@ public static class Installation
             JsonNode.DeepEquals(inventory, expectedInventory),
             "Qt inventory differs from the approved removal plan"
         );
-        Storage.Write(Path.Combine(root, ".wpilib-manager.json"), nextState);
+        journal.Complete();
+        journal.Commit();
         return new JsonObject
         {
             ["status"] = "ok",
@@ -1115,24 +1174,6 @@ public static class Installation
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-        }
-    }
-
-    static void PersistApplication(string root)
-    {
-        var destination = AppPath(root);
-        var current = PublicApplication;
-        if (!File.Exists(destination) || Files.Hash(destination) != Files.Hash(current))
-        {
-            Files.CopyAtomic(current, destination);
-        }
-        if (OperatingSystem.IsMacOS())
-        {
-            var plist = Path.Combine(
-                Path.GetDirectoryName(Path.GetDirectoryName(current)!)!,
-                "Info.plist"
-            );
-            Files.CopyAtomic(plist, Path.Combine(root, "WPILib Manager.app/Contents/Info.plist"));
         }
     }
 }

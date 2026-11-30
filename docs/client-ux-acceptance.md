@@ -110,10 +110,11 @@ still require implementation and lifecycle acceptance. Those cases also belong t
 the Installation behavior gate; the UX gate needs an understandable, safe way to
 present and recover from their outcomes. A successful preflight cannot substitute
 for that work. The [recovery design](operation-recovery.md) records the current
-failure boundary, implemented private coordinator/apply handshake, proposed durable
-journal contract, and required fault checks. Frontend loss after acknowledgment
-no longer stops the coordinator; coordinator loss and power failure still require
-durable recovery.
+failure boundary, private coordinator/apply handshake, implemented local journal
+and explicit recovery review, and remaining fault checks. Local Linux process
+termination checks cover verified preparation and completed Qt mutations, including
+retained maintenance. Ambiguous partial mutation stays blocked; extraction/rollback
+repair, power-loss durability and cross-platform recovery acceptance remain open.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a

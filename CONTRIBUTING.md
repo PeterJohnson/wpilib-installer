@@ -221,6 +221,17 @@ core suite on every native target. The process tests launch and terminate only
 their own children and use a bounded synthetic mutation delegate under the actual
 installation lease; they do not substitute for Qt interruption/recovery acceptance.
 
+For interrupted-operation recovery, run `tools/check_operation_recovery.py` with
+`--tests` pointing to the built core contract executable, matching `--assets` and
+`--app`, signed `--baseline` and `--candidate` bundle ZIPs, and fresh `--work` and
+`--report` paths. On headless Linux, use Xvfb. The development test process pauses
+at journal boundaries and the harness terminates only its owned child; the shipped
+application exposes no fault injection switch. Recovery and subsequent retained
+maintenance use the packaged native app. `--managed-recovery` is a faster local
+iteration option and does not establish packaged acceptance. The native matrix
+runs the packaged mode on every target. These are process-termination checks;
+reboot, partial Qt rollback and storage-fault acceptance remain separate.
+
 For launcher output handling, `python tools/check_launcher_output.py --work
 build/launcher-output --report build/launcher-output/report.json` builds the real
 NativeAOT launcher around a bounded synthetic native child. It checks normal
