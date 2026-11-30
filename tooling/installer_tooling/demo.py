@@ -11,7 +11,7 @@ def demo_config():
     return json.loads((Path(__file__).parent / "assets" / "demo.json").read_text())
 
 
-def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"):
+def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0", *, mac_metadata=False):
     directory = Path(directory).resolve()
     packages = []
     for definition in demo_config()["publishers"][publisher]:
@@ -30,13 +30,28 @@ def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"
                          "licenses": [{"name": "Synthetic fixture notice", "text": "Synthetic test payload only. Not a license for the real application or SDK. Use this fixture only for installer development and testing."}],
                          "version": f"{revision}.0.0", "dependencies": deps,
                          "payload": payload.relative_to(directory).as_posix()})
+        if mac_metadata and target.startswith("macos-") and short in ("cpp", "elastic"):
+            # Exercise the same signed-attribute restore path as real macOS apps,
+            # without pretending these marker bytes are a valid code signature.
+            from .macos_metadata import restore_script
+            attributes = {marker.relative_to(payload).as_posix(): {
+                "com.apple.cs.CodeDirectory": f"synthetic signature metadata {revision}".encode().hex(),
+                "com.apple.ResourceFork": f"synthetic resource fork {revision}".encode().hex(),
+                "com.apple.FinderInfo": (b"TEXTTEST" + bytes(24)).hex(),
+            }}
+            metadata = marker.parent / "macos-attributes.json"
+            script = marker.parent / "restore-macos-attributes.sh"
+            atomic_json(metadata, attributes)
+            script.write_text(restore_script(attributes), encoding="utf-8")
+            packages[-1].update(macos_xattrs=metadata.relative_to(payload).as_posix(),
+                                macos_xattr_script=script.relative_to(payload).as_posix())
     spec = directory / f"{publisher}-{revision}.json"
     atomic_json(spec, {"publisher": publisher, "target": target, "season": "2027", "channel": "prototype",
                        "revision": revision, "packages": packages})
     return spec
 
 
-def create(output, target, ifw, base_url=None, *, enable_tuf=False):
+def create(output, target, ifw, base_url=None, *, enable_tuf=False, mac_metadata=False):
     output = Path(output).resolve()
     if target not in TARGETS:
         raise ValueError("Unsupported target")
@@ -62,7 +77,7 @@ def create(output, target, ifw, base_url=None, *, enable_tuf=False):
                                      f"demo-{target}-{publisher}", repo["url"] + "/tuf")
     atomic_json(output / "registry.json", registry)
     for publisher in registry["repositories"]:
-        spec = write_spec(output / "specs", publisher, target)
+        spec = write_spec(output / "specs", publisher, target, mac_metadata=mac_metadata)
         publish(spec, store, output / "keys" / f"{publisher}.pem", registry, ifw)
     source = {"kind": "registry-source", "schema": 1, "registry_id": f"wpilib-2027-prototype-{target}",
               "target": target, "season": "2027", "channel": "prototype", "minimum_revision": 1,

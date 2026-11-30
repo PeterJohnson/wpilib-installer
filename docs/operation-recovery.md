@@ -329,6 +329,38 @@ the controlled inspection fixture, not a school appliance. This checkpoint does
 not establish partial-mutation repair, signed macOS xattr verification or power-loss
 recovery.
 
+### Signed macOS payload metadata
+
+The C# client validates publisher-declared `xattrs` before accepting a package plan
+and includes their sizes and allocation overhead in disk-space estimates. Only
+regular files may declare supported macOS metadata; nonempty declarations are
+rejected on other platforms. Each attribute uses the publisher format's bounded
+size (at most 1 MiB) and SHA-256 record. Missing, malformed, unsupported or
+oversized declarations fail before Qt starts.
+
+After installation and during completion recovery, the client reads declared
+attributes directly through [Darwin's `getxattr` API](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/getxattr.2.html),
+using its native argument layout and `XATTR_NOFOLLOW`. Exact size and hash must
+match, including empty values. The read buffer is bounded by the signed record.
+This adds no shipped interpreter or helper executable. Names follow the native
+[127-byte limit](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/xattr.h)
+and reject embedded control characters. OS-added attributes not declared by the
+publisher, including quarantine and provenance, are not compared or removed.
+
+This strengthens validation of the existing signed package format and rechecks the
+approved metadata whenever completion is evaluated. It does not change the journal
+proof version or grant old receipts permission to bypass the new validation.
+Attribute hashes establish agreement with the publisher, not validity of an Apple
+code signature or successful notarization/Gatekeeper acceptance.
+
+The native fixture now uses the normal publisher restore script for synthetic
+code-signature metadata, Finder information and resource forks on macOS. Focused
+contracts cover malformed declarations, unsupported platforms, missing/changed
+values, empty values, unrelated attributes and links. Recovery acceptance adds
+missing/modified attribute checks after both installation and upgrade, then restores
+the fixture and verifies retained maintenance. Local schema/recovery contracts and
+shared-package generation pass; native macOS and real-package acceptance are pending.
+
 ## Recovery classification
 
 On restart, first establish that no coordinator or Qt worker can still mutate the
@@ -356,9 +388,9 @@ Windows uninstall registration written by
 [Qt's `registerMaintenanceTool`](https://github.com/qtproject/installer-framework/blob/4.11.0/src/libs/installer/packagemanagercore_p.cpp).
 Filesystem restoration alone cannot establish that this external state was restored.
 Preserve user modifications and platform metadata, including macOS extended
-attributes, when designing backup and restore. The current completion proof checks
-payload content and executable bits; it does not yet validate signed macOS xattr
-records or establish rollback of these external effects.
+attributes, when designing backup and restore. The completion proof now verifies
+publisher-declared macOS attributes as described below; it does not establish
+rollback of arbitrary filesystem metadata or external OS registration effects.
 
 Expose a short recovery status, the affected installation and operation, useful
 next actions, and detailed diagnostics. Returning to maintenance must work without

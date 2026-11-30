@@ -355,6 +355,10 @@ public sealed class Bundle : IDisposable
         foreach (var (_, p) in packages)
         {
             LicenseMetadata.Validate(p!["licenses"]);
+            foreach (var (_, record) in p["file_records"]?.AsObject() ?? new JsonObject())
+            {
+                MacMetadata.ValidateRecord(record!);
+            }
             foreach (var (id, constraint) in p!["dependencies"]?.AsObject() ?? new JsonObject())
             {
                 var dependency = packages.GetValueOrDefault(id)

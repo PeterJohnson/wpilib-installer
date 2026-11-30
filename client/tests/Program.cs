@@ -29,8 +29,15 @@ if (args.FirstOrDefault() == "--coordinator-process-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--mac-metadata-tests")
+{
+    MacMetadataTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--recovery-tests")
 {
+    MacMetadataTests.Run();
     OperationJournalTests.Run();
     return;
 }
@@ -431,4 +438,5 @@ await CoordinatorTests.Run();
 
 await CoordinatorProcessTests.Run();
 
+MacMetadataTests.Run();
 OperationJournalTests.Run();

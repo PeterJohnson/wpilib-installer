@@ -36,7 +36,15 @@ internal static class OperationJournalTests
         public string Application { get; }
         public string Journal => Path.Combine(work.Path, ".installation.operation");
         public JsonObject State { get; }
-        public JsonObject Plan { get; }
+        public JsonObject Plan =>
+            PlanPreview.Create(
+                Root,
+                "install",
+                new JsonObject(),
+                State["packages"]!.AsObject(),
+                [Id],
+                State["registry"]
+            );
         public string ResourceFile => Path.Combine(Root, "installerResources", Id, "license.txt");
         public string QtMarker =>
             OperatingSystem.IsMacOS()
@@ -104,14 +112,6 @@ internal static class OperationJournalTests
                 ["last_source"] = "offline",
                 ["bundle_sha256"] = null,
             };
-            Plan = PlanPreview.Create(
-                Root,
-                "install",
-                new JsonObject(),
-                packages,
-                [Id],
-                State["registry"]
-            );
         }
 
         public OperationJournal Prepare() =>
@@ -196,6 +196,35 @@ internal static class OperationJournalTests
             Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", previousApplication);
             work.Dispose();
         }
+    }
+
+    static void VerifyMacMetadataProof()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+        using var fixture = new Fixture();
+        fixture.State["packages"]![Id]!["file_records"]!["payload.txt"]!["xattrs"] =
+            MacMetadataTests.Attributes();
+        using var journal = fixture.Prepare();
+        journal.Start();
+        fixture.QtFinished();
+        var path = Path.Combine(fixture.Root, "payload.txt");
+        Reject(journal.Complete); // Bytes and inventory match, but signed metadata is missing.
+        Require(
+            !File.Exists(Path.Combine(fixture.Journal, "completed.json")),
+            "Missing metadata received a completion receipt"
+        );
+        MacMetadataTests.Set(path, MacMetadataTests.Attribute, MacMetadataTests.Value);
+        journal.Complete();
+        MacMetadataTests.Remove(path, MacMetadataTests.Attribute);
+        Require(
+            !fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+            "Changed signed metadata authorized recovery"
+        );
+        MacMetadataTests.Set(path, MacMetadataTests.Attribute, MacMetadataTests.Value);
+        fixture.Recover();
     }
 
     static void VerifyMaintenanceProof()
@@ -473,6 +502,7 @@ internal static class OperationJournalTests
                 "Unproven Qt completion was committed"
             );
         }
+        VerifyMacMetadataProof();
         VerifyMaintenanceProof();
         foreach (
             var change in new[]

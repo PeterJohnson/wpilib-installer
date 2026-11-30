@@ -831,7 +831,7 @@ public static class Installation
                 var bytes =
                     Files.Text(record!["type"]) == "file" ? record["size"]!.GetValue<long>() : 0;
                 Archive.Require(bytes >= 0, "Invalid storage file length");
-                total = checked(total + bytes + 4096);
+                total = checked(total + bytes + 4096 + MacMetadata.StorageBytes(record!));
             }
             return total;
         }

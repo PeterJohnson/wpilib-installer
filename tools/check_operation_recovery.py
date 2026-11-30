@@ -5,6 +5,7 @@ The fault hook lives only in the development contract executable. Qt and package
 archives are real; this is process-termination acceptance, not power-loss testing.
 """
 import argparse
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -90,6 +91,53 @@ def check(a):
             assert restored['can_finish'] and restored['plan_id'] == original_status['plan_id'], restored
         report['maintenance_tamper_rejections'] = len(candidates)
 
+    def reject_changed_macos_metadata(root, original_status, label):
+        if sys.platform != 'darwin':
+            return
+        # Read the owned fault fixture's approved state; no journal is altered.
+        after = json.loads((root.parent / ('.' + root.name + '.operation') / 'after.json').read_text())
+        package = after['packages']['org.wpilib.elastic']
+        name, record = next((name, record) for name, record in package['file_records'].items() if record.get('xattrs'))
+        path = root / name
+        attribute, expected = next(iter(record['xattrs'].items()))
+        libc = ctypes.CDLL(None, use_errno=True)
+        get = libc.getxattr
+        get.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+        get.restype = ctypes.c_ssize_t
+        put = libc.setxattr
+        put.argtypes = get.argtypes
+        put.restype = ctypes.c_int
+        remove = libc.removexattr
+        remove.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+        remove.restype = ctypes.c_int
+        encoded_path, encoded_name = os.fsencode(path), attribute.encode()
+        data = ctypes.create_string_buffer(expected['size'])
+        assert get(encoded_path, encoded_name, data, len(data), 0, 1) == len(data)
+        original = data.raw
+        for action in ('modified', 'missing'):
+            try:
+                if action == 'modified':
+                    changed = bytes([original[0] ^ 1]) + original[1:]
+                    assert put(encoded_path, encoded_name, changed, len(changed), 0, 1) == 0
+                else:
+                    assert remove(encoded_path, encoded_name, 1) == 0
+                status = invoke(app, root, ['--command', 'recovery-status'], label + '-xattr-' + action)
+                assert not status['can_recover'], status
+                invoke(app, root, ['--command', 'recover', '--expected-plan', original_status['plan_id'],
+                                  '--confirm-recovery'], label + '-xattr-' + action + '-apply', expect=False)
+            finally:
+                assert put(encoded_path, encoded_name, original, len(original), 0, 1) == 0
+            status = invoke(app, root, ['--command', 'recovery-status'], label + '-xattr-restored-' + action)
+            assert status['can_finish'] and status['plan_id'] == original_status['plan_id'], status
+        unrelated = b'org.wpilib.installer.fixture'
+        try:
+            assert put(encoded_path, unrelated, b'test', 4, 0, 1) == 0
+            status = invoke(app, root, ['--command', 'recovery-status'], label + '-unrelated-xattr')
+            assert status['can_finish'], status
+        finally:
+            assert remove(encoded_path, unrelated, 1) == 0
+        report['macos_metadata_tamper_rejections'] = report.get('macos_metadata_tamper_rejections', 0) + 2
+
     def verify_payloads(root):
         state = json.loads((root / '.wpilib-manager.json').read_text())
         for package in state['packages'].values():
@@ -100,6 +148,9 @@ def check(a):
                 else:
                     assert not path.is_symlink() and path.stat().st_size == record['size'], name
                     assert digest(path) == record['sha256'], name
+                    if record.get('xattrs'):
+                        from installer_tooling.macos_metadata import verify
+                        verify(path, record['xattrs'])
         return state
 
     try:
@@ -160,6 +211,8 @@ def check(a):
                 assert not (root / '.wpilib-manager.json').exists()
             else:
                 assert status['can_recover']
+                if operation in ('install', 'update') and checkpoint == 'completed':
+                    reject_changed_macos_metadata(root, status, label)
                 if operation == 'install' and checkpoint == 'completed':
                     reject_changed_maintenance(root, status, label)
                     if not a.managed_recovery:

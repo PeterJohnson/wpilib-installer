@@ -290,6 +290,7 @@ internal static class RecoveryFiles
                 InstallationPaths.ValidateOwnedName(name);
                 var path = Under(root, name);
                 var record = value!;
+                MacMetadata.ValidateRecord(record);
                 if (Files.Text(record["type"]) == "symlink")
                 {
                     Archive.Require(
@@ -304,6 +305,7 @@ internal static class RecoveryFiles
                         "Unsupported installed file record"
                     );
                     Files.Verify(path, record);
+                    MacMetadata.Verify(path, record);
                     if (!OperatingSystem.IsWindows())
                     {
                         Archive.Require(
