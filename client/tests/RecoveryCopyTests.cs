@@ -34,7 +34,6 @@ internal static class RecoveryCopyTests
                 File.WriteAllBytes(source + ":user-notes", [0, 1, 2, 3, 255]);
                 File.WriteAllBytes(source + ":empty", []);
                 SetWindowsAcl(source);
-                DiagnoseWindowsAcl(work);
             }
             else
             {
@@ -159,6 +158,24 @@ internal static class RecoveryCopyTests
                 File.SetUnixFileMode(empty, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             RecoveryCopy.Create(empty, Path.Combine(work, "readonly-backup"));
             Passed("read-only file copied flushed and verified");
+            if (OperatingSystem.IsWindows())
+            {
+                var inherited = Path.Combine(work, "automatic-inheritance");
+                File.WriteAllText(inherited, "fixture");
+                UseAutomaticInheritance(inherited);
+                var inheritedRecord = RecoveryCopy.Create(inherited, inherited + "-backup");
+                Require(
+                    inheritedRecord["metadata"]!["security"]![
+                        "dacl_auto_inherited"
+                    ]!.GetValue<bool>(),
+                    "automatic inheritance fixture"
+                );
+                Require(
+                    !inheritedRecord["metadata"]!["security"]!["dacl_protected"]!.GetValue<bool>(),
+                    "unprotected inheritance fixture"
+                );
+                Passed("automatic and legacy inheritance models retained");
+            }
             Reject<IOException>(() => RecoveryCopy.Create(work, absent));
             Passed("directory rejected");
             if (!OperatingSystem.IsWindows())
@@ -178,6 +195,28 @@ internal static class RecoveryCopyTests
                     }));
                 Require(!File.Exists(absent), "changed-source backup not accepted");
                 Passed("source metadata changes invalidate backup");
+                var replaced = Path.Combine(work, "replaced-source");
+                File.WriteAllText(replaced, "original");
+                File.SetLastWriteTimeUtc(
+                    replaced,
+                    new DateTime(2024, 3, 4, 5, 6, 7, DateTimeKind.Utc)
+                );
+                bool replacedOnce = false;
+                var timestamp = File.GetLastWriteTimeUtc(replaced);
+                Reject<IOException>(() => RecoveryCopy.Create(replaced, absent, progress: count =>
+                    {
+                        if (count != 0 || replacedOnce)
+                            return;
+                        replacedOnce = true;
+                        File.Move(replaced, replaced + "-old");
+                        File.WriteAllText(replaced, "modified");
+                        File.SetLastWriteTimeUtc(replaced, timestamp);
+                    }));
+                Require(
+                    !File.Exists(absent) && File.ReadAllText(replaced) == "modified",
+                    "replacement retained and backup rejected"
+                );
+                Passed("source pathname replacement invalidates backup");
             }
             Console.WriteLine(
                 $"Passed {checks.Count} recovery copy checks ({RuntimeInformation.RuntimeIdentifier})"
@@ -255,42 +294,11 @@ internal static class RecoveryCopyTests
     }
 
     [SupportedOSPlatform("windows")]
-    static void DiagnoseWindowsAcl(string directory)
+    static void UseAutomaticInheritance(string path)
     {
-        var source = Path.Combine(directory, "acl-source");
-        var target = Path.Combine(directory, "acl-target");
-        File.WriteAllText(source, "fixture");
-        File.WriteAllText(target, "fixture");
-        var sections =
-            AccessControlSections.Owner
-            | AccessControlSections.Group
-            | AccessControlSections.Access;
-        var originalBytes = new FileInfo(source)
-            .GetAccessControl(sections)
-            .GetSecurityDescriptorBinaryForm();
-        var original = new RawSecurityDescriptor(originalBytes, 0);
-        var security = new FileSecurity();
-        security.SetSecurityDescriptorBinaryForm(originalBytes, sections);
-        new FileInfo(target).SetAccessControl(security);
-        var copied = new RawSecurityDescriptor(
-            new FileInfo(target).GetAccessControl(sections).GetSecurityDescriptorBinaryForm(),
-            0
-        );
-        Console.WriteLine(
-            $"Default ACL assignment: control {original.ControlFlags} -> {copied.ControlFlags}; ACE count {original.DiscretionaryAcl?.Count} -> {copied.DiscretionaryAcl?.Count}; owner equal {original.Owner == copied.Owner}; group equal {original.Group == copied.Group}"
-        );
-        for (
-            int i = 0;
-            i < Math.Max(original.DiscretionaryAcl!.Count, copied.DiscretionaryAcl!.Count);
-            i++
-        )
-        {
-            var before = i < original.DiscretionaryAcl.Count ? original.DiscretionaryAcl[i] : null;
-            var after = i < copied.DiscretionaryAcl.Count ? copied.DiscretionaryAcl[i] : null;
-            Console.WriteLine(
-                $"ACE {i}: {before?.AceFlags}/{before?.AceType} -> {after?.AceFlags}/{after?.AceType}; equal {before == after}"
-            );
-        }
+        var security = new FileInfo(path).GetAccessControl();
+        security.SetAccessRuleProtection(false, true);
+        new FileInfo(path).SetAccessControl(security);
     }
 
     [SupportedOSPlatform("windows")]

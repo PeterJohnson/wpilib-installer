@@ -65,14 +65,31 @@ internal static partial class RecoveryCopy
 
         // CopyFileEx documents resource security attributes, not complete ACL
         // equivalence. Explicitly retain owner, group and DACL, including protection.
-        var security = new FileSecurity();
-        security.SetSecurityDescriptorBinaryForm(
-            ReadSecurity(source),
-            AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access
-        );
-        // The modern security API used by FileSecurity applies the inheritance
-        // model as well as the ACL; legacy SetFileSecurity can change its flags.
-        new FileInfo(destination).SetAccessControl(security);
+        var bytes = ReadSecurity(source);
+        var descriptor = new RawSecurityDescriptor(bytes, 0);
+        if ((descriptor.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0)
+        {
+            var security = new FileSecurity();
+            security.SetSecurityDescriptorBinaryForm(
+                bytes,
+                AccessControlSections.Owner
+                    | AccessControlSections.Group
+                    | AccessControlSections.Access
+            );
+            new FileInfo(destination).SetAccessControl(security);
+        }
+        else
+        {
+            // SetSecurityInfo converts legacy ACLs to automatic inheritance even
+            // when their ACEs are unchanged. Preserve the source's existing model
+            // with SetFileSecurity; the final record checks all inheritance flags.
+            uint protection =
+                (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0
+                    ? 0x80000000u
+                    : 0x20000000u;
+            if (!SetSecurity(ExtendedPath(destination), 7 | protection, bytes))
+                throw NativeFailure("preserve legacy file security");
+        }
     }
 
     [SupportedOSPlatform("windows")]
@@ -224,6 +241,15 @@ internal static partial class RecoveryCopy
         uint length,
         out uint needed
     );
+
+    [DllImport(
+        "advapi32.dll",
+        EntryPoint = "SetFileSecurityW",
+        CharSet = CharSet.Unicode,
+        SetLastError = true
+    )]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SetSecurity(string path, uint information, byte[] descriptor);
 
     [DllImport(
         "kernel32.dll",

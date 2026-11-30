@@ -74,9 +74,18 @@ internal static partial class RecoveryCopy
                 Record(destination, copied, token),
                 "Backup copy did not preserve the file and its metadata: " + source
             );
+            // A Unix pathname can be replaced while the original descriptor is
+            // open. Reopen it so an unchanged old inode cannot hide that change.
+            RequireRegular(source);
+            using var current = new FileStream(
+                source,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read
+            );
             Compare(
                 before,
-                Record(source, input, token),
+                Record(source, current, token),
                 "Installed file changed while preparing its backup: " + source
             );
             token.ThrowIfCancellationRequested();
