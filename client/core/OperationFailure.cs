@@ -16,6 +16,8 @@ public static class OperationFailure
         }
         return error switch
         {
+            RootUpdatePendingException =>
+                "Package source verification needs another step. Progress is saved. Retry to continue.",
             FileNotFoundException or DirectoryNotFoundException =>
                 "A required file or folder is missing. Check the selected folder, bundle and downloaded archives.",
             UnauthorizedAccessException =>

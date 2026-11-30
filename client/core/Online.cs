@@ -90,7 +90,7 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
         var result = await client.GetTargetAsync("catalog.json", cancellationToken);
         if (!reachedEnd)
         {
-            throw new IOException("root-update-pending");
+            throw new RootUpdatePendingException();
         }
         return new JsonObject
         {
@@ -194,7 +194,7 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
             }
             if (mode != "cache" && budget > 0 && NewRoots >= budget)
             {
-                throw new IOException("root-update-pending");
+                throw new RootUpdatePendingException();
             }
             var data = await Read(relative, cancellationToken, save: false);
             if (data is null)
@@ -208,7 +208,7 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
         }
         if (!reachedEnd)
         {
-            throw new IOException("root-update-pending");
+            throw new RootUpdatePendingException();
         }
         var result = await Read(
             "metadata/" + (version is null ? "" : version + ".") + role + ".json",

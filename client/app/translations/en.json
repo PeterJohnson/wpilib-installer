@@ -99,6 +99,7 @@
     "Package selection": "Package selection",
     "Package source": "Package source",
     "Package source and installation folder": "Package source and installation folder",
+    "Package source verification needs another step. Progress is saved. Retry to continue.": "Package source verification needs another step. Progress is saved. Retry to continue.",
     "Package verification or preparation failed. Open details for the reason before retrying.": "Package verification or preparation failed. Open details for the reason before retrying.",
     "Permission was denied. Check access to the selected files and installation folder.": "Permission was denied. Check access to the selected files and installation folder.",
     "Preparing and verifying package files… Cached files are checked before use.": "Preparing and verifying package files… Cached files are checked before use.",

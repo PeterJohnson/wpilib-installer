@@ -28,6 +28,12 @@ establish audible output or keyboard navigation. It rejects the implementation
 class names previously announced by the Linux bridge. Record native and stock
 Desktop results separately from managed development results.
 
+The root-history continuation UI passes focused contracts, managed screenshots,
+and the 69-check Linux native online suite. Its same-window Retry completes a
+1,030-rotation history without changing verification limits or the CLI identifier.
+Cross-platform acceptance of that guidance is still pending the next client
+checkpoint; the school-inspection matrix uses the preceding application code.
+
 These checks intentionally overlap, but do not replace the acceptance still needed
 below. In particular, an accessibility tree with correct roles does not prove that
 a person can use the installer with a screen reader.

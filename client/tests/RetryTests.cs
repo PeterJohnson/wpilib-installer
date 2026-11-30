@@ -105,6 +105,17 @@ internal static class RetryTests
         {
             throw new Exception("Untrusted diagnostic text replaced recovery guidance");
         }
+        var pending = new RootUpdatePendingException();
+        var continuing = OperationFailure.Summary(pending, false);
+        if (
+            pending.Message != "root-update-pending"
+            || !continuing.Contains("Progress is saved. Retry to continue.")
+            || OperationFailure.Summary(new IOException(pending.Message), false) == continuing
+            || !OperationFailure.Summary(pending, true).Contains("inspect the installation")
+        )
+        {
+            throw new Exception("Root-history continuation lost its typed, pre-apply guidance");
+        }
         Console.WriteLine("Passed retry intent, approval reset and apply-boundary contracts");
     }
 }

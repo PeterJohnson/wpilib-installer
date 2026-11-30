@@ -206,9 +206,15 @@ def check(a):
             assert 'SSL connection' in rejected['message'], rejected
             network_settings.write_bytes(saved_settings)
         # Root catch-up is bounded per operation, resumable across processes.
-        pending = cli('long-root-history-pending', 'check-updates', '--online', ok=False)
-        assert 'root-update-pending' in pending['message'], pending
-        found = cli('resume-expired-root-through-1030', 'check-updates', '--online', implicit=True)
+        gui('root-history-ui-retry', 'verify,retry', '--online')
+        pending = json.loads((work / 'root-history-ui-retry.retry-available.json').read_text())
+        assert pending['error'] == 'root-update-pending' and pending['retry_visible'], pending
+        assert 'Package source verification needs another step.' in pending['status_text'], pending
+        assert pending['accessible_status'] == pending['status_text'] and pending['status_visible']
+        completed = json.loads((work / 'root-history-ui-retry.json').read_text())
+        assert completed['retry_attempts'] == 1 and completed['error'] is None, completed
+        record('long-root-history-pending', {'message': pending['error'], 'guidance': pending['status_text']})
+        found = cli('installed-default-root-after-history-retry', 'check-updates', '--online', implicit=True)
         assert found['registry']['registry_revision'] == 2
         assert found['registry']['repositories'][0]['root_version'] == config['roots']
         assert {v['id'] for v in found['updates']} == {p for p in inventory(root) if initial[p]['version'] != current[p]['version']}
