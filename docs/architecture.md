@@ -10,6 +10,17 @@ The C# core authenticates registry and publisher metadata, checks compatibility,
 
 The public NativeAOT launcher extracts a private native application for each invocation. GUI launches also extract Avalonia rendering libraries; CLI launches omit those unused libraries. Both GUI and CLI use the same application; neither launches Python or requires a .NET installation. The installed copy is the public launcher with all embedded assets, not the temporary private executable.
 
+Install, update, package removal and uninstall run in a private coordinator started
+through another copy of that public launcher. Its extraction, installation lease,
+Qt child and state commit outlive the front end. Current-user IPC carries the
+operation only after a one-time peer proof, and the coordinator requires an explicit
+apply acknowledgment before mutating packages. It rechecks the approved plan and
+licenses; IPC grants no package trust. Disconnection cancels preparation, while an
+acknowledged operation continues with bounded progress delivery. A configured TLS
+session and credentials transfer in memory, preserving offline operation's lazy
+network initialization. Durable recovery from coordinator loss or power failure
+remains separate [implementation work](operation-recovery.md).
+
 Linux uses host graphics, the Ubuntu 22.04 ABI baseline, and private client OpenSSL libraries. A narrowly scoped matched X11 keyboard fallback is available when the desktop lacks that bridge. Qt library/font paths are set only on its child process; the GUI does not inherit Qt's general library directory. Native Wayland is explicitly enabled; Avalonia currently describes that backend as experimental. See the [runtime contract](self-contained-runtime.md) and [client guide](client.md). Windows and macOS retain private native libraries and Qt assets.
 
 Package removal checks retained dependency/ownership records. `uninstall` removes all installed packages using local Qt operation records without repository access; user files, the manager and caches remain available for reinstall. Complete removal of the maintenance application/caches is a separate future operation.

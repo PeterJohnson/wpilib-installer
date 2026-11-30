@@ -30,7 +30,7 @@ Desktop results separately from managed development results.
 
 The root-history continuation UI passes focused contracts, managed screenshots,
 and the 69-check native online suite on all four targets in the
-[client checkpoint at `606592f`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46351469727).
+[coordinator checkpoint](operation-recovery.md#coordinator-implementation-constraints).
 Its same-window Retry completes a 1,030-rotation history without changing
 verification limits or the CLI identifier. The same application builds pass
 school-inspection, offline maintenance and trust regression acceptance.

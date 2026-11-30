@@ -25,14 +25,10 @@ check uses the actual pinned Qt engine, pauses it at a controlled loopback
 repository, terminates the parent, and verifies exclusion until Qt exits. This
 checks ownership during repository loading; it does not establish recovery from
 interrupted extraction/removal. The four-platform native workflow includes both
-checks and the normal packaged installation/maintenance suites. The
-[four-platform client matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46351469727)
-passes at `606592f` on Windows, Linux and both macOS architectures. Each target
-passes three actual Qt ownership checks, 45 offline checks, 69 online checks,
-11 school TLS-inspection checks, 18/12 offline/online sidecar checks and 39 trust
-checks. The online suite includes same-window retry through 1,030 root rotations.
-The worker ownership fault check uses the managed core with the actual Qt engine;
-the lifecycle suites use the packaged NativeAOT application.
+checks and the normal packaged installation/maintenance suites. The current
+coordinator checkpoint below includes these ownership checks. The worker ownership
+fault check uses the managed core with the actual Qt engine; the lifecycle suites
+use the packaged NativeAOT application.
 
 Package versions alone cannot prove that Qt finished. Qt 4.11.0 writes component
 inventory during installation and commits maintenance-tool data separately; its
@@ -155,7 +151,28 @@ and a new packaged Linux check with networking disabled. That executable rejects
 install with stderr directed to `/dev/full`, verifies the installed payload and
 uninstalls through its retained manager (application SHA-256
 `e2813426ca8bae8c32b8cd4070d940390196fc7848ce1374e3005176e21821da`).
-Cross-platform acceptance of that final code is tracked separately.
+Native acceptance of the coordinator checkpoint passes on all four targets:
+
+| Target | Source revision | Passing CI evidence |
+| --- | --- | --- |
+| Linux x64 | `c862a5f` | [Native Linux job](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46358988257/job/141649702130) |
+| Windows x64 | `d965c80` | [Windows run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46360420576) |
+| macOS ARM64 | `d965c80` | [macOS ARM run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46360330520) |
+| macOS Intel | `d965c80` | [macOS Intel run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46360334009) |
+
+Each target passes the core contracts, three actual Qt ownership checks, 45 offline,
+69 online, 11 school TLS-inspection, 18/12 offline/online sidecar and 39 trust checks.
+The online suite includes same-window retry through 1,030 root rotations. The
+application hashes agree across each target's lifecycle reports. `d965c80` changes
+the macOS test isolation and documentation; application code is unchanged from
+`c862a5f`. The Linux job completed successfully before the remaining superseded
+jobs in its containing run were canceled.
+
+macOS offline acceptance now permits only coordinator Unix socket paths while
+denying IP networking. A preflight and each isolated worker verify permitted
+IPC and denied IPv4/IPv6 TCP/UDP operations. The first packaged macOS attempt
+exposed the old harness's blanket denial of Unix sockets; it did not establish a
+package failure. This policy is test tooling, not part of the shipped application.
 The durable operation record, independent completion evidence and repair UI remain
 unimplemented. Preserve the existing cancellation, retry, network privacy and
 retained-maintenance checks while adding those recovery paths.
