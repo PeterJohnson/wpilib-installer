@@ -34,6 +34,8 @@ def arguments(argv=None):
     parser.add_argument('--profile')
     parser.add_argument('--report', type=Path,
                         help='Capture UI reports/screenshots and exit; reviews cancel without applying')
+    parser.add_argument('--maintenance-action', choices=('modify', 'uninstall'),
+                        help='Exercise the public OS maintenance entry (requires --root)')
     parser.add_argument('--ui-command', default='verify',
                         help='Comma-separated UI actions for --report, e.g. verify,install')
     parser.add_argument('--cancel-on', help='Exercise Cancel at the first matching operation message (requires --report)')
@@ -59,6 +61,10 @@ def launch_arguments(args):
     work = args.work.resolve()
     root = (args.root or work / 'installation').resolve()
     command = ['--root', str(root)]
+    if args.maintenance_action:
+        if args.root is None or args.startup_only:
+            raise ValueError('--maintenance-action requires an existing --root and fixture assets')
+        command += ['--maintenance-action', args.maintenance_action]
     if args.contrast:
         if args.report is None and not args.startup_only:
             raise ValueError('--contrast requires --report or --startup-only')
@@ -92,7 +98,8 @@ def launch_arguments(args):
             if len(candidates) != 1:
                 raise ValueError('Pass --bundle with the signed bundle matching --assets and --manager.')
             bundle = candidates[0]
-        command += ['--bundle', str(require_file(bundle))]
+        if not args.maintenance_action:
+            command += ['--bundle', str(require_file(bundle))]
         for package in args.package:
             command += ['--package', package]
         for asset in args.asset:
@@ -103,7 +110,7 @@ def launch_arguments(args):
     if report is not None:
         report = report.resolve()
         command += ['--ui-test-report', str(report)]
-        if not args.startup_only:
+        if not args.startup_only and not args.maintenance_action:
             # No --accept-licenses: automated reviews must cancel before mutation.
             command += ['--ui-test-command', args.ui_command]
     return command, env, report

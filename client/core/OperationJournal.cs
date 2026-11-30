@@ -20,8 +20,8 @@ internal sealed class OperationJournal : IDisposable
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Earlier pending journals lack Windows registration proof and stay blocked.
-    const int ProofVersion = 5;
+    // Earlier pending journals lack resumable public registration publication proof and stay blocked.
+    const int ProofVersion = 6;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -383,12 +383,10 @@ internal sealed class OperationJournal : IDisposable
                 && Files.Text(completion["qt"]) == RecoveryFiles.QtFingerprint(root),
             "Installed files or maintenance data changed after completion"
         );
-        Archive.Require(
-            JsonNode.DeepEquals(
-                completion["registration"],
-                QtRegistration.Completed(root, before is null, intent["before_registration"])
-            ),
-            "Windows registration changed after Qt completed"
+        MaintenanceRegistration.VerifyProgress(
+            root,
+            completion["registration"],
+            QtRegistration.Completed(root, before is null, intent["before_registration"])
         );
         Archive.Require(
             StateHash == intent["before_sha256"]?.GetValue<string>()
@@ -419,6 +417,14 @@ internal sealed class OperationJournal : IDisposable
                 Copy(FilePath(name), Target(name), record, CancellationToken.None);
             Checkpoint?.Invoke("saved-" + name);
         }
+        // Publish only after the independently staged public application exists.
+        // The completed receipt authorizes exactly the fixed sequence of values;
+        // a crash after any write can resume without adopting unrelated edits.
+        MaintenanceRegistration.Publish(
+            root,
+            Load(FilePath("completed.json"))["registration"],
+            point => Checkpoint?.Invoke(point)
+        );
         var bytes = ReadStateBytes("after.json", Files.Text(intent["after_sha256"]));
         DurableFile.Write(StatePath, bytes);
         Checkpoint?.Invoke("state-saved");

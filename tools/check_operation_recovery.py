@@ -98,7 +98,7 @@ def check(a):
             return None
         import uuid
         intent = json.loads((root.parent / ('.' + root.name + '.operation') / 'intent.json').read_text())['body']
-        assert intent['proof_version'] == 5 and Path(intent['root']) == root
+        assert intent['proof_version'] == 6 and Path(intent['root']) == root
         record = intent['before_registration']
         assert record['hive'] == 'HKCU' and record['view'] == 64
         product = '{' + str(uuid.UUID(record['product_uuid'])) + '}'
@@ -147,11 +147,47 @@ def check(a):
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0,
                                 winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
                 assert Path(winreg.QueryValueEx(key, 'InstallLocation')[0]) == root
-                assert winreg.QueryValueEx(key, 'UninstallString')[0] == f'"{root / ".wpilib-engine.exe"}" --start-uninstaller'
+                assert winreg.QueryValueEx(key, 'UninstallString')[0] == f'"{root / "WPILibManager.exe"}" --maintenance-action uninstall --root "{root}"'
         except FileNotFoundError:
             return
         # No recursion: successful fixtures own only this flat, verified key.
         winreg.DeleteKeyEx(winreg.HKEY_CURRENT_USER, path, winreg.KEY_WOW64_64KEY)
+
+    def maintenance_entries(root, registration, empty=False):
+        """Launch actual registered commands on Windows; review must not apply."""
+        state_path = root / '.wpilib-manager.json'
+        original = state_path.read_bytes()
+        for action in (('uninstall',) if empty else ('modify', 'uninstall')):
+            output = work / ('maintenance-' + action + ('-empty' if empty else '') + '.json')
+            command = [str(executable(root)), '--maintenance-action', action, '--root', str(root),
+                       '--ui-test-report', str(output)]
+            if os.name == 'nt':
+                import winreg
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, registration, 0,
+                                    winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+                    entry = winreg.QueryValueEx(key, 'ModifyPath' if action == 'modify' else 'UninstallString')[0]
+                    expected = f'"{executable(root)}" --maintenance-action {action} --root "{root}"'
+                    assert entry == expected, entry
+                    assert winreg.QueryValueEx(key, 'NoModify')[0] == 0
+                # Use the command exactly as stored, with report-only instrumentation.
+                command = entry + ' ' + subprocess.list2cmdline(['--ui-test-report', str(output)])
+            result = subprocess.run(command, capture_output=True, text=True, timeout=90)
+            output.with_suffix('.log').write_text(result.stdout + '\n' + result.stderr, encoding='utf-8')
+            assert result.returncode == 0, result.stderr
+            for suffix in ('json', 'compact.json', 'compact-details.json'):
+                view = json.loads(output.with_suffix('.' + suffix).read_text())
+                assert view['error'] is None and view['native_window'], view
+                assert view['actions_visible'] and view['status_visible'], view
+                if empty:
+                    assert view['result']['packages'] == {}, view
+                elif action == 'uninstall':
+                    assert view['result']['cancelled'] and not view['result']['changed'], view
+            if action == 'uninstall' and not empty:
+                controls = json.loads(output.with_suffix('.review-ui.json').read_text())
+                assert controls['apply_enabled'] and controls['storage_sufficient'], controls
+                assert json.loads(output.with_suffix('.review.json').read_text())['operation'] == 'uninstall'
+            assert state_path.read_bytes() == original, 'Maintenance entry applied changes without consent'
+        report['public_maintenance_entry_checks'] = 3 if empty else 2
 
     def reject_changed_snapshot(root, original_status, label):
         """The delivered client must reject a damaged pre-operation backup."""
@@ -265,14 +301,18 @@ def check(a):
         return state
 
     try:
-        for operation, checkpoint in [('install', 'prepared'), ('install', 'started'),
+        scenarios = [('install', 'prepared'), ('install', 'started'),
                                       ('install', 'completed'), ('install', 'saved-application'),
                                       ('update', 'prepared'), ('update', 'completed'), ('remove', 'completed'),
-                                      ('uninstall', 'state-saved')]:
+                                      ('uninstall', 'state-saved')]
+        if os.name == 'nt':
+            scenarios += [('install', 'registration-' + name) for name in
+                          ('UninstallString', 'ModifyPath', 'DisplayIcon', 'NoModify', 'saved')]
+        for operation, checkpoint in scenarios:
             label = operation + '-' + checkpoint
             data = work / label
             data.mkdir()
-            root = data / 'installation'
+            root = data / 'installation with spaces'
             download = data / 'download'
             local_app = executable(download)
             local_app.parent.mkdir(parents=True)
@@ -356,9 +396,13 @@ def check(a):
                     retained = executable(root)
                     assert retained.is_file()
                     invoke(retained, root, ['--command', 'list'], label + '-retained-list')
+                    if label == 'install-completed' and not a.managed_recovery:
+                        maintenance_entries(root, registration)
                     invoke(retained, root, ['--command', 'uninstall', '--accept-licenses'],
                            label + '-retained-uninstall')
                     assert not verify_payloads(root)['packages']
+                    if label == 'install-completed' and not a.managed_recovery:
+                        maintenance_entries(root, registration, empty=True)
             report['checks'].append({'name': label, 'passed': True,
                                      'recovery_action': status['action']})
             cleanup_registration(root, registration)

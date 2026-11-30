@@ -213,8 +213,8 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 5`, binding Windows registration preimages and
-completion state alongside directory/link metadata and the installation root in
+New intents use `proof_version: 6`, binding Windows registration preimages,
+completion state and resumable public entry publication alongside directory/link metadata and the installation root in
 the backup manifest. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its
 current files. This changes pending-operation evidence only, not installed-state,
@@ -597,7 +597,8 @@ installations must provide a canonical, nonempty braced GUID and recognized
 per-user/all-user scope. Whitespace-normalized GUID aliases are rejected because
 Qt uses the spelling literally when naming its registry key.
 An existing key must have exact typed `InstallLocation` and `UninstallString`
-values naming this installation and its private Qt executable. Display names do
+values naming this installation and either its legacy private Qt executable or
+its exact public maintenance command. Display names do
 not establish ownership. Fresh installations reserve a new GUID with an absent
 key; both fresh and maintenance invocations explicitly pass that identity/scope
 to Qt through supported arguments.
@@ -659,11 +660,40 @@ attributes, when designing backup and restore. The completion proof now verifies
 publisher-declared macOS attributes as described above; it does not establish
 rollback of arbitrary filesystem metadata or external OS registration effects.
 
-Windows OS maintenance entries currently still use the private Qt executable, as
-written by Qt. Routing Apps & Features modify/uninstall actions through the public
-manager, with recoverable registration writes, remains production UX work. The
-current read-only ownership check intentionally describes the existing entry; it
-does not claim that public entry routing is implemented.
+### Public Windows maintenance publication
+
+After Qt completes and the retained public application has been durably copied,
+commit publishes `UninstallString`, `ModifyPath`, `DisplayIcon` and `NoModify` in
+that same GUID-named key. The commands name `WPILibManager.exe` with
+`--maintenance-action uninstall|modify --root "<installation>"`. Windows argument
+quoting includes trailing backslashes; tests use installation paths with spaces.
+Modify loads local installed packages. Uninstall opens the ordinary removal review,
+requiring the user's Apply action; an empty installation stays in the local view.
+No operation, source selection or preaccepted consent flags may accompany this
+entry. Package removal still retains the manager and private engine, as the review
+explains. This does not yet uninstall the manager application itself.
+
+Proof version 6 derives the four target values from code and the installation root,
+never from journal-provided commands or paths. A completed receipt authorizes only
+exact prefixes of that fixed sequence. Every other value, value-name spelling and
+owner/group/DACL must still match the receipt. Out-of-order changes and unrelated
+edits block recovery. Each write uses a handle opened on the exact key without
+following a final registry link, with same-handle comparisons around publication.
+No key creation, deletion, ACL replacement or arbitrary preimage restoration is
+introduced. A missing legacy registration remains missing. The narrow writer uses
+[RegSetValueExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regsetvalueexw)
+and [RegFlushKey](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regflushkey)
+before committing the manager state. A resumed final prefix still flushes the key.
+Registry comparisons are race detection, not an atomic lock against external
+registry writers. Abrupt process tests do not establish physical power-loss safety.
+
+Focused Windows contracts interrupt each value and the flush boundary, reject
+foreign edits while publication is partial, and finish from the saved receipt.
+Native acceptance additionally launches the actual registered commands after the
+original application and bundle have been removed, verifies review cancellation
+preserves state, then checks the retained empty-installation entry. This checkpoint
+is under validation; earlier registration capture evidence below does not establish
+acceptance of the new writer. Older pending journals stay blocked and preserved.
 
 Expose a short recovery status, the affected installation and operation, useful
 next actions, and detailed diagnostics. Returning to maintenance must work without

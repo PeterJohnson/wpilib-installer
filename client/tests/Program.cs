@@ -61,6 +61,7 @@ if (args.FirstOrDefault() == "--mac-metadata-tests")
 
 if (args.FirstOrDefault() == "--recovery-tests")
 {
+    MaintenanceEntryTests.Run();
     QtSavedVariablesTests.Run();
     RecoveryRegistrationTests.Run();
     RecoveryStructureTests.Run();
@@ -451,6 +452,7 @@ await DownloadTests.Run();
 OperationProgressTests.Run();
 await NetworkTests.Run();
 UiTextTests.Run();
+MaintenanceEntryTests.Run();
 await CancellationTests.Run();
 RetryTests.Run();
 CacheCleanupTests.Run();

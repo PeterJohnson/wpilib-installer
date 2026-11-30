@@ -24,7 +24,7 @@ internal static class QtRegistration
         return new(productId, scope == "true");
     }
 
-    static Identity RecordIdentity(JsonObject record)
+    internal static Identity RecordIdentity(JsonObject record)
     {
         Archive.Require(
             record["view"]?.GetValue<int>() == 64 && Files.Text(record["hive"]) is "HKCU" or "HKLM",
@@ -174,10 +174,17 @@ internal static class QtRegistration
         }
         Archive.Require(
             string.Equals(Text("InstallLocation"), root, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(
-                    Text("UninstallString"),
-                    "\"" + Installation.EnginePath(root) + "\" --start-uninstaller",
-                    StringComparison.OrdinalIgnoreCase
+                && (
+                    string.Equals(
+                        Text("UninstallString"),
+                        "\"" + Installation.EnginePath(root) + "\" --start-uninstaller",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                    || string.Equals(
+                        Text("UninstallString"),
+                        MaintenanceRegistration.Command(root, "uninstall"),
+                        StringComparison.OrdinalIgnoreCase
+                    )
                 ),
             "Windows registration belongs to a different installation"
         );

@@ -227,3 +227,14 @@ both X11 and Wayland speech probes, offline fixture installation/upgrades, and
 retained maintenance after deleting the original installer and bundles. The probes
 use external AT-SPI focus/actions and a private null audio sink; complete screen-reader and physical-keyboard journeys remain required
 by the [UX acceptance gate](client-ux-acceptance.md).
+
+### OS maintenance entry
+
+Windows commit publishes the retained public manager in Apps & Features.
+`--maintenance-action modify --root "<absolute installation>"` opens local inventory;
+`--maintenance-action uninstall --root "<absolute installation>"` opens the package
+removal review. Neither command accepts operation/source/consent switches or applies
+changes automatically. Empty installations remain in the local inventory view.
+Removing packages preserves the maintenance application, private worker and the OS
+entry. Registration publication is journaled; see
+[operation recovery](operation-recovery.md#public-windows-maintenance-publication).

@@ -129,9 +129,13 @@ TLS inspection. See the [recovery design](operation-recovery.md) for workflow li
 report scope and earlier real-package checkpoints. No partial-operation restore
 action is enabled, and those recovery gates remain open.
 
-Windows Apps & Features still points to the private Qt maintenance tool. Routing
-its modify/uninstall actions through the public manager, and testing the associated
-registration writes and recovery, remains part of the client UX gate.
+Windows Apps & Features routing through the public manager is implemented and
+under native validation. Modify loads local inventory; uninstall opens the existing
+removal review without preaccepting changes. The journal supports resuming the
+fixed registration publication sequence while rejecting unrelated changes. See the
+[publication contract](operation-recovery.md#public-windows-maintenance-publication).
+This retains the manager after package removal; complete application removal is
+separate work.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a

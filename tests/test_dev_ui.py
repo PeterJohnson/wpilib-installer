@@ -35,6 +35,20 @@ class DevUiTests(unittest.TestCase):
             self.assertNotIn('--accept-licenses', command)
             self.assertFalse((root / 'installation').exists())
 
+    def test_maintenance_entry_uses_local_inventory_without_test_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('bootstrap.json', 'engine.zip', 'runtime.zip', 'manager', 'bundle.zip'):
+                (root / name).touch()
+            command, _, _ = launch_arguments(arguments([
+                '--work', tmp, '--assets', tmp, '--manager', str(root / 'manager'),
+                '--root', str(root / 'installed'), '--bundle', str(root / 'bundle.zip'),
+                '--report', str(root / 'ui.json'), '--maintenance-action', 'uninstall']))
+            self.assertIn('--maintenance-action', command)
+            self.assertNotIn('--ui-test-command', command)
+            self.assertNotIn('--bundle', command)
+            self.assertNotIn('--accept-licenses', command)
+
     def test_cancellation_hook_requires_an_automated_report(self):
         with self.assertRaisesRegex(ValueError, '--cancel-on requires --report'):
             launch_arguments(arguments(['--cancel-on', 'Verifying offline bundle']))

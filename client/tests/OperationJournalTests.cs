@@ -453,7 +453,7 @@ internal static class OperationJournalTests
                     var path = Path.Combine(fixture.Journal, "intent.json");
                     var value = Storage.Object(path);
                     if (change == "earlier-proof")
-                        value["body"]!["proof_version"] = 4;
+                        value["body"]!["proof_version"] = 5;
                     else
                         value["body"]!.AsObject().Remove("proof_version");
                     value["sha256"] = Storage.Hash(Archive.Canonical(value["body"]!));
@@ -619,10 +619,42 @@ internal static class OperationJournalTests
         );
     }
 
+    [SupportedOSPlatform("windows")]
+    static void VerifyPublicationOrder()
+    {
+        using var fixture = new Fixture();
+        using var journal = fixture.Prepare();
+        journal.Start();
+        fixture.QtFinished();
+        journal.Complete();
+        var id = QtRegistration.SavedIdentity(fixture.Root);
+        using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        using var key = hive.OpenSubKey(RecoveryRegistration.KeyPath(id.ProductId), true)!;
+        // A desired value outside the authorized prefix is still an external edit.
+        key.SetValue("ModifyPath", MaintenanceRegistration.Command(fixture.Root, "modify"));
+        Require(
+            !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+            "Out-of-order registration change was adopted as publication progress"
+        );
+        key.DeleteValue("ModifyPath");
+        Require(
+            fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+            "Restoring the receipt did not restore completion proof"
+        );
+        journal.Commit();
+        var current = RecoveryRegistration.Inspect(id.ProductId, id.AllUsers);
+        // A public registration from a preceding operation is a valid preimage.
+        QtRegistration.Validate(fixture.Root, current, false);
+        Console.WriteLine("Passed ordered public registration publication checks");
+    }
+
     public static void Run()
     {
         if (OperatingSystem.IsWindows())
+        {
             VerifyRegistration();
+            VerifyPublicationOrder();
+        }
         VerifySnapshots();
         using (var fixture = new Fixture())
         {
@@ -687,7 +719,21 @@ internal static class OperationJournalTests
                 );
             }
         }
-        foreach (var checkpoint in new[] { "completed", "saved-application", "state-saved" })
+        var commitCheckpoints = new List<string>
+        {
+            "completed",
+            "saved-application",
+            "state-saved",
+        };
+        if (OperatingSystem.IsWindows())
+            commitCheckpoints.AddRange([
+                "registration-UninstallString",
+                "registration-ModifyPath",
+                "registration-DisplayIcon",
+                "registration-NoModify",
+                "registration-saved",
+            ]);
+        foreach (var checkpoint in commitCheckpoints)
         {
             using var fixture = new Fixture();
             using var journal = fixture.Prepare();
@@ -705,6 +751,21 @@ internal static class OperationJournalTests
                 };
                 Reject(journal.Commit);
                 OperationJournal.Checkpoint = null;
+            }
+            if (OperatingSystem.IsWindows() && checkpoint.StartsWith("registration-"))
+            {
+                var id = QtRegistration.SavedIdentity(fixture.Root);
+                using var hive = RegistryKey.OpenBaseKey(
+                    RegistryHive.CurrentUser,
+                    RegistryView.Registry64
+                );
+                using var key = hive.OpenSubKey(RecoveryRegistration.KeyPath(id.ProductId), true)!;
+                key.SetValue("UserNote", "preserve external change");
+                Require(
+                    !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                    "Partial registration publication adopted unrelated changes"
+                );
+                key.DeleteValue("UserNote");
             }
             File.Delete(fixture.Application); // Recovery must use independently staged bytes.
             var preview = fixture.Inspect();
@@ -725,6 +786,28 @@ internal static class OperationJournalTests
                 Require(!control.HasStartedApplying, "Invalid recovery consent crossed apply");
             }
             fixture.Recover();
+            if (OperatingSystem.IsWindows())
+            {
+                var id = QtRegistration.SavedIdentity(fixture.Root);
+                using var hive = RegistryKey.OpenBaseKey(
+                    RegistryHive.CurrentUser,
+                    RegistryView.Registry64
+                );
+                using var key = hive.OpenSubKey(RecoveryRegistration.KeyPath(id.ProductId))!;
+                Require(
+                    (string?)key.GetValue("UninstallString")
+                        == MaintenanceRegistration.Command(fixture.Root, "uninstall")
+                        && (string?)key.GetValue("ModifyPath")
+                            == MaintenanceRegistration.Command(fixture.Root, "modify")
+                        && (int?)key.GetValue("NoModify") == 0,
+                    "Recovery did not publish public maintenance entry points"
+                );
+                using var upgrade = fixture.PrepareExisting();
+                Require(
+                    Files.Text(fixture.Inspect()["action"]) == "discard",
+                    "Public registration blocked next maintenance"
+                );
+            }
         }
         using (var fixture = new Fixture())
         {

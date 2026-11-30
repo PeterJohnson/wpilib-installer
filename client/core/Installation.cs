@@ -25,11 +25,15 @@ public sealed class Request
     public string? UiTestContrast { get; set; }
     public string? UiReport { get; set; }
     public string? UiCommand { get; set; }
+
+    // OS maintenance entries open a GUI review; they never imply CLI consent.
+    public string? MaintenanceAction { get; set; }
     public string? UiCancelOn { get; set; }
 
     public static Request Parse(string[] args)
     {
         var r = new Request();
+        bool explicitRoot = false;
         for (int i = 0; i < args.Length; i++)
         {
             string Value() =>
@@ -51,6 +55,10 @@ public sealed class Request
                 case "--proxy-password-env":
                     r.ProxyPasswordEnvironment = Value();
                     break;
+                case "--maintenance-action":
+                    Archive.Require(r.MaintenanceAction is null, "Duplicate maintenance action");
+                    r.MaintenanceAction = Value();
+                    break;
                 case "--command":
                     r.Command = Value();
                     break;
@@ -62,6 +70,7 @@ public sealed class Request
                     break;
                 case "--root":
                     r.Root = Value();
+                    explicitRoot = true;
                     break;
                 case "--bundle":
                     r.Bundle = Value();
@@ -112,6 +121,28 @@ public sealed class Request
                 || (r.UiReport is not null && r.UiTestContrast is "light" or "dark"),
             "UI contrast test requires a report and light or dark palette"
         );
+        if (r.MaintenanceAction is not null)
+        {
+            Archive.Require(
+                r.MaintenanceAction is "modify" or "uninstall"
+                    && explicitRoot
+                    && Path.IsPathFullyQualified(r.Root)
+                    && r.Command is null
+                    && r.Operation is null
+                    && r.ExpectedPlan is null
+                    && r.UiCommand is null
+                    && r.Bundle is null
+                    && r.Profile is null
+                    && r.Packages.Count == 0
+                    && r.Assets.Count == 0
+                    && !r.Online
+                    && !r.Cached
+                    && !r.AcceptLicenses
+                    && !r.ConfirmRecovery
+                    && !r.ConfirmCacheCleanup,
+                "Maintenance entry requires an absolute installation root and no operation or consent options"
+            );
+        }
         return r;
     }
 }

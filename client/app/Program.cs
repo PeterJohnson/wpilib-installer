@@ -505,7 +505,13 @@ internal sealed class ManagerWindow : Window
                     folder.Focus();
                     if (initial.UiReport is null)
                     {
-                        if (File.Exists(Path.Combine(folder.Text ?? "", ".wpilib-manager.json")))
+                        if (initial.MaintenanceAction is not null)
+                        {
+                            await OpenMaintenanceEntry();
+                        }
+                        else if (
+                            File.Exists(Path.Combine(folder.Text ?? "", ".wpilib-manager.json"))
+                        )
                         {
                             await Launch("list");
                         }
@@ -516,6 +522,8 @@ internal sealed class ManagerWindow : Window
                         await Task.Delay(25);
                     }
                     Capture("startup");
+                    if (initial.MaintenanceAction is not null)
+                        await OpenMaintenanceEntry();
                     if (initial.UiCommand is not null)
                     {
                         // Test sequences exercise changes within one window, where
@@ -574,6 +582,20 @@ internal sealed class ManagerWindow : Window
         grid.Children.Add(field);
         grid.Children.Add(button);
         return grid;
+    }
+
+    async Task OpenMaintenanceEntry()
+    {
+        // Load local inventory first, including when repositories are unreachable.
+        // Uninstall then uses the ordinary review dialog and explicit Apply action.
+        await Launch("list");
+        if (
+            error is null
+            && initial.MaintenanceAction == "uninstall"
+            && result?["packages"] is JsonObject packages
+            && packages.Count > 0
+        )
+            await Launch("uninstall");
     }
 
     async Task Launch(string command, OperationRetry? retry = null)

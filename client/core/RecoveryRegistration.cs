@@ -88,78 +88,85 @@ internal static class RecoveryRegistration
             if (result == 2) // Only ERROR_FILE_NOT_FOUND means an absent key.
                 return (record, 0);
             Check(result, "open uninstall registration");
-            var before = Information(key);
-            var values = new JsonObject();
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var name = new char[checked((int)before.MaxName + 1)];
-            var data = new byte[Math.Max(1, (int)before.MaxData)];
-            long total = 0;
-            for (uint index = 0; index <= before.Values; index++)
-            {
-                token.ThrowIfCancellationRequested();
-                uint nameLength = (uint)name.Length;
-                uint dataLength = (uint)data.Length;
-                result = EnumValue(
-                    key,
-                    index,
-                    name,
-                    ref nameLength,
-                    IntPtr.Zero,
-                    out uint type,
-                    data,
-                    ref dataLength
-                );
-                if (index == before.Values)
-                {
-                    Archive.Require(result == 259, "Uninstall registration value count changed");
-                    break;
-                }
-                Check(result, "read uninstall registration value");
-                Archive.Require(
-                    nameLength < name.Length && dataLength <= data.Length,
-                    "Invalid registration value length"
-                );
-                // REG_LINK is deliberately unsupported: do not turn a registry
-                // symbolic link into permission to inspect or later replace its target.
-                Archive.Require(
-                    type is 0 or 1 or 2 or 3 or 4 or 5 or 7 or 11,
-                    "Unsupported uninstall registration value type"
-                );
-                string valueName = new(name, 0, (int)nameLength);
-                StrictUtf16.GetByteCount(valueName); // Reject unpaired UTF-16 surrogates.
-                Archive.Require(names.Add(valueName), "Duplicate registration value name");
-                total = checked(total + dataLength + 2L * nameLength);
-                Archive.Require(
-                    total <= TotalLimit,
-                    "Registration values exceeded recovery limits"
-                );
-                values[valueName] = new JsonObject
-                {
-                    ["type"] = type,
-                    // Preserve bytes and native types, including empty/default
-                    // values and malformed string termination. Never expand %VAR%.
-                    ["data"] = Convert.ToBase64String(data, 0, (int)dataLength),
-                };
-            }
-            token.ThrowIfCancellationRequested();
-            var security = new byte[before.Security];
-            uint securityLength = (uint)security.Length;
-            Check(GetSecurity(key, 7, security, ref securityLength), "read registration security");
-            Archive.Require(
-                securityLength > 0 && securityLength <= security.Length,
-                "Invalid registration security length"
-            );
-            Archive.Require(
-                before == Information(key),
-                "Uninstall registration changed during recovery capture"
-            );
-            record["kind"] = "key";
-            record["values"] = values;
-            // Owner, group and DACL only. SACLs require separate privileges and are
-            // outside this contract. Last-write is a race check, not restorable data.
-            record["security"] = Convert.ToBase64String(security, 0, (int)securityLength);
-            return (record, before.LastWrite);
+            return CaptureKey(key, record, token);
         }
+    }
+
+    internal static (JsonObject Record, long LastWrite) CaptureKey(
+        SafeRegistryHandle key,
+        JsonObject identity,
+        CancellationToken token = default
+    )
+    {
+        var record = identity.DeepClone().AsObject();
+        var before = Information(key);
+        var values = new JsonObject();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var name = new char[checked((int)before.MaxName + 1)];
+        var data = new byte[Math.Max(1, (int)before.MaxData)];
+        long total = 0;
+        for (uint index = 0; index <= before.Values; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            uint nameLength = (uint)name.Length;
+            uint dataLength = (uint)data.Length;
+            int result = EnumValue(
+                key,
+                index,
+                name,
+                ref nameLength,
+                IntPtr.Zero,
+                out uint type,
+                data,
+                ref dataLength
+            );
+            if (index == before.Values)
+            {
+                Archive.Require(result == 259, "Uninstall registration value count changed");
+                break;
+            }
+            Check(result, "read uninstall registration value");
+            Archive.Require(
+                nameLength < name.Length && dataLength <= data.Length,
+                "Invalid registration value length"
+            );
+            // REG_LINK is deliberately unsupported: do not turn a registry
+            // symbolic link into permission to inspect or later replace its target.
+            Archive.Require(
+                type is 0 or 1 or 2 or 3 or 4 or 5 or 7 or 11,
+                "Unsupported uninstall registration value type"
+            );
+            string valueName = new(name, 0, (int)nameLength);
+            StrictUtf16.GetByteCount(valueName); // Reject unpaired UTF-16 surrogates.
+            Archive.Require(names.Add(valueName), "Duplicate registration value name");
+            total = checked(total + dataLength + 2L * nameLength);
+            Archive.Require(total <= TotalLimit, "Registration values exceeded recovery limits");
+            values[valueName] = new JsonObject
+            {
+                ["type"] = type,
+                // Preserve bytes and native types, including empty/default
+                // values and malformed string termination. Never expand %VAR%.
+                ["data"] = Convert.ToBase64String(data, 0, (int)dataLength),
+            };
+        }
+        token.ThrowIfCancellationRequested();
+        var security = new byte[before.Security];
+        uint securityLength = (uint)security.Length;
+        Check(GetSecurity(key, 7, security, ref securityLength), "read registration security");
+        Archive.Require(
+            securityLength > 0 && securityLength <= security.Length,
+            "Invalid registration security length"
+        );
+        Archive.Require(
+            before == Information(key),
+            "Uninstall registration changed during recovery capture"
+        );
+        record["kind"] = "key";
+        record["values"] = values;
+        // Owner, group and DACL only. SACLs require separate privileges and are
+        // outside this contract. Last-write is a race check, not restorable data.
+        record["security"] = Convert.ToBase64String(security, 0, (int)securityLength);
+        return (record, before.LastWrite);
     }
 
     readonly record struct KeyInfo(
