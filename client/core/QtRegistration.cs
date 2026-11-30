@@ -14,33 +14,40 @@ internal static class QtRegistration
     internal static Identity SavedIdentity(string root)
     {
         var values = QtSavedVariables.Read(RecoveryFiles.Under(root, ".wpilib-engine.ini"));
-        Archive.Require(
-            values.TryGetValue("ProductUUID", out string? value)
-                && Guid.TryParseExact(value, "B", out var id)
-                && id != Guid.Empty,
-            "Qt maintenance registration identity is missing or invalid"
-        );
+        values.TryGetValue("ProductUUID", out string? value);
+        Guid productId = ProductId(value);
         values.TryGetValue("AllUsers", out string? scope);
         Archive.Require(
             scope is null or "" or "false" or "true",
             "Unsupported Qt registration scope"
         );
-        return new(Guid.ParseExact(value!, "B"), scope == "true");
+        return new(productId, scope == "true");
     }
 
     static Identity RecordIdentity(JsonObject record)
     {
         Archive.Require(
-            record["view"]?.GetValue<int>() == 64
-                && Files.Text(record["hive"]) is "HKCU" or "HKLM"
-                && Guid.TryParseExact(Files.Text(record["product_uuid"]), "B", out var id)
-                && id != Guid.Empty,
+            record["view"]?.GetValue<int>() == 64 && Files.Text(record["hive"]) is "HKCU" or "HKLM",
             "Invalid saved registration identity"
         );
         return new(
-            Guid.ParseExact(Files.Text(record["product_uuid"]), "B"),
+            ProductId(Files.Text(record["product_uuid"])),
             Files.Text(record["hive"]) == "HKLM"
         );
+    }
+
+    static Guid ProductId(string? value)
+    {
+        // Guid parsing trims whitespace, but Qt uses the spelling literally as
+        // a registry key. Reject aliases that could name a different native key.
+        Archive.Require(
+            value is not null
+                && Guid.TryParseExact(value, "B", out var id)
+                && id != Guid.Empty
+                && string.Equals(value, id.ToString("B"), StringComparison.OrdinalIgnoreCase),
+            "Qt maintenance registration identity is missing or invalid"
+        );
+        return Guid.ParseExact(value!, "B");
     }
 
     internal static void Validate(string root, JsonNode? record, bool fresh)

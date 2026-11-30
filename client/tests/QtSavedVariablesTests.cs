@@ -107,6 +107,40 @@ internal static class QtSavedVariablesTests
                 throw new IOException("Actual Qt maintenance settings were not decoded");
             Console.WriteLine("Passed actual Qt-generated maintenance variables");
         }
+        using var work = new Workspace();
+        string settings = Path.Combine(work.Path, ".wpilib-engine.ini");
+        var id = Guid.NewGuid();
+        foreach (string? scope in new string?[] { null, "", "false", "true" })
+        {
+            File.WriteAllText(
+                settings,
+                Encode(("ProductUUID", id.ToString("B")), ("AllUsers", scope))
+            );
+            if (
+                QtRegistration.SavedIdentity(work.Path)
+                != new QtRegistration.Identity(id, scope == "true")
+            )
+                throw new IOException("Qt registration scope was not preserved");
+        }
+        foreach (
+            string identity in new[]
+            {
+                id.ToString("D"),
+                " " + id.ToString("B"),
+                id.ToString("B") + " ",
+                Guid.Empty.ToString("B"),
+                "not-a-guid",
+            }
+        )
+        {
+            File.WriteAllText(settings, Encode(("ProductUUID", identity)));
+            Reject(() => QtRegistration.SavedIdentity(work.Path));
+        }
+        File.WriteAllText(
+            settings,
+            Encode(("ProductUUID", id.ToString("B")), ("AllUsers", "TRUE"))
+        );
+        Reject(() => QtRegistration.SavedIdentity(work.Path));
         Console.WriteLine("Passed bounded Qt variable decoding and ambiguous-input rejection");
     }
 }
