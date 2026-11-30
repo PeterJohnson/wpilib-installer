@@ -80,7 +80,22 @@ internal static class RecoveryRegistrationTests
         passed("absent registrations remain absent in both scopes");
 
         // Every mutation is confined to this new, randomly named fixture key.
-        using var key = hive.CreateSubKey(path, true);
+        // Create with explicit ACL-edit rights: ordinary CreateSubKey(writable:
+        // true) grants read/write values, not WRITE_DAC or WRITE_OWNER.
+        int creation = CreateKey(
+            hive.Handle,
+            path,
+            0,
+            null,
+            0,
+            0xf013f,
+            IntPtr.Zero,
+            out var ownedHandle,
+            out uint disposition
+        );
+        using var owned = ownedHandle;
+        Require(creation == 0 && disposition == 1, "create owned fixture key");
+        using var key = RegistryKey.FromHandle(ownedHandle, RegistryView.Registry64);
         try
         {
             var empty = RecoveryRegistration.Inspect(id, false);
