@@ -8,6 +8,11 @@
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <InvariantGlobalization>true</InvariantGlobalization>
         <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+        <!-- Match the application publish: Xcode 16's classic linker rejects
+             the .NET 11 Intel GSS archive's unaligned pointer. -->
+        <UseLdClassicXCodeLinker
+            Condition="'$(RuntimeIdentifier)' == 'osx-x64' or ('$(RuntimeIdentifier)' == '' and '$(NETCoreSdkPortableRuntimeIdentifier)' == 'osx-x64')"
+            >false</UseLdClassicXCodeLinker>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../core/Core.csproj" />
