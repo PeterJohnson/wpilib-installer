@@ -69,6 +69,27 @@ def check(a):
             return None
         return json.loads(result.stdout.strip().splitlines()[-1])
 
+    def reject_changed_maintenance(root, original_status, label):
+        """Check delivered recovery against changes outside the package payload."""
+        candidates = [root / '.wpilib-engine.ini', root / 'network.xml',
+                      next(p for p in (root / 'installerResources').rglob('*') if p.is_file()),
+                      root / '.wpilib-engine.dat']
+        for index, path in enumerate(candidates):
+            original = path.read_bytes()
+            name = f'{label}-maintenance-tamper-{index}'
+            try:
+                path.write_bytes(original + b'fixture modification')
+                status = invoke(app, root, ['--command', 'recovery-status'], name)
+                assert status['pending'] and not status['can_recover'], status
+                invoke(app, root, ['--command', 'recover', '--expected-plan', original_status['plan_id'],
+                                  '--confirm-recovery'], name + '-apply', expect=False)
+                assert not (root / '.wpilib-manager.json').exists()
+            finally:
+                path.write_bytes(original)
+            restored = invoke(app, root, ['--command', 'recovery-status'], name + '-restored')
+            assert restored['can_finish'] and restored['plan_id'] == original_status['plan_id'], restored
+        report['maintenance_tamper_rejections'] = len(candidates)
+
     def verify_payloads(root):
         state = json.loads((root / '.wpilib-manager.json').read_text())
         for package in state['packages'].values():
@@ -139,8 +160,10 @@ def check(a):
                 assert not (root / '.wpilib-manager.json').exists()
             else:
                 assert status['can_recover']
-                if operation == 'install' and checkpoint == 'completed' and not a.managed_recovery:
-                    review(app, root, work / 'recovery-review.json')
+                if operation == 'install' and checkpoint == 'completed':
+                    reject_changed_maintenance(root, status, label)
+                    if not a.managed_recovery:
+                        review(app, root, work / 'recovery-review.json')
                 invoke(app, root, ['--command', 'recover', '--expected-plan', status['plan_id']],
                        label + '-no-consent', expect=False)
                 invoke(app, root, ['--command', 'recover', '--expected-plan', 'stale',

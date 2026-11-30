@@ -37,6 +37,15 @@ internal static class OperationJournalTests
         public string Journal => Path.Combine(work.Path, ".installation.operation");
         public JsonObject State { get; }
         public JsonObject Plan { get; }
+        public string ResourceFile => Path.Combine(Root, "installerResources", Id, "license.txt");
+        public string QtMarker =>
+            OperatingSystem.IsMacOS()
+                ? Path.Combine(Installation.EnginePath(Root), "Contents/Resources/installer.dat")
+                : Path.Combine(Root, "installer.dat");
+        public string QtExecutable =>
+            OperatingSystem.IsMacOS()
+                ? Path.Combine(Installation.EnginePath(Root), "Contents/MacOS/engine")
+                : Installation.EnginePath(Root);
 
         public Fixture()
         {
@@ -133,9 +142,21 @@ internal static class OperationJournalTests
             {
                 engine = Path.Combine(engine, "Contents/MacOS/engine");
                 Directory.CreateDirectory(Path.GetDirectoryName(engine)!);
+                File.WriteAllText(
+                    Path.Combine(Installation.EnginePath(Root), "Contents/Info.plist"),
+                    "fixture Qt plist"
+                );
             }
             File.WriteAllText(engine, "fixture Qt worker");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(engine, (UnixFileMode)448);
             File.WriteAllText(Path.Combine(Root, ".wpilib-engine.dat"), "fixture maintenance data");
+            File.WriteAllText(Path.Combine(Root, ".wpilib-engine.ini"), "fixture saved settings");
+            Directory.CreateDirectory(Path.GetDirectoryName(QtMarker)!);
+            File.WriteAllText(QtMarker, "fixture installer marker");
+            File.WriteAllText(Path.Combine(Root, "network.xml"), "<Network/>");
+            Directory.CreateDirectory(Path.GetDirectoryName(ResourceFile)!);
+            File.WriteAllText(ResourceFile, "fixture component license");
         }
 
         public JsonObject Inspect() => OperationJournal.Inspect(Root, Binding);
@@ -174,6 +195,159 @@ internal static class OperationJournalTests
             OperationJournal.Checkpoint = null;
             Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", previousApplication);
             work.Dispose();
+        }
+    }
+
+    static void VerifyMaintenanceProof()
+    {
+        // Missing files must fail before a receipt is issued, not only when they
+        // disappear afterward. Even an empty inventory still needs maintenance.
+        foreach (
+            var name in new[]
+            {
+                "components.xml",
+                ".wpilib-engine.dat",
+                ".wpilib-engine.ini",
+                "installer.dat",
+                "executable",
+            }
+        )
+        {
+            using var fixture = new Fixture();
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            var path =
+                name == "executable" ? fixture.QtExecutable
+                : name == "installer.dat" ? fixture.QtMarker
+                : Path.Combine(fixture.Root, name);
+            File.Delete(path);
+            Reject(journal.Complete);
+            Require(
+                !File.Exists(Path.Combine(fixture.Journal, "completed.json")),
+                "Incomplete worker received a completion receipt"
+            );
+            Require(
+                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                "Incomplete worker authorized recovery"
+            );
+        }
+        foreach (
+            var change in new[]
+            {
+                "settings",
+                "network",
+                "resource",
+                "resource-added",
+                "resource-deleted",
+                "resource-directory",
+                "engine-deleted",
+                "proof-version",
+            }
+        )
+        {
+            using var fixture = new Fixture();
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            journal.Complete();
+            switch (change)
+            {
+                case "settings":
+                    File.AppendAllText(
+                        Path.Combine(fixture.Root, ".wpilib-engine.ini"),
+                        "modified"
+                    );
+                    break;
+                case "network":
+                    File.AppendAllText(Path.Combine(fixture.Root, "network.xml"), "modified");
+                    break;
+                case "resource":
+                    File.AppendAllText(fixture.ResourceFile, "modified");
+                    break;
+                case "resource-added":
+                    File.WriteAllText(fixture.ResourceFile + ".extra", "new resource");
+                    break;
+                case "resource-deleted":
+                    File.Delete(fixture.ResourceFile);
+                    break;
+                case "resource-directory":
+                    Directory.CreateDirectory(
+                        Path.Combine(fixture.Root, "installerResources", "extra")
+                    );
+                    break;
+                case "engine-deleted":
+                    File.Delete(fixture.QtExecutable);
+                    break;
+                case "proof-version":
+                    var path = Path.Combine(fixture.Journal, "intent.json");
+                    var value = Storage.Object(path);
+                    value["body"]!.AsObject().Remove("proof_version");
+                    value["sha256"] = Storage.Hash(Archive.Canonical(value["body"]!));
+                    Storage.Write(path, Archive.Canonical(value));
+                    break;
+            }
+            Require(
+                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                "Changed Qt proof authorized recovery: " + change
+            );
+            using var control = new OperationControl();
+            Reject(() =>
+                OperationJournal.Recover(fixture.Root, Binding, "anything", true, control)
+            );
+            Require(!control.HasStartedApplying, "Invalid Qt proof crossed the apply boundary");
+        }
+        using (var fixture = new Fixture())
+        {
+            // Optional network.xml must be covered even when initially absent.
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            var network = Path.Combine(fixture.Root, "network.xml");
+            File.Delete(network);
+            journal.Complete();
+            Require(
+                fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+                "Absent optional Qt settings blocked completion"
+            );
+            File.WriteAllText(network, "<Network/>");
+            Require(
+                !fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+                "New Qt settings escaped completion proof"
+            );
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (
+                var change in new[] { "resource-link", "resource-root-link", "executable-mode" }
+            )
+            {
+                using var fixture = new Fixture();
+                using var journal = fixture.Prepare();
+                journal.Start();
+                fixture.QtFinished();
+                if (change == "resource-link")
+                {
+                    File.Delete(fixture.ResourceFile);
+                    File.CreateSymbolicLink(fixture.ResourceFile, fixture.Application);
+                }
+                else if (change == "resource-root-link")
+                {
+                    var resources = Path.Combine(fixture.Root, "installerResources");
+                    Directory.Delete(resources, true);
+                    Directory.CreateSymbolicLink(
+                        resources,
+                        Path.GetDirectoryName(fixture.Application)!
+                    );
+                }
+                else
+                    File.SetUnixFileMode(fixture.QtExecutable, (UnixFileMode)384);
+                Reject(journal.Complete);
+                Require(
+                    !File.Exists(Path.Combine(fixture.Journal, "completed.json")),
+                    "Unsafe Qt maintenance received a receipt: " + change
+                );
+            }
         }
     }
 
@@ -299,6 +473,7 @@ internal static class OperationJournalTests
                 "Unproven Qt completion was committed"
             );
         }
+        VerifyMaintenanceProof();
         foreach (
             var change in new[]
             {

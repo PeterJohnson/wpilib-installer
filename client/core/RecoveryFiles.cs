@@ -151,18 +151,38 @@ internal static class RecoveryFiles
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
+    // The installed worker also reads its saved settings and component resources.
+    // Keep absent optional entries in the proof so their later creation is detected.
+    static readonly string[] QtFiles =
+    [
+        "components.xml",
+        ".wpilib-engine.dat",
+        ".wpilib-engine.ini",
+        ".dat",
+        "installer.dat",
+        "network.xml",
+    ];
+
     public static string QtFingerprint(string root, CancellationToken token = default)
     {
-        var names = new List<string>
+        var names = new List<string>(QtFiles);
+        foreach (var name in QtFiles)
         {
-            "components.xml",
-            ".wpilib-engine.dat",
-            ".dat",
-            "installer.dat",
-        };
+            var path = Under(root, name);
+            if (Attributes(path) is { } attributes)
+            {
+                Archive.Require(
+                    (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0,
+                    "Private maintenance file is not a regular file: " + path
+                );
+            }
+        }
+        var resources = Under(root, "installerResources");
+        Directory(resources);
         var engine = Path.GetRelativePath(root, Installation.EnginePath(root)).Replace('\\', '/');
         var pending = new Stack<(string Name, int Depth)>();
         pending.Push((engine, 0));
+        pending.Push(("installerResources", 0));
         while (pending.TryPop(out var entry))
         {
             token.ThrowIfCancellationRequested();
@@ -172,12 +192,20 @@ internal static class RecoveryFiles
             );
             names.Add(entry.Name); // Include empty directories and never follow links.
             var path = Under(root, entry.Name);
-            if (
-                Attributes(path) is not { } attributes
-                || (attributes & FileAttributes.ReparsePoint) != 0
-                || (attributes & FileAttributes.Directory) == 0
-            )
+            if (Attributes(path) is not { } attributes)
+            {
                 continue;
+            }
+            // This worker is built from a self-contained, link-free engine archive.
+            // A link could point at mutable bytes outside this completion proof.
+            Archive.Require(
+                (attributes & FileAttributes.ReparsePoint) == 0,
+                "Private maintenance entry is a symbolic link or reparse point: " + path
+            );
+            if ((attributes & FileAttributes.Directory) == 0)
+            {
+                continue;
+            }
             foreach (var child in System.IO.Directory.EnumerateFileSystemEntries(path))
             {
                 Archive.Require(
@@ -188,6 +216,63 @@ internal static class RecoveryFiles
             }
         }
         return Fingerprint(root, names, token, directories: true);
+    }
+
+    public static void VerifyQtMaintenance(string root)
+    {
+        void RequireFile(string name, bool executable = false)
+        {
+            var path = Under(root, name);
+            Archive.Require(
+                Attributes(path) is { } attributes
+                    && (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0
+                    && new FileInfo(path).Length > 0,
+                "Required private maintenance file is missing or invalid: " + path
+            );
+            if (executable && !OperatingSystem.IsWindows())
+            {
+                Archive.Require(
+                    ((int)File.GetUnixFileMode(path) & 73) != 0,
+                    "Private maintenance executable is not executable: " + path
+                );
+            }
+        }
+
+        // Normal removal retains the worker, even when the last package is gone.
+        // A hash of absent files must never become evidence of successful maintenance.
+        foreach (var name in new[] { "components.xml", ".wpilib-engine.dat", ".wpilib-engine.ini" })
+        {
+            RequireFile(name);
+        }
+        var engine = Path.GetRelativePath(root, Installation.EnginePath(root)).Replace('\\', '/');
+        if (OperatingSystem.IsMacOS())
+        {
+            RequireFile(engine + "/Contents/Info.plist");
+            RequireFile(engine + "/Contents/Resources/installer.dat");
+            var binaries = Under(root, engine + "/Contents/MacOS");
+            Directory(binaries);
+            Archive.Require(
+                System.IO.Directory.Exists(binaries),
+                "Private Qt application has no executable directory"
+            );
+            var entries = System
+                .IO.Directory.EnumerateFileSystemEntries(binaries)
+                .Take(2)
+                .ToArray();
+            Archive.Require(
+                entries.Length == 1,
+                "Private Qt application must have exactly one executable"
+            );
+            RequireFile(
+                engine + "/Contents/MacOS/" + Path.GetFileName(entries[0]),
+                executable: true
+            );
+        }
+        else
+        {
+            RequireFile("installer.dat");
+            RequireFile(engine, executable: true);
+        }
     }
 
     public static void VerifyInstalled(

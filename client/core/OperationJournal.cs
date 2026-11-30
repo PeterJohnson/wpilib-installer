@@ -18,6 +18,10 @@ public sealed class RecoveryRequiredException(string root, Exception? inner = nu
 internal sealed class OperationJournal : IDisposable
 {
     const string IntentName = "intent.json";
+
+    // Version the proof semantics separately from the checksummed record envelope.
+    // Earlier pending journals did not bind Qt settings/resources and stay blocked.
+    const int ProofVersion = 2;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -185,6 +189,7 @@ internal sealed class OperationJournal : IDisposable
         EnsureDirectory(staging);
         var intent = new JsonObject
         {
+            ["proof_version"] = ProofVersion,
             ["id"] = Guid.NewGuid().ToString("N"),
             ["root"] = root,
             ["binding"] = binding.DeepClone(),
@@ -297,6 +302,7 @@ internal sealed class OperationJournal : IDisposable
             JsonNode.DeepEquals(Files.Json(Files.Inventory(root)), after["inventory"]),
             "Qt inventory differs from the approved package set"
         );
+        RecoveryFiles.VerifyQtMaintenance(root);
         RecoveryFiles.VerifyInstalled(root, AfterPackages, Selected);
         Save(
             FilePath("completed.json"),
@@ -325,6 +331,7 @@ internal sealed class OperationJournal : IDisposable
             JsonNode.DeepEquals(Files.Json(Files.Inventory(root)), after["inventory"]),
             "Recovery inventory changed after Qt completed"
         );
+        RecoveryFiles.VerifyQtMaintenance(root);
         RecoveryFiles.VerifyInstalled(root, AfterPackages, Selected);
         Archive.Require(
             Files.Text(completion["files"]) == RecoveryFiles.Fingerprint(root, Affected)
@@ -430,7 +437,11 @@ internal sealed class OperationJournal : IDisposable
         RecoveryFiles.Directory(location);
         var intent = Load(RecoveryFiles.Under(location, IntentName));
         Archive.Require(
-            intent.Count == 11
+            intent["proof_version"]?.GetValue<int>() == ProofVersion,
+            "Unsupported recovery proof version; preserve the journal for repair"
+        );
+        Archive.Require(
+            intent.Count == 12
                 && Files.Text(intent["root"]) == root
                 && JsonNode.DeepEquals(intent["binding"], binding)
                 && Guid.TryParseExact(Files.Text(intent["id"]), "N", out _)

@@ -199,6 +199,28 @@ recovery and preserves the operation record. Checksums detect corruption; the
 journal is local bookkeeping under the current user, not a new trust authority or
 a defense against compromise of that user account.
 
+The current proof also binds `.wpilib-engine.ini`, optional `network.xml`, and
+all entries beneath `installerResources`, including empty directories. These join
+the executable/app bundle, component inventory and Qt data files. Saved settings
+and component resources affect later maintenance; matching payload versions alone
+cannot stand in for them. Private maintenance paths must not contain links or
+reparse points. Completion additionally requires nonempty inventory, configuration
+and data files, and a maintenance executable with executable permissions on Unix,
+even after the final package is removed. A nonempty inventory file may describe an
+empty package list.
+Optional network settings may be absent, but creating them later changes the proof.
+Diagnostic `InstallationLog.txt` is not completion evidence.
+
+New intents use `proof_version: 2`. A pending journal without that version remains
+blocked and is preserved for repair; it is never silently upgraded by hashing its
+current files. This changes pending-operation evidence only, not installed-state,
+package, cache or repository formats. Focused contracts reject incomplete workers,
+changed settings/resources, added or deleted resource entries, links, and obsolete
+proofs. The native lifecycle harness also edits actual Qt settings, resources and
+data after interruption and requires recovery to reject every changed state before
+allowing recovery of the restored fixture. Native acceptance of this extension is
+pending; the checkpoint table below records the earlier application.
+
 `--command recovery-status --root PATH` inspects without changing the installation.
 It reports `pending`, `phase`, `action`, `can_recover`, explanatory `message`, and a
 `plan_id` when the record is readable. The GUI **Recover interrupted operation…**
@@ -304,6 +326,16 @@ Then distinguish these outcomes:
 - **Partial, ambiguous or externally changed installation:** preserve evidence and
   user files, block normal mutation, and show an explicit repair/reinstall plan.
   Do not silently bless the current inventory or delete the installation tree.
+
+A future rollback snapshot must cover more than package payloads. Include the Qt
+configuration, resources and application/data files above, and account for the
+Windows uninstall registration written by
+[Qt's `registerMaintenanceTool`](https://github.com/qtproject/installer-framework/blob/4.11.0/src/libs/installer/packagemanagercore_p.cpp).
+Filesystem restoration alone cannot establish that this external state was restored.
+Preserve user modifications and platform metadata, including macOS extended
+attributes, when designing backup and restore. The current completion proof checks
+payload content and executable bits; it does not yet validate signed macOS xattr
+records or establish rollback of these external effects.
 
 Expose a short recovery status, the affected installation and operation, useful
 next actions, and detailed diagnostics. Returning to maintenance must work without
