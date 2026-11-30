@@ -50,6 +50,9 @@ internal static partial class RecoveryCopy
                         output.SafeFileHandle,
                         File.GetLastWriteTimeUtc(input.SafeFileHandle)
                     );
+                    // CopyFileEx marks the destination for archiving. Restore the
+                    // source's complete attributes, including a cleared archive bit.
+                    File.SetAttributes(destination, File.GetAttributes(source));
                 }
                 else if (OperatingSystem.IsMacOS())
                 {
