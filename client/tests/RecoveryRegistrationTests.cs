@@ -153,9 +153,22 @@ internal static class RecoveryRegistrationTests
                         | AccessControlSections.Access
                 )
                 .GetSecurityDescriptorBinaryForm();
+            // Native self-relative descriptors may lay out SID/ACL sections in
+            // a different order than .NET's serializer. Compare their canonical
+            // binary forms, retaining control flags, ACE order and null/empty ACLs.
+            var descriptor = new RawSecurityDescriptor(
+                Convert.FromBase64String(Files.Text(captured["security"])),
+                0
+            );
+            var normalized = new byte[descriptor.BinaryLength];
+            descriptor.GetBinaryForm(normalized, 0);
             Require(
-                Convert.FromBase64String(Files.Text(captured["security"])).SequenceEqual(security),
+                normalized.SequenceEqual(security),
                 "owner group and protected DACL retained exactly"
+            );
+            Require(
+                (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0,
+                "fixture DACL must be protected"
             );
             passed("registration owner group and protected DACL captured");
 
