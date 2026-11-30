@@ -47,7 +47,7 @@ internal static class RecoveryStructureTests
             File.WriteAllBytes(directory + ":user-notes", values);
             File.WriteAllBytes(directory + ":empty", []);
             SetDirectoryAcl(directory);
-            File.SetCreationTimeUtc(directory, new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+            Directory.SetCreationTimeUtc(directory, new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
         }
         else
         {
@@ -72,7 +72,7 @@ internal static class RecoveryStructureTests
                 );
             }
         }
-        File.SetLastWriteTimeUtc(directory, new DateTime(2024, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+        Directory.SetLastWriteTimeUtc(directory, new DateTime(2024, 2, 3, 4, 5, 6, DateTimeKind.Utc));
         var record = RecoveryCopy.InspectStructure(directory, link: false);
         Require(
             JsonNode.DeepEquals(record, RecoveryCopy.InspectStructure(directory, false)),
@@ -92,7 +92,7 @@ internal static class RecoveryStructureTests
             VerifyDirectoryAcl(directory, Decode(metadata["security"]));
             Require(
                 metadata["creation_time"]!.GetValue<long>()
-                    == File.GetCreationTimeUtc(directory).ToFileTimeUtc(),
+                    == Directory.GetCreationTimeUtc(directory).ToFileTimeUtc(),
                 "directory creation time"
             );
             Passed("directory owner group DACL timestamps and alternate streams captured");
