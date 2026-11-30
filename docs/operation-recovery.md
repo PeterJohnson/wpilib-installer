@@ -119,7 +119,11 @@ The private coordinator and apply handshake are implemented. The public launcher
 starts a detached copy with a fresh extraction; its inherited input carries only a
 random pipe name and one-time 256-bit secret. A current-user asynchronous named
 pipe must return that secret before receiving the operation or session credentials.
-The request also binds the compiled trust bootstrap. This protects the handoff
+The request also binds the compiled trust bootstrap. Unix endpoints use a short
+absolute `/tmp/wpilib-op-<random>` path, avoiding the domain-socket path limit under
+macOS's long per-user temporary directories without changing other staging paths.
+The pinned [.NET implementation](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/System.IO.Pipes/src/System/IO/Pipes/PipeStream.Unix.cs)
+supports absolute socket paths for this purpose. This protects the handoff
 within the current user's session; it is not a boundary against a compromised user
 account. No listening TCP port, persistent service or executable cache is added.
 

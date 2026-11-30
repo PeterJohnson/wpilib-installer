@@ -143,6 +143,14 @@ internal static class CoordinatorProcessTests
             {
                 var root = Path.Combine(directory, phase);
                 var start = Self("parent", phase, root);
+                if (!OperatingSystem.IsWindows())
+                {
+                    // Exercise the real startup path with a TMPDIR too long for
+                    // a Unix domain socket, as with macOS's per-user temp roots.
+                    var temporary = Path.Combine(directory, new string('t', 120));
+                    Directory.CreateDirectory(temporary);
+                    start.Environment["TMPDIR"] = temporary;
+                }
                 start.RedirectStandardOutput = true;
                 start.RedirectStandardError = true;
                 using var parent = Process.Start(start)!;

@@ -41,7 +41,7 @@ public static class Coordinator
             ["request"] = CoordinatorRequest.Encode(request),
             ["network"] = NetworkTransport.ExportForCoordinator().Encode(),
         };
-        var name = "wpilib-operation-" + Guid.NewGuid().ToString("N");
+        var name = CoordinatorEndpoint.Create();
         var secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         using var pipe = new NamedPipeServerStream(
             name,
@@ -307,8 +307,7 @@ public static class Coordinator
         var secret = Files.Text(seed["secret"]);
         Archive.Require(
             seed.Count == 2
-                && name.StartsWith("wpilib-operation-", StringComparison.Ordinal)
-                && Guid.TryParseExact(name["wpilib-operation-".Length..], "N", out _)
+                && CoordinatorEndpoint.IsValid(name)
                 && secret.Length == 64
                 && secret.All(char.IsAsciiHexDigit),
             "Invalid private coordinator startup seed"

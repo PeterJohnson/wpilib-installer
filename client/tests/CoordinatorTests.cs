@@ -60,7 +60,7 @@ internal static class CoordinatorTests
 
     sealed class Pair : IDisposable
     {
-        public readonly string Name = "wpilib-coordinator-test-" + Guid.NewGuid().ToString("N");
+        public readonly string Name = CoordinatorEndpoint.Create();
         public readonly NamedPipeServerStream Front;
         public readonly NamedPipeClientStream Worker;
 
@@ -93,6 +93,14 @@ internal static class CoordinatorTests
 
     static async Task Frames()
     {
+        var endpoint = CoordinatorEndpoint.Create();
+        Require(
+            CoordinatorEndpoint.IsValid(endpoint)
+                && endpoint.Length < 104
+                && !CoordinatorEndpoint.IsValid(endpoint + "/../other")
+                && !CoordinatorEndpoint.IsValid("unrelated-pipe"),
+            "Coordinator endpoint is not a bounded private address"
+        );
         using var bytes = new MemoryStream();
         var value = new JsonObject { ["text"] = "Unicode: café λ 🤖", ["number"] = 42 };
         await CoordinatorWire.Write(bytes, value, 1024);
