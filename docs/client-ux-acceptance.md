@@ -115,7 +115,11 @@ and explicit recovery review, and remaining fault checks. Native process-termina
 acceptance passes on Windows, Linux and both macOS architectures for verified
 preparation and completed Qt mutations, including retained maintenance. Ambiguous
 partial mutation stays blocked; extraction/rollback repair, power-loss durability
-and the full interruption matrix remain open.
+and the full interruption matrix remain open. The separate
+[backup-copy groundwork](operation-recovery.md#backup-copy-groundwork) now passes
+focused NativeAOT checks on all four targets, including actual platform metadata,
+cancellation and independent copies. It is not yet connected to the journal or a
+restore action and does not close those recovery gates.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a

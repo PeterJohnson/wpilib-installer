@@ -397,8 +397,14 @@ and verifies ownership, permissions, flags, modification time, extended attribut
 and ACL text. Windows uses cancellable
 [`CopyFileExW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfileexw),
 explicitly copies owner/group/DACL protection, and verifies data streams, file
-attributes, creation/modification times and security descriptors. It keeps a write
-handle open for flushing files whose copied metadata makes them read-only.
+attributes, creation/modification times and complete ordered ACEs plus inheritance
+control flags. It selects legacy or automatic-inheritance security assignment to
+match the source; converting between those models is not accepted as an exact
+backup. It explicitly retains timestamps and cleared file-attribute bits on its
+pre-created destination, including the archive bit set by native copying. It keeps
+a write handle open for flushing files whose copied metadata makes them read-only.
+On Unix, the final check reopens the source pathname: hashing only the original
+open descriptor would miss replacement of that pathname during the copy.
 
 This is not a complete filesystem snapshot contract. Access time, inode identity,
 Linux creation time, Windows SACLs and filesystem-specific features outside these
@@ -410,11 +416,20 @@ staging ownership, safe ancestor paths and installation exclusion. Rechecking th
 source detects changes but does not make live Unix files an atomic snapshot.
 
 The focused `recovery-copy.yml` workflow builds a small NativeAOT probe on Windows,
-Linux and both macOS architectures. Local Linux managed and NativeAOT checks pass;
-cross-platform acceptance is pending at this implementation checkpoint. These
-checks exercise actual metadata, independent copies, cancellation, callback
-failures, read-only/empty files, existing destinations and unsafe source kinds.
-They do not enable partial-operation repair. Journal integration, complete Qt and
+Linux and both macOS architectures. Local Linux managed and NativeAOT checks pass.
+At `5de69b8`, the Linux, macOS Intel and macOS ARM jobs in
+[run 46392191744](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46392191744)
+each pass 15 checks. That run's Windows job identified the cleared-attribute issue;
+the Windows-only fix at `21421ab` passes all 12 checks in
+[run 46392629824](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46392629824).
+The intervening change is confined to the Windows copy branch. Downloaded reports
+confirm all four target results. The tests cover actual metadata, independent
+copies, cancellation, callback failures, read-only/empty files, existing
+destinations, Unix special-file rejection and source replacement, and Windows
+protected/automatic/legacy ACLs and alternate streams. SDK/editor packages,
+Desktop VMs and GUI acceptance were not rerun for this unconnected primitive.
+
+These checks do not enable partial-operation repair. Journal integration, complete Qt and
 manager snapshots, Windows registration, conflict preservation, resumable restore,
 storage preflight and interruption/durability acceptance remain required.
 
