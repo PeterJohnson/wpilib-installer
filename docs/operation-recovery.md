@@ -596,6 +596,21 @@ and restoring only an authorized exact key remain required. SACLs, arbitrary
 registry trees and registry last-write restoration are outside this primitive's
 contract. Native registry contracts run only on Windows using randomly named,
 owned fixture keys; other targets test identity/cancellation/platform guards.
+
+Focused NativeAOT acceptance passed on Linux and both macOS architectures at
+`02513f5` in [run 46412907019](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46412907019):
+three registration guards per target, the existing fifteen file-copy contracts,
+six Linux/seven macOS structure contracts and snapshot contracts. That run's
+Windows job identified a fixture string-normalization issue; a Windows retry then
+identified a descriptor-layout comparison issue. The final
+[Windows run 46413895082](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46413895082)
+at `e04ccf9` passes all thirteen registration checks, twelve file-copy contracts,
+seven structure checks and snapshot contracts. The intervening changes are
+Windows-specific: read-only predefined hive handles, native fixture writes that
+retain unterminated strings, and descriptor comparison independent of SID/ACL
+section offsets while preserving flags and ACL contents/order. Linux/macOS guards
+are unchanged. Downloaded JSON reports were inspected; this establishes native
+capture, not journal integration or restored registration after partial Qt work.
 Preserve user modifications and platform metadata, including macOS extended
 attributes, when designing backup and restore. The completion proof now verifies
 publisher-declared macOS attributes as described above; it does not establish
