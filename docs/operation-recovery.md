@@ -716,7 +716,17 @@ and the longer command boundary. Native Windows contracts additionally require
 rejection before an active journal, successful publication at exactly 1,024 values
 without changing unrelated values, and rejection of growth during Qt before a
 completion receipt. The expanded focused NativeAOT probe includes journal contracts;
-its new native boundary checks are pending CI validation.
+its new native boundary checks pass in the
+[focused matrix at `d32fbad`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46432392378)
+for Windows, Linux and macOS ARM. The
+[Intel rerun at `85828a9`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46433173320)
+also passes after applying the application's existing current-linker setting to
+the probe. Adding journal contracts brings in .NET's GSS native archive, which
+Xcode 16's classic Intel linker cannot link. Downloaded reports confirm native
+copy, structure, registry, snapshot and journal contracts on all four targets.
+These focused probes use fixture worker files and do not replace the actual Qt
+lifecycle checkpoint recorded below. The production change adds Windows-only
+preflight checks; the other platforms' operation paths are unchanged.
 
 The Linux and macOS jobs pass at `1fe596c` in the
 [native matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46425574011).
