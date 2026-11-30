@@ -75,6 +75,10 @@ internal static class RecoveryCopyTests
                     "stream independence"
                 );
                 Passed("alternate and empty streams are independent copies");
+                Require(
+                    new FileInfo(destination).GetAccessControl().AreAccessRulesProtected,
+                    "protected DACL remains protected"
+                );
                 Passed("owner group and protected DACL preserved");
             }
             else

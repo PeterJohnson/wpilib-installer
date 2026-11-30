@@ -1,11 +1,14 @@
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 
 namespace Wpilib.Installer;
 
 internal static partial class RecoveryCopy
 {
+    [SupportedOSPlatform("windows")]
     static void CopyWindows(
         string source,
         string destination,
@@ -62,28 +65,41 @@ internal static partial class RecoveryCopy
 
         // CopyFileEx documents resource security attributes, not complete ACL
         // equivalence. Explicitly retain owner, group and DACL, including protection.
-        var security = ReadSecurity(source);
-        if (!SecurityControl(security, out ushort control, out _))
-            throw NativeFailure("read file security control");
-        uint protection = (control & 0x1000) != 0 ? 0x80000000u : 0x20000000u;
-        if (!SetSecurity(ExtendedPath(destination), 7 | protection, security))
-            throw NativeFailure("preserve file security");
+        var security = new FileSecurity();
+        security.SetSecurityDescriptorBinaryForm(
+            ReadSecurity(source),
+            AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access
+        );
+        // The modern security API used by FileSecurity applies the inheritance
+        // model as well as the ACL; legacy SetFileSecurity can change its flags.
+        new FileInfo(destination).SetAccessControl(security);
     }
 
+    [SupportedOSPlatform("windows")]
     static JsonObject WindowsMetadata(string path, CancellationToken token)
     {
-        var security = ReadSecurity(path);
-        if (!SecurityText(security, 1, 7, out var text, out _))
-            throw NativeFailure("format file security");
-        string descriptor;
-        try
+        var security = new RawSecurityDescriptor(ReadSecurity(path), 0);
+        byte[]? dacl = null;
+        if (security.DiscretionaryAcl is { } acl)
         {
-            descriptor = Marshal.PtrToStringUni(text)!;
+            dacl = new byte[acl.BinaryLength];
+            acl.GetBinaryForm(dacl, 0);
         }
-        finally
+        // Compare every ordered ACE and the inheritance control flags. Null and
+        // empty ACLs must remain distinct (allow all versus deny all).
+        var descriptor = new JsonObject
         {
-            LocalFree(text);
-        }
+            ["owner"] = security.Owner?.Value,
+            ["group"] = security.Group?.Value,
+            ["dacl_present"] = (security.ControlFlags & ControlFlags.DiscretionaryAclPresent) != 0,
+            ["dacl_protected"] =
+                (security.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0,
+            ["dacl_auto_inherited"] =
+                (security.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0,
+            ["dacl_auto_inherit_required"] =
+                (security.ControlFlags & ControlFlags.DiscretionaryAclAutoInheritRequired) != 0,
+            ["dacl"] = dacl == null ? null : Convert.ToBase64String(dacl),
+        };
         var streams = new JsonObject();
         var enumeration = FindFirstStream(ExtendedPath(path), 0, out var data, 0);
         if (enumeration == new IntPtr(-1))
@@ -208,36 +224,6 @@ internal static partial class RecoveryCopy
         uint length,
         out uint needed
     );
-
-    [DllImport(
-        "advapi32.dll",
-        EntryPoint = "SetFileSecurityW",
-        CharSet = CharSet.Unicode,
-        SetLastError = true
-    )]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool SetSecurity(string path, uint information, byte[] descriptor);
-
-    [DllImport("advapi32.dll", EntryPoint = "GetSecurityDescriptorControl", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool SecurityControl(byte[] descriptor, out ushort control, out uint revision);
-
-    [DllImport(
-        "advapi32.dll",
-        EntryPoint = "ConvertSecurityDescriptorToStringSecurityDescriptorW",
-        SetLastError = true
-    )]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool SecurityText(
-        byte[] descriptor,
-        uint revision,
-        uint information,
-        out IntPtr text,
-        out uint length
-    );
-
-    [DllImport("kernel32.dll")]
-    static extern IntPtr LocalFree(IntPtr value);
 
     [DllImport(
         "kernel32.dll",
