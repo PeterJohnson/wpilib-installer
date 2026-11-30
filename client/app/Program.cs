@@ -900,7 +900,10 @@ internal sealed class ManagerWindow : Window
                 }
             }
             result = await Execute(req);
-            status.Text = T("Operation completed successfully.");
+            status.Text =
+                result["changed"]?.GetValue<bool>() == false
+                    ? T("No package changes were needed.")
+                    : T("Operation completed successfully.");
             if (result["packages"] is JsonObject packages)
             {
                 bool firstCatalog = catalog is null;

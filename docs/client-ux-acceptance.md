@@ -143,6 +143,18 @@ cases, including each registry publication boundary. This retains the manager
 after package removal; complete application removal and the temporary private Qt
 entry before a fresh installation commits remain separate work.
 
+An already empty managed installation now treats repeated uninstall as a verified
+no-op: no removal consent, worker, journal or installation-state rewrite. A supplied
+plan must still match, and inconsistent Qt inventory or bootstrap scope is rejected.
+Nonempty removal retains its explicit review/consent requirement. Focused core
+contracts and managed minimum-size empty/populated review checks pass locally.
+The standalone Linux application passes the expanded 48-check offline lifecycle
+(application SHA-256
+`b3fb76883afdb0a162bc2f49fa80ca78f03e2bfffc3625150e4e0009661094cb`),
+using the shared local display without network isolation; cross-platform isolated
+acceptance of this follow-up is pending. The fixture-only extended offline workflow
+selects those native checks without rebuilding real dashboard packages.
+
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
 previous successful binary to claim acceptance of later application changes.

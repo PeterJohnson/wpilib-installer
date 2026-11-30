@@ -282,7 +282,18 @@ def worker(a):
         for name in current[component]['owned_files']:
             assert not (root / name).exists(), name
     assert application.is_file() and cache.is_file()
-    cli('empty-uninstall-idempotent', 'uninstall', '--accept-licenses')
+    empty_state = (root / '.wpilib-manager.json').read_bytes()
+    empty_plan = cli('preview-empty-uninstall', 'plan', '--operation', 'uninstall')
+    assert not empty_plan['changes'] and not empty_plan['changed']
+    cli('stale-empty-uninstall-rejected', 'uninstall', '--expected-plan', uninstall_plan['plan_id'], ok=False)
+    assert not cli('empty-uninstall-idempotent', 'uninstall', '--expected-plan', empty_plan['plan_id'])['changed']
+    empty_repeat = gui('empty-uninstall-gui', 'list,uninstall')
+    assert not empty_repeat['result']['changed'] and not empty_repeat['result']['inventory']
+    assert empty_repeat['status_text'] == 'No package changes were needed.'
+    assert not (work / 'empty-uninstall-gui.review.json').exists()
+    assert (root / '.wpilib-manager.json').read_bytes() == empty_state
+    assert not (work / '.installation.operation').exists()
+    assert sentinel.read_text() == 'User files survive package removal'
     cli('reinstall-after-uninstall', 'install', '--package', primary, '--accept-licenses')
     verify_installed(root, current[primary])
     # Cleanup needs its own reviewed approval; licenses are not consent to delete

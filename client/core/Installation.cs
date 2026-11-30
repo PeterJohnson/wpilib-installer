@@ -366,6 +366,24 @@ public static class Installation
                 state!["registry"]
             );
             InstallationPaths.Check(root, before, remaining, selected);
+            if (selected.Count == 0)
+            {
+                // An already empty installation needs neither removal consent nor
+                // a journal/worker. Still bind the no-op to the reviewed inventory:
+                // another manager may have installed packages since the preview.
+                removalPlan["storage"] = DiskSpace.Assess([]);
+                if (preview)
+                    return removalPlan;
+                PlanPreview.RequireApproval(removalPlan, request.ExpectedPlan);
+                return new JsonObject
+                {
+                    ["status"] = "ok",
+                    ["inventory"] = Files.Json(installed),
+                    ["changed"] = false,
+                    ["manager"] = AppPath(root),
+                    ["message"] = "No packages are installed; no changes were needed.",
+                };
+            }
             removalPlan["storage"] = SpaceForOperation(
                 root,
                 command,

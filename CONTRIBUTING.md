@@ -207,6 +207,14 @@ For the offline client lifecycle on Linux:
 xvfb-run -a python tools/check_client_offline.py --app build/client/download/wpilib-manager --baseline build/client-fixture/baseline/*.zip --candidate build/client-fixture/candidate/*.zip --work build/client-fixture/native --report build/client-fixture/report.json
 ```
 
+For a focused offline GUI/lifecycle checkpoint across all native targets, use
+`gh workflow run client-offline.yml -f fixtures_only=true -f platform=all`.
+This builds the current standalone application and runs fixture installation,
+upgrade, removal, empty-uninstall and retained-maintenance checks, without
+rebuilding real dashboard packages. The default extended run still includes real
+packages. This selection does not replace online, accessibility or recovery
+acceptance when those paths change.
+
 For authenticated online tests, prepare with `tools/prepare_client_online.py`, build against its `online-source.json`, and invoke `tools/check_client_online.py`. Pass `--https` to the preparation command for disposable TLS roots and authenticated proxy checks, as used by the native client matrix. The default remains loopback HTTP for focused compatibility tests. Both modes use an expired/rotated root history; never use these fixture bootstraps or CA keys for deployment.
 
 For representative school TLS inspection, reuse the matching HTTPS fixture and

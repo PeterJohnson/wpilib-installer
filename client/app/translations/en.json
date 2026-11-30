@@ -87,6 +87,7 @@
     "No interrupted operation was found for this installation.": "No interrupted operation was found for this installation.",
     "No license acceptance is required to remove packages.": "No license acceptance is required to remove packages.",
     "No local archives selected. Verified cached archives can also be used.": "No local archives selected. Verified cached archives can also be used.",
+    "No package changes were needed.": "No package changes were needed.",
     "No package changes were needed. ": "No package changes were needed. ",
     "Not enough free space. Review the requirements under Package changes.": "Not enough free space. Review the requirements under Package changes.",
     "Offline bundle": "Offline bundle",

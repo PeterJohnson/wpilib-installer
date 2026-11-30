@@ -7,6 +7,10 @@ on:
         type: choice
         default: all
         options: [all, ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
+      fixtures_only:
+        description: Check native fixture lifecycle without rebuilding real dashboard packages
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -25,7 +29,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100'
+      - uses: ./.github/actions/cache-build-tools
       - run: python -m pip install -e .
+      - name: Verify empty-removal contracts
+        run: dotnet run --project client/tests/Tests.csproj -c Release -- --empty-removal-tests
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-dependencies.sh xvfb libgl1-mesa-dri
       - if: runner.os == 'macOS'
@@ -45,10 +52,13 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
           "${prefix[@]}" python -u tools/check_client_offline.py --app "$app" --baseline build/client-fixture/baseline/*.zip --candidate build/client-fixture/candidate/*.zip --work build/client-fixture/native --report build/client-fixture/report.json
       - name: Prepare pinned real Elastic and AdvantageScope bundles
+        if: ${{ !inputs.fixtures_only }}
         run: python -u tools/check_dashboard_releases.py --ifw .tools/ifw --work build/client-real --prepare-only
       - name: Build real-package application
+        if: ${{ !inputs.fixtures_only }}
         run: python tools/build_client.py --source build/client-real/registry-source.json --ifw .tools/ifw --assets build/client-real/assets --output build/client-real/download
       - name: Native real-package startup and offline maintenance
+        if: ${{ !inputs.fixtures_only }}
         shell: bash
         run: |
           app=build/client-real/download/wpilib-manager
@@ -67,6 +77,7 @@ jobs:
             build/client-fixture/candidate/*.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.fixtures_only }}
         with:
           name: test-client-offline-real-${{ matrix.os }}
           retention-days: 14

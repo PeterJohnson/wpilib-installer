@@ -92,6 +92,12 @@ if (args.FirstOrDefault() == "--recovery-operation")
     return;
 }
 
+if (args.FirstOrDefault() == "--empty-removal-tests")
+{
+    await EmptyRemovalTests.Run();
+    return;
+}
+
 // No test framework/runtime is shipped with the application. These focused core
 // contract checks run before the native build and complement process-level tests.
 static JsonObject Package(string text) =>
@@ -457,6 +463,7 @@ await CancellationTests.Run();
 RetryTests.Run();
 CacheCleanupTests.Run();
 PackageRemovalTests.Run();
+await EmptyRemovalTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();
