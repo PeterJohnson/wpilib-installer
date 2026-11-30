@@ -381,6 +381,43 @@ This is payload integrity and lifecycle evidence, not a new code-signing or
 notarization claim. Partial-mutation restore, arbitrary metadata preservation and
 power-loss acceptance remain open.
 
+## Backup-copy groundwork
+
+`RecoveryCopy` is an internal, currently unconnected regular-file backup primitive.
+It copies actual installed bytes, including user modifications, into a new file in
+caller-owned private staging. It never overwrites an existing destination. Before
+returning a backup record it flushes the copy and compares both source and copy
+against the pre-copy digest and metadata. Cancellation and callback failures reject
+the backup; cleanup only applies to the newly created staging file.
+
+Linux uses bounded buffered copying, native ownership/permission/time operations,
+and extended attributes (including POSIX ACLs). macOS uses cancellable
+[`fcopyfile(COPYFILE_ALL)`](https://github.com/apple-oss-distributions/copyfile/blob/main/copyfile.h)
+and verifies ownership, permissions, flags, modification time, extended attributes
+and ACL text. Windows uses cancellable
+[`CopyFileExW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfileexw),
+explicitly copies owner/group/DACL protection, and verifies data streams, file
+attributes, creation/modification times and security descriptors. It keeps a write
+handle open for flushing files whose copied metadata makes them read-only.
+
+This is not a complete filesystem snapshot contract. Access time, inode identity,
+Linux creation time, Windows SACLs and filesystem-specific features outside these
+records are not established restore guarantees. Extended-attribute reads reject
+lists over 64 KiB, individual values over 16 MiB, or combined values over 64 MiB;
+they never silently omit oversized metadata. Special files, links and Linux
+immutable/append-only files are rejected. Snapshot callers must establish private
+staging ownership, safe ancestor paths and installation exclusion. Rechecking the
+source detects changes but does not make live Unix files an atomic snapshot.
+
+The focused `recovery-copy.yml` workflow builds a small NativeAOT probe on Windows,
+Linux and both macOS architectures. Local Linux managed and NativeAOT checks pass;
+cross-platform acceptance is pending at this implementation checkpoint. These
+checks exercise actual metadata, independent copies, cancellation, callback
+failures, read-only/empty files, existing destinations and unsafe source kinds.
+They do not enable partial-operation repair. Journal integration, complete Qt and
+manager snapshots, Windows registration, conflict preservation, resumable restore,
+storage preflight and interruption/durability acceptance remain required.
+
 ## Recovery classification
 
 On restart, first establish that no coordinator or Qt worker can still mutate the

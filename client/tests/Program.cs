@@ -29,6 +29,12 @@ if (args.FirstOrDefault() == "--coordinator-process-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--recovery-copy-tests")
+{
+    RecoveryCopyTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--mac-metadata-tests")
 {
     MacMetadataTests.Run();

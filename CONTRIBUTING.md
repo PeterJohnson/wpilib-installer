@@ -143,6 +143,19 @@ The evidence records both the application source revision and the harness revisi
 a reused artifact does not validate later application changes. The normal Windows
 native job also runs the harness against the application it just built.
 
+For focused recovery-copy development, run the core contract executable with
+`--recovery-copy-tests`. To exercise native OS copy callbacks and metadata APIs
+without building Qt or the GUI:
+
+```sh
+dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
+build/recovery-copy/RecoveryTests build/recovery-copy/report.json
+gh workflow run client.yml -f recovery_copy=true -f platform=all
+```
+
+On Windows the probe is `RecoveryTests.exe`. This checks the unconnected backup
+primitive, not installation rollback or recovery UI acceptance.
+
 ## UI text resources
 
 Keep source English readable using `T("Message")` or `F("Message {0}", value)` in

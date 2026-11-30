@@ -11,6 +11,10 @@ on:
         description: Run only focused native launcher output acceptance
         type: boolean
         default: false
+      recovery_copy:
+        description: Run only focused native recovery copy acceptance
+        type: boolean
+        default: false
       accessibility_run:
         description: Retest OS accessibility from a successful native run ID (skips builds)
         type: string
@@ -70,8 +74,14 @@ jobs:
     with:
       platform: ${{ inputs.platform || 'all' }}
 
+  recovery-copy:
+    if: ${{ inputs.recovery_copy && !inputs.launcher_output }}
+    uses: ./.github/workflows/recovery-copy.yml
+    with:
+      platform: ${{ inputs.platform || 'all' }}
+
   formatting:
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output }}
+    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -86,14 +96,14 @@ jobs:
 
   native-linux:
     needs: formatting
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04') }}
+    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04') }}
     uses: ./.github/workflows/client-native.yml
     with:
       runner: ubuntu-24.04
 
   native:
     needs: formatting
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && inputs.platform != 'ubuntu-24.04' }}
+    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && inputs.platform != 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -104,14 +114,14 @@ jobs:
 
   desktop:
     needs: native-linux
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && (github.event_name != 'workflow_dispatch' || inputs.desktop) }}
+    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (github.event_name != 'workflow_dispatch' || inputs.desktop) }}
     uses: ./.github/workflows/desktop-acceptance.yml
     with:
       application_run: ${{ format('{0}', github.run_id) }}
       release: all
 
   accessibility:
-    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.launcher_output && inputs.accessibility_run != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.launcher_output && !inputs.recovery_copy && inputs.accessibility_run != '' }}
     strategy:
       fail-fast: false
       matrix:

@@ -1,0 +1,71 @@
+name: Recovery copy acceptance
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        default: all
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Native target to validate
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
+  push:
+    branches: [main]
+    paths:
+      - 'client/core/RecoveryCopy*'
+      - 'client/core/DurableFile.cs'
+      - 'client/core/Core.csproj'
+      - 'client/tests/RecoveryCopyTests.cs'
+      - 'client/recovery-tests/**'
+      - 'client/global.json'
+      - '.github/workflows/recovery-copy.yml'
+  pull_request:
+    paths:
+      - 'client/core/RecoveryCopy*'
+      - 'client/core/DurableFile.cs'
+      - 'client/core/Core.csproj'
+      - 'client/tests/RecoveryCopyTests.cs'
+      - 'client/recovery-tests/**'
+      - 'client/global.json'
+      - '.github/workflows/recovery-copy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15-intel","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - name: Prepare native Linux compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        working-directory: client
+        run: |
+          dotnet tool restore
+          dotnet csharpier check core/RecoveryCopy* tests/RecoveryCopyTests.cs recovery-tests
+      - name: Publish NativeAOT metadata copy probe
+        run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
+      - name: Exercise actual platform copy APIs
+        shell: bash
+        run: ./build/recovery-copy/RecoveryTests build/recovery-copy/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-copy-${{ matrix.os }}
+          path: build/recovery-copy/report.json
+          if-no-files-found: warn

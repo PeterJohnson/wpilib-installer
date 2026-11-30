@@ -1,0 +1,12 @@
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+
+if (args.Length != 1)
+    throw new ArgumentException("Expected report path");
+var report = new JsonObject
+{
+    ["runtime"] = RuntimeInformation.RuntimeIdentifier,
+    ["checks"] = RecoveryCopyTests.Run(),
+    ["status"] = "passed",
+};
+File.WriteAllText(args[0], report.ToJsonString());
