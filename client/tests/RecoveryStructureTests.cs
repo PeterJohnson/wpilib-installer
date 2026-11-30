@@ -47,7 +47,10 @@ internal static class RecoveryStructureTests
             File.WriteAllBytes(directory + ":user-notes", values);
             File.WriteAllBytes(directory + ":empty", []);
             SetDirectoryAcl(directory);
-            Directory.SetCreationTimeUtc(directory, new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+            Directory.SetCreationTimeUtc(
+                directory,
+                new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc)
+            );
         }
         else
         {
@@ -72,7 +75,10 @@ internal static class RecoveryStructureTests
                 );
             }
         }
-        Directory.SetLastWriteTimeUtc(directory, new DateTime(2024, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+        Directory.SetLastWriteTimeUtc(
+            directory,
+            new DateTime(2024, 2, 3, 4, 5, 6, DateTimeKind.Utc)
+        );
         var record = RecoveryCopy.InspectStructure(directory, link: false);
         Require(
             JsonNode.DeepEquals(record, RecoveryCopy.InspectStructure(directory, false)),
