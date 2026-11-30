@@ -14,7 +14,7 @@ The selected client is one NativeAOT executable (one `.app` on macOS), containin
 
 `Tuf` 1.1.1 verifies online metadata and root thresholds. Historical cache proofs are authenticated from the original pin through the library's public threshold verifier, solely to establish rollback history; obtaining a usable view still requires a new current-clock `TufClient` verification. No cached root becomes an independent trust anchor.
 
-Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `remove` and `uninstall` use installed records without contacting repositories. Selected removal enforces installed dependencies and keeps unselected packages; `uninstall` removes every package, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
+Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`, `recovery-status`, `recover`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `remove` and `uninstall` use installed records without contacting repositories. Selected removal enforces installed dependencies and keeps unselected packages; `uninstall` removes every package, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
 
 CLI results go to stdout and diagnostics to stderr. If a destination fails (for
 example a full redirected log file), the launcher keeps draining the child so the
@@ -27,9 +27,16 @@ Install, update, removal and uninstall run in a private copy of the same applica
 If the front end exits during preparation, the operation stops before changing
 packages. After the apply acknowledgment, the coordinator keeps the installation
 lock and finishes independently of the window or progress reader. Another manager
-cannot mutate the same installation while it runs. Coordinator termination, power
-loss and interrupted state commits still need the [recovery work](../docs/operation-recovery.md);
-there is no repair command yet.
+cannot mutate the same installation while it runs. An active operation journal
+blocks normal operations after coordinator termination. Use **Recover interrupted
+operation…** in the GUI, or inspect it with `--command recovery-status --root PATH`.
+A verified preparation can be cleared; a verified completed Qt operation can finish
+saving staged maintenance files and manager state without fetching packages.
+CLI recovery requires `--command recover --root PATH --expected-plan PLAN_ID
+--confirm-recovery`, using the exact identity from the status review. Changed,
+corrupt or unproven evidence remains blocked. Partial mutation repair, power-loss
+qualification and Windows replacement/reboot behavior remain
+[release work](../docs/operation-recovery.md).
 
 For packages with separately supplied upstream archives, add repeated `--asset PATH`
 arguments or use **Additional upstream downloads** in the GUI. The archive must

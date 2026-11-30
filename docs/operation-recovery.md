@@ -242,7 +242,47 @@ packaged NativeAOT application. Core contracts additionally reject changed paylo
 maintenance files, staged state, trust scope and unsupported destinations.
 The native recovery review passes minimum-size and keyboard traversal checks.
 `tools/check_operation_recovery.py` runs these scenarios in the existing native
-matrix; cross-platform acceptance of this checkpoint is pending.
+matrix. Linux, Windows and both macOS targets pass the checkpoint. The local packaged GUI also applies
+both supported recovery actions with explicit consent; blocked and expanded-text
+reviews remain readable at the minimum size.
+
+The first Linux run completed its lifecycle checks but its headless dependency
+audit incorrectly relied on loader lines passing through the coordinator's bounded
+progress queue. Its logs explicitly report omitted messages. The corrected harness
+captures `LD_DEBUG_OUTPUT` files directly, retaining the same private-library and
+no-graphics assertions. It passes 13 checks each in unmodified Ubuntu 22.04, 24.04,
+26.04 and Debian 12 containers, locally and in the Linux rerun. Application code is
+unchanged by this harness correction.
+
+Windows client CI now uses the existing SDK/editor default-deny helper. It permits
+only runner control processes, narrowly scoped Azure guest-agent traffic and OS DNS;
+installer/coordinator/Qt processes remain denied. Real Windows preflight tests
+check new child connection denial, restoration after errors and watchdog expiry.
+The client test deadline precedes the independent firewall-restoration watchdog;
+watchdog recovery invalidates acceptance. Local non-CI isolation is unchanged.
+
+
+## Native checkpoint evidence
+
+Application changes are at `ea13fe5`. Later commits change only acceptance tooling.
+The two macOS jobs completed successfully before the containing run's superseded
+Windows job was canceled. The original Linux job exposed the loader-evidence
+harness problem described above; its targeted rerun passes.
+
+| Target | Checked revision | Evidence |
+| --- | --- | --- |
+| Linux x64 | `48e2c80` | [Successful Linux run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46369284092) |
+| macOS ARM64 | `ea13fe5` | [Successful ARM job](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46367473512/job/141676558552) |
+| macOS Intel | `ea13fe5` | [Successful Intel job](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46367473512/job/141676558438) |
+| Windows x64 | `3d097ad` | [Successful Windows run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46370086921) |
+
+Each target passes seven interruption/recovery scenarios, 45 normal offline checks,
+69 online checks, eleven school-inspection checks, 18/12 offline/online sidecar
+checks and 39 trust checks, alongside the existing core and worker-ownership
+contracts. The recovery review is captured at normal/minimum sizes and checked for
+keyboard traversal and non-mutating dismissal. Downloaded reports agree on the
+application hash within each target. This establishes the bounded process-death
+recovery above, not the remaining full interruption matrix below.
 
 ## Recovery classification
 

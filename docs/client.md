@@ -53,10 +53,12 @@ application. Both GUI and CLI must acknowledge the apply boundary; a lost front
 end before acknowledgment cancels preparation, and a lost front end afterward
 does not stop the coordinator's Qt operation, inventory checks or state commit.
 The coordinator holds the installation lease until it finishes, and Qt inherits
-that lease in case the coordinator itself exits abruptly. This is not durable
-recovery from coordinator termination or power loss. See the
+that lease in case the coordinator itself exits abruptly. A local journal now
+stages approved state and maintenance assets and records verified Qt completion.
+The GUI/CLI recovery review can clear untouched preparation or finish an interrupted
+commit; ambiguous mutation remains blocked. See the
 [execution and recovery boundary](operation-recovery.md) for protocol limits,
-acceptance coverage and the remaining journal/repair work.
+acceptance coverage and remaining partial-mutation/power-loss work.
 
 Operation previews report the additional space needed on each filesystem, combining installation, retained media, verified download cache, private worker and temporary extraction allocations when those paths share storage. The estimate includes the old and new payloads during replacements, per-file allocation overhead and a reserve of at least 64 MiB (5% for large operations). Offline media is checked for verification workspace capacity before copying or extracting it. Free space is checked again before downloads and immediately before Qt runs; insufficient space or read-only storage prevents applying the operation. Changing free-space readings does not invalidate approval of an otherwise identical package plan.
 

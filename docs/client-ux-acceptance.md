@@ -111,10 +111,11 @@ the Installation behavior gate; the UX gate needs an understandable, safe way to
 present and recover from their outcomes. A successful preflight cannot substitute
 for that work. The [recovery design](operation-recovery.md) records the current
 failure boundary, private coordinator/apply handshake, implemented local journal
-and explicit recovery review, and remaining fault checks. Local Linux process
-termination checks cover verified preparation and completed Qt mutations, including
-retained maintenance. Ambiguous partial mutation stays blocked; extraction/rollback
-repair, power-loss durability and cross-platform recovery acceptance remain open.
+and explicit recovery review, and remaining fault checks. Native process-termination
+acceptance passes on Windows, Linux and both macOS architectures for verified
+preparation and completed Qt mutations, including retained maintenance. Ambiguous
+partial mutation stays blocked; extraction/rollback repair, power-loss durability
+and the full interruption matrix remain open.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
