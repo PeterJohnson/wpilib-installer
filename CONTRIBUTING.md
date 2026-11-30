@@ -193,6 +193,20 @@ retained offline maintenance. It runs on every native CI target and publishes
 reports/screenshots without the generated CA keys. This is representative
 interception acceptance, not certification of a school's particular appliance.
 
+For private-worker ownership checks, the core contracts include subprocess tests
+for abrupt manager termination and startup failure. After building the client,
+check the actual pinned Qt engine with the managed core test executable:
+
+```sh
+python tools/check_worker_lease.py --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/client/assets --work build/worker-lease --report build/worker-lease-report.json
+```
+
+Use a fresh work directory and the test output path from your build (an isolated
+`--artifacts-path` changes it). The check serves a loopback-only empty repository,
+terminates only its own manager child, and allows Qt to exit after releasing the
+controlled request. It verifies lock ownership during repository loading, not
+recovery from interrupted package mutation. Native CI runs it on every target.
+
 For a repeatable preview comparison, use the same signed bundle, selection and matching trust bootstrap with both applications:
 
 ```sh

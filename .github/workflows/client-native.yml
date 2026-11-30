@@ -45,6 +45,9 @@ jobs:
         run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture --https
       - name: Build single application
         run: python tools/build_client.py --source build/online-fixture/online-source.json --ifw .tools/ifw --assets build/online-fixture/assets --output build/online-fixture/download
+      - name: Verify private Qt ownership after manager termination
+        timeout-minutes: 3
+        run: python tools/check_worker_lease.py --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/online-fixture/assets --work build/online-fixture/worker-lease --report build/online-fixture/worker-lease-report.json
       - name: Native Linux accessibility bridge
         if: runner.os == 'Linux'
         run: xvfb-run -a /usr/bin/python3 tools/check_client_atspi.py --orca --allow-test-desktop --app build/online-fixture/download/wpilib-manager --work build/online-fixture/atspi --report build/online-fixture/atspi-report.json
@@ -188,6 +191,8 @@ jobs:
             build/online-fixture/offline/*.json
             build/online-fixture/offline/*.log
             build/online-fixture/offline/*.png
+            build/online-fixture/worker-lease-report.json
+            build/online-fixture/worker-lease/*.log
             build/online-fixture/assets/sizes.json
             build/online-fixture/assets/windows-imports.json
             build/online-fixture/native/*.json

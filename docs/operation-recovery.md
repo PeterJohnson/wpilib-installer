@@ -9,8 +9,27 @@ an available repair command.
 The manager holds its installation lock while invoking Qt. It checks the resulting
 inventory, retains maintenance assets, and then atomically writes manager state.
 If the manager exits between those steps, Qt and manager state can disagree. The
-current client rejects that mismatch; it cannot yet recover it. A fresh operation
-can also lose its manager lock while its Qt child is still running.
+current client rejects that mismatch; it cannot yet recover it.
+
+The installation lease is now passed to Qt as its noninteractive standard-input
+handle using the pinned [.NET process API](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessStartInfo.cs). The manager retains its own handle until
+Qt exits. An abrupt manager exit leaves the same open file owned by Qt, excluding
+another manager until the worker exits. No PID is used as lock ownership evidence,
+and the manager's standard input is not changed. On Unix, explicitly disposing
+the manager's FileStream unlocks the shared open file description, so the normal
+path must continue waiting for Qt before releasing that stream.
+
+Local Linux subprocess contracts cover normal completion, abrupt parent exit,
+concurrent acquisition, startup failure and preserving parent input. A separate
+check uses the actual pinned Qt engine, pauses it at a controlled loopback
+repository, terminates the parent, and verifies exclusion until Qt exits. This
+checks ownership during repository loading; it does not establish recovery from
+interrupted extraction/removal. The four-platform native workflow includes both
+checks and the normal packaged installation/maintenance suites. Cross-platform
+validation of this lease checkpoint is pending. The local Linux NativeAOT build
+also passes 45 offline checks in a network-disabled container and 69 online checks,
+including retained maintenance and uninstall (application SHA-256
+`449ec8ec1db4810e3ab5d9b3059bf6f0278935ccbfc142a0f71edd57f3850b0a`).
 
 Package versions alone cannot prove that Qt finished. Qt 4.11.0 writes component
 inventory during installation and commits maintenance-tool data separately; its

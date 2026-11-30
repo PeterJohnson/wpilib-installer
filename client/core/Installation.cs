@@ -234,12 +234,7 @@ public static class Installation
             ?? throw new IOException("Invalid installation root");
         Directory.CreateDirectory(parent);
         Archive.Require(Path.GetFileName(root).Length > 0, "Invalid installation root");
-        using var gate = new FileStream(
-            Path.Combine(parent, "." + Path.GetFileName(root) + ".manager-lock"),
-            FileMode.OpenOrCreate,
-            FileAccess.ReadWrite,
-            FileShare.None
-        );
+        using var gate = new InstallationLease(root);
         var statePath = Path.Combine(root, ".wpilib-manager.json");
         var state = File.Exists(statePath) ? InstallationState.Read(statePath) : null;
         if (state is not null)
@@ -347,6 +342,7 @@ public static class Installation
             Archive.Require(request.AcceptLicenses, "Confirm removal with --accept-licenses");
             DiskSpace.RequireEnough(removalPlan["storage"]!.AsObject());
             return await RemoveInstalled(
+                gate,
                 root,
                 command,
                 selected,
@@ -700,7 +696,15 @@ public static class Installation
             control.Stage(OperationStage.ApplyingPackages);
             using (new OperationTiming(log, "qt"))
             {
-                await Qt(root, state is null, command, selected, bundle.Repositories.Values, log);
+                await Qt(
+                    gate,
+                    root,
+                    state is null,
+                    command,
+                    selected,
+                    bundle.Repositories.Values,
+                    log
+                );
             }
             control.Stage(OperationStage.SavingInstallation);
             var after = Files.Inventory(root);
@@ -935,6 +939,7 @@ public static class Installation
     }
 
     static async Task<JsonObject> RemoveInstalled(
+        InstallationLease gate,
         string root,
         string command,
         IReadOnlySet<string> selected,
@@ -957,7 +962,7 @@ public static class Installation
         control.Stage(OperationStage.ApplyingPackages);
         if (selected.Count > 0)
         {
-            await Qt(root, false, "remove", selected, [repo], log);
+            await Qt(gate, root, false, "remove", selected, [repo], log);
         }
         control.Stage(OperationStage.SavingInstallation);
         var inventory = Files.Json(Files.Inventory(root));
@@ -984,7 +989,8 @@ public static class Installation
             ? Directory.GetFiles(Path.Combine(path, "Contents/MacOS")).Single()
             : path;
 
-    public static async Task Qt(
+    static async Task Qt(
+        InstallationLease gate,
         string root,
         bool fresh,
         string command,
@@ -1077,7 +1083,7 @@ public static class Installation
                 start.Environment["FONTCONFIG_PATH"] = Path.Combine(runtime, "share");
             }
             log("Applying " + command + ": " + string.Join(", ", selected));
-            using var process = Process.Start(start)!;
+            using var process = gate.StartWorker(start);
             async Task Drain(StreamReader reader)
             {
                 while (await reader.ReadLineAsync() is string line)

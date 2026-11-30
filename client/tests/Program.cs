@@ -1,6 +1,17 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--installation-lease")
+{
+    Environment.ExitCode = await InstallationLeaseTests.Probe(args);
+    return;
+}
+if (args.FirstOrDefault() == "--installation-lease-tests")
+{
+    await InstallationLeaseTests.Run();
+    return;
+}
+
 // No test framework/runtime is shipped with the application. These focused core
 // contract checks run before the native build and complement process-level tests.
 static JsonObject Package(string text) =>
@@ -369,3 +380,5 @@ PackageRemovalTests.Run();
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();
 await PerformanceContractTests.Run();
+
+await InstallationLeaseTests.Run();
