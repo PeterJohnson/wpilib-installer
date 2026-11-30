@@ -149,9 +149,13 @@ checkpoint passes 45 offline, 69 online and 11 school TLS-inspection checks,
 including retained maintenance, offline-to-online upgrades and authenticated proxy
 credential isolation (application SHA-256
 `953208f9a772fe2fbe18508ae45b90a1a25111c0c8da630814283b1144797542`).
-A subsequent request-validation fix preserves rejection of `--operation` on a
-mutating CLI command and has a focused contract; cross-platform acceptance of
-that final code is tracked separately.
+The subsequent request-validation and Unix endpoint fixes pass focused contracts
+and a new packaged Linux check with networking disabled. That executable rejects
+`--operation` on a mutating command before creating the installation, completes an
+install with stderr directed to `/dev/full`, verifies the installed payload and
+uninstalls through its retained manager (application SHA-256
+`e2813426ca8bae8c32b8cd4070d940390196fc7848ce1374e3005176e21821da`).
+Cross-platform acceptance of that final code is tracked separately.
 The durable operation record, independent completion evidence and repair UI remain
 unimplemented. Preserve the existing cancellation, retry, network privacy and
 retained-maintenance checks while adding those recovery paths.

@@ -32,6 +32,9 @@ jobs:
         run: python -m unittest -v tests.test_bootstrap_avalonia
       - name: Verify TLS inspection fixture trust boundaries
         run: python -m unittest -v tests.test_school_tls_proxy
+      - name: Verify macOS offline coordinator IPC and denied IP networking
+        if: runner.os == 'macOS'
+        run: python -m installer_tooling.client_isolation
       - name: Verify core planning and license contracts
         run: dotnet run --project client/tests/Tests.csproj -c Release
       - if: runner.os == 'Linux'

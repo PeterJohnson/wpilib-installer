@@ -14,6 +14,9 @@ import sys
 import threading
 
 from check_client_offline import app_path, unpack_manifest
+from installer_tooling.client_isolation import (
+    MACOS_CLIENT_ISOLATION, MACOS_CLIENT_OFFLINE_POLICY, verify_macos_client_isolation,
+)
 from installer_tooling.common import atomic_json, canonical, digest, sign
 from installer_tooling.offline_acceptance import windows_firewall
 from installer_tooling.payload import verify_installed
@@ -23,6 +26,8 @@ from network_fixture import client_environment, wrap_server
 
 
 def check(a):
+    if a.isolation == MACOS_CLIENT_ISOLATION:
+        verify_macos_client_isolation()
     fixture, work = a.fixture, a.work
     config = json.loads((fixture / 'config.json').read_text())
     work.mkdir(parents=True)
@@ -212,7 +217,7 @@ def main():
                   *(f'{k}={os.environ[k]}' for k in ('DISPLAY', 'XAUTHORITY', 'LD_LIBRARY_PATH', 'PYTHONPATH') if k in os.environ)]
         args = [*prefix, *args, '--isolation', 'network-namespace']
     elif sys.platform == 'darwin':
-        args = ['sandbox-exec', '-p', '(version 1) (allow default) (deny network*)', *args, '--isolation', 'sandbox-exec']
+        args = ['sandbox-exec', '-p', MACOS_CLIENT_OFFLINE_POLICY, *args, '--isolation', MACOS_CLIENT_ISOLATION]
     elif os.name == 'nt':
         context = windows_firewall([app_path(a.work / 'download'), app_path(a.work / 'installation'),
                                    a.work / '.installation.qt-worker/engine.exe', a.work / 'installation/.wpilib-engine.exe'], all_outbound=True)

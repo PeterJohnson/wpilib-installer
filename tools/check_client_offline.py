@@ -13,6 +13,9 @@ import sys
 import time
 import zipfile
 
+from installer_tooling.client_isolation import (
+    MACOS_CLIENT_ISOLATION, MACOS_CLIENT_OFFLINE_POLICY, verify_macos_client_isolation,
+)
 from installer_tooling.common import digest
 from installer_tooling.qt_engine import executable, inventory
 from installer_tooling.offline_acceptance import windows_firewall
@@ -30,6 +33,8 @@ def unpack_manifest(bundle):
 
 
 def worker(a):
+    if a.isolation == MACOS_CLIENT_ISOLATION:
+        verify_macos_client_isolation()
     work = a.work.resolve()
     work.mkdir(parents=True)
     root = work / 'installation'
@@ -367,7 +372,7 @@ def main():
                   *(f'{k}={os.environ[k]}' for k in ['DISPLAY', 'XAUTHORITY', 'LD_LIBRARY_PATH', 'PYTHONPATH'] if k in os.environ)]
         args = [*prefix, *args, '--isolation', 'network-namespace']
     elif sys.platform == 'darwin':
-        args = ['sandbox-exec', '-p', '(version 1) (allow default) (deny network*)', *args, '--isolation', 'sandbox-exec']
+        args = ['sandbox-exec', '-p', MACOS_CLIENT_OFFLINE_POLICY, *args, '--isolation', MACOS_CLIENT_ISOLATION]
     elif os.name == 'nt':
         w = a.work.resolve()
         programs = [app_path(w / 'download'), app_path(w / 'installation'),

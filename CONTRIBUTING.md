@@ -193,6 +193,13 @@ retained offline maintenance. It runs on every native CI target and publishes
 reports/screenshots without the generated CA keys. This is representative
 interception acceptance, not certification of a school's particular appliance.
 
+On macOS, the client offline harness denies IPv4/IPv6 TCP/UDP networking while
+allowing only the private coordinator's Unix socket paths. It probes both permitted
+IPC and forbidden socket operations before installation. Run
+`python -m installer_tooling.client_isolation` for the same fast preflight without
+building packages. This changes only test isolation; the shipped client has no
+Seatbelt profile. Qt-only publication acceptance keeps its existing policy.
+
 For private-worker ownership checks, the core contracts include subprocess tests
 for abrupt manager termination and startup failure. After building the client,
 check the actual pinned Qt engine with the managed core test executable:
