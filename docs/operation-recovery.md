@@ -593,7 +593,9 @@ its maintenance INI. It accepts the canonical General-section keys and bounded
 QString values, rejects duplicate/aliased keys, unsupported variants, invalid
 encoding, trailing data and settings larger than 1 MiB. This is a narrow reader
 for the private worker format, not a general Qt deserializer. Existing Windows
-installations must provide a nonempty GUID and recognized per-user/all-user scope.
+installations must provide a canonical, nonempty braced GUID and recognized
+per-user/all-user scope. Whitespace-normalized GUID aliases are rejected because
+Qt uses the spelling literally when naming its registry key.
 An existing key must have exact typed `InstallLocation` and `UninstallString`
 values naming this installation and its private Qt executable. Display names do
 not establish ownership. Fresh installations reserve a new GUID with an absent
@@ -616,6 +618,28 @@ registry last-write restoration and repair after partial Qt work remain outside
 this implementation. Native registry contracts use only randomly named, owned
 Windows fixture keys.
 
+The integrated journal passes the [four-target native client matrix at
+`066670b`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46416763417),
+and the Windows-only GUID spelling correction passes the [final Windows run at
+`8396079`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46417488922).
+The later correction changes only Windows registration identity parsing; Linux and
+macOS operation paths are unchanged. Downloaded reports confirm eight interruption
+scenarios per target, including prepared discard, blocked unproven mutation,
+completed commit and retained maintenance after original downloads are removed.
+Windows adds four registry-only tamper rejections across fresh/existing preparation
+and completed installation/update. Each test restores its owned fixture and proves
+that the original recovery plan becomes usable again. The Windows core contracts
+also reject occupied fresh GUIDs, foreign ownership values, missing required
+registration and changed preimages/completion state.
+
+For the same per-target application hashes, reports confirm 45 offline lifecycle,
+69 online/cache, eleven school TLS-inspection, 18/12 offline/online sidecar and
+39 trust-policy checks. Linux adds 52 networkless headless checks across Ubuntu
+22.04/24.04/26.04 and Debian 12. The local Linux standalone application also passes
+all eight recovery scenarios. These are actual Qt/fixture lifecycle checks, not
+partial-transaction restoration or power-loss acceptance. Neither a matching
+registry record nor a matching package inventory authorizes an unproven rollback.
+
 Focused NativeAOT acceptance passed on Linux and both macOS architectures at
 `02513f5` in [run 46412907019](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46412907019):
 three registration guards per target, the existing fifteen file-copy contracts,
@@ -634,6 +658,12 @@ Preserve user modifications and platform metadata, including macOS extended
 attributes, when designing backup and restore. The completion proof now verifies
 publisher-declared macOS attributes as described above; it does not establish
 rollback of arbitrary filesystem metadata or external OS registration effects.
+
+Windows OS maintenance entries currently still use the private Qt executable, as
+written by Qt. Routing Apps & Features modify/uninstall actions through the public
+manager, with recoverable registration writes, remains production UX work. The
+current read-only ownership check intentionally describes the existing entry; it
+does not claim that public entry routing is implemented.
 
 Expose a short recovery status, the affected installation and operation, useful
 next actions, and detailed diagnostics. Returning to maintenance must work without

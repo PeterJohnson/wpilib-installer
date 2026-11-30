@@ -120,14 +120,18 @@ and the full interruption matrix remain open. The separate
 focused NativeAOT checks on all four targets, including actual platform metadata,
 cancellation, independent copies, and non-following directory/link capture.
 Journal preparation stores digest-bound pre-operation snapshots, includes root and
-directory/link metadata, and accounts for actual backup storage. The integrated
-native matrix passes at `d71aed2`: eight interruption scenarios per target, including
-prepared-update discard and rejection of changed root/nested-directory metadata,
-alongside offline-to-online updates and school TLS inspection. Real Elastic and
-AdvantageScope maintenance after deleting original downloads passes on all four
-targets at `529fcb1`, with identical application sources. See the recovery design
-for exact hashes and suite scope. No partial-operation restore action is enabled,
-and those recovery gates remain open.
+directory/link metadata, and accounts for actual backup and intent storage. Proof
+version 5 also binds Windows registration identity, ownership and before/completed
+state. The integrated native matrix passes at `066670b`, with the Windows GUID
+spelling correction validated at `8396079`: eight interruption scenarios per target,
+four Windows registry-only tamper rejections, offline-to-online updates and school
+TLS inspection. See the [recovery design](operation-recovery.md) for workflow links,
+report scope and earlier real-package checkpoints. No partial-operation restore
+action is enabled, and those recovery gates remain open.
+
+Windows Apps & Features still points to the private Qt maintenance tool. Routing
+its modify/uninstall actions through the public manager, and testing the associated
+registration writes and recovery, remains part of the client UX gate.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
