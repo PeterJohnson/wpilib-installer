@@ -34,6 +34,7 @@ internal static class RecoveryCopyTests
                 File.WriteAllBytes(source + ":user-notes", [0, 1, 2, 3, 255]);
                 File.WriteAllBytes(source + ":empty", []);
                 SetWindowsAcl(source);
+                DiagnoseWindowsAcl(work);
             }
             else
             {
@@ -251,6 +252,45 @@ internal static class RecoveryCopyTests
             writer.Write(id);
         }
         SetAttribute(path, "system.posix_acl_access", bytes.ToArray());
+    }
+
+    [SupportedOSPlatform("windows")]
+    static void DiagnoseWindowsAcl(string directory)
+    {
+        var source = Path.Combine(directory, "acl-source");
+        var target = Path.Combine(directory, "acl-target");
+        File.WriteAllText(source, "fixture");
+        File.WriteAllText(target, "fixture");
+        var sections =
+            AccessControlSections.Owner
+            | AccessControlSections.Group
+            | AccessControlSections.Access;
+        var originalBytes = new FileInfo(source)
+            .GetAccessControl(sections)
+            .GetSecurityDescriptorBinaryForm();
+        var original = new RawSecurityDescriptor(originalBytes, 0);
+        var security = new FileSecurity();
+        security.SetSecurityDescriptorBinaryForm(originalBytes, sections);
+        new FileInfo(target).SetAccessControl(security);
+        var copied = new RawSecurityDescriptor(
+            new FileInfo(target).GetAccessControl(sections).GetSecurityDescriptorBinaryForm(),
+            0
+        );
+        Console.WriteLine(
+            $"Default ACL assignment: control {original.ControlFlags} -> {copied.ControlFlags}; ACE count {original.DiscretionaryAcl?.Count} -> {copied.DiscretionaryAcl?.Count}; owner equal {original.Owner == copied.Owner}; group equal {original.Group == copied.Group}"
+        );
+        for (
+            int i = 0;
+            i < Math.Max(original.DiscretionaryAcl!.Count, copied.DiscretionaryAcl!.Count);
+            i++
+        )
+        {
+            var before = i < original.DiscretionaryAcl.Count ? original.DiscretionaryAcl[i] : null;
+            var after = i < copied.DiscretionaryAcl.Count ? copied.DiscretionaryAcl[i] : null;
+            Console.WriteLine(
+                $"ACE {i}: {before?.AceFlags}/{before?.AceType} -> {after?.AceFlags}/{after?.AceType}; equal {before == after}"
+            );
+        }
     }
 
     [SupportedOSPlatform("windows")]
