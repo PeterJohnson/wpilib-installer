@@ -119,7 +119,12 @@ internal static class RecoveryRegistrationTests
                 ["unterminated"] = (1, Encoding.Unicode.GetBytes("no null")),
             };
             foreach (var item in expected)
-                Set(key, item.Key, item.Value.Type, item.Value.Data);
+            {
+                if (item.Key == "unterminated")
+                    SetUnterminated(key, item.Key, item.Value.Data);
+                else
+                    Set(key, item.Key, item.Value.Type, item.Value.Data);
+            }
             SetAcl(key);
             var captured = RecoveryRegistration.Inspect(id, false);
             Require(
@@ -282,6 +287,48 @@ internal static class RecoveryRegistrationTests
 
     [DllImport("ntdll.dll", EntryPoint = "NtDeleteKey")]
     static extern int DeleteKey(SafeRegistryHandle key);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativeString
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [SupportedOSPlatform("windows")]
+    static void SetUnterminated(RegistryKey key, string name, byte[] bytes)
+    {
+        // Bypass RegSetValueEx string normalization to create an actual malformed
+        // stored value. Production capture must preserve it rather than repairing it.
+        var nativeName = new NativeString
+        {
+            Length = checked((ushort)(2 * name.Length)),
+            MaximumLength = checked((ushort)(2 * name.Length + 2)),
+            Buffer = Marshal.StringToHGlobalUni(name),
+        };
+        try
+        {
+            Require(
+                SetNativeValue(key.Handle, ref nativeName, 0, 1, bytes, (uint)bytes.Length) == 0,
+                "write exact unterminated fixture bytes"
+            );
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(nativeName.Buffer);
+        }
+    }
+
+    [DllImport("ntdll.dll", EntryPoint = "NtSetValueKey")]
+    static extern int SetNativeValue(
+        SafeRegistryHandle key,
+        ref NativeString name,
+        uint titleIndex,
+        uint type,
+        byte[] data,
+        uint length
+    );
 
     [SupportedOSPlatform("windows")]
     static void SetAcl(RegistryKey key)

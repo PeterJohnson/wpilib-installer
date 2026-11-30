@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace Wpilib.Installer;
@@ -74,13 +73,16 @@ internal static class RecoveryRegistration
             ["view"] = 64,
             ["product_uuid"] = productId.ToString("B"),
         };
-        using var hive = RegistryKey.OpenBaseKey(
-            allUsers ? RegistryHive.LocalMachine : RegistryHive.CurrentUser,
-            RegistryView.Registry64
+        // Predefined HKEY values are borrowed, not opened with broad base-hive
+        // rights. RegistryKey.OpenBaseKey(...).Handle would request write access
+        // to the hive even though the final key only needs read access.
+        using var hive = new SafeRegistryHandle(
+            new IntPtr(allUsers ? unchecked((int)0x80000002) : unchecked((int)0x80000001)),
+            ownsHandle: false
         );
         // OPEN_LINK inspects the final key itself. QUERY_VALUE | READ_CONTROL |
         // WOW64_64KEY gives no write/create/delete rights. The pinned worker is x64.
-        int result = OpenKey(hive.Handle, path, 8, 0x20101, out var key);
+        int result = OpenKey(hive, path, 8, 0x20101, out var key);
         using (key)
         {
             if (result == 2) // Only ERROR_FILE_NOT_FOUND means an absent key.
