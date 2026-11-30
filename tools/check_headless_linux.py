@@ -61,12 +61,24 @@ def check(a):
             args = [app, '--command', command]
             if not implicit: args += ['--root', '/work/installation']
             started = time.monotonic()
-            result = subprocess.run([*base, '-e', 'LD_DEBUG=libs', image, *args, *extra],
+            # Loader evidence must bypass the coordinator's bounded progress
+            # queue. glibc appends each process ID to this private per-invocation
+            # prefix, preserving child/Qt loads even when progress is truncated.
+            loader_prefix = name + '.loader'
+            result = subprocess.run([*base, '-e', 'LD_DEBUG=libs',
+                                     '-e', 'LD_DEBUG_OUTPUT=/work/' + loader_prefix,
+                                     image, *args, *extra],
                                     capture_output=True, text=True, timeout=300)
             (case / (name + '.log')).write_text(result.stdout + '\n' + result.stderr)
             assert result.returncode == 0, (name, result.stderr[-6000:], result.stdout)
+            loader_files = sorted(case.glob(loader_prefix + '.*'))
+            assert loader_files, ('Missing direct loader evidence', name)
+            loader_output = '\n'.join(path.read_text() for path in loader_files)
+            (case / (name + '.loader.log')).write_text(loader_output)
+            for path in loader_files:
+                path.unlink()
             private = []
-            for path in re.findall(r'calling init: (\S+)', result.stderr):
+            for path in re.findall(r'calling init: (\S+)', loader_output):
                 assert not Path(path).name.startswith(('libLLVM', 'libGL.', 'libGLX', 'libEGL', 'libgbm')), path
                 if Path(path).name not in LINUX_BASE:
                     assert ('/.installation.qt-worker/runtime/lib/' in path or path.startswith('/tmp/wpilib-csharp-app-')), path
