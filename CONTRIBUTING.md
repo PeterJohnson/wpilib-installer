@@ -114,7 +114,9 @@ and maintenance journeys.
 Use a fresh work directory. The harness creates a private D-Bus session and XDG
 settings directories, exercises the actual native application's accessible actions,
 and never saves the disposable proxy credentials. These packages are acceptance
-tooling, not additional installer runtime requirements.
+tooling, not additional installer runtime requirements. Cleanup waits for portal
+FUSE mounts to leave the private runtime directory after D-Bus exits. A cleanup
+timeout fails the check and preserves that directory for diagnosis.
 
 The Windows OS bridge harness uses Windows PowerShell 5.1 and UI Automation:
 

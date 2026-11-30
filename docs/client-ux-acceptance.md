@@ -58,10 +58,11 @@ reader and real keyboard input, not the application's automated-report commands.
    restoration. Include platform keyboard conventions and representative compose
    input; routed test events do not prove physical keyboard behavior.
 
-High-contrast rendering has managed light/dark captures and local Linux NativeAOT
-palette, X11/Wayland portal-transition and offline lifecycle checks. Cross-platform
-and actual Windows/macOS preference acceptance remain incomplete. Verify OS preference detection and
-changes while the application is open, readable text and control boundaries,
+High-contrast rendering passes native light/dark palette checks on Windows,
+macOS Intel/ARM and Linux. Live Windows dark/light/normal transitions and Linux
+X11/Wayland portal transitions also pass without restarting the application.
+Actual macOS preference changes remain untested. Complete desktop acceptance must
+verify readable text and control boundaries,
 visible keyboard focus, selected/disabled/error states, and populated reviews on
 both light and dark high-contrast settings where the OS provides them. Screenshots
 must show the actual state; ordinary dark mode is not high-contrast acceptance.
@@ -70,13 +71,21 @@ the current headless role/action probes.
 
 ## Remaining network and failure acceptance
 
-The disposable HTTPS/CONNECT fixture establishes client transport behavior. It
-does not establish compatibility with a deployment's PAC rules, integrated proxy
-authentication, TLS inspection, certificate deployment or administrative policy.
-Record the supported deployment configurations and exercise discovery, package
-downloads, retries, settings cancellation and offline maintenance in each. Reject
-unsupported configurations clearly instead of silently bypassing certificate or
-metadata verification.
+The selected deployment case is **school TLS inspection**. No school test
+environment is available, so add a controlled HTTPS-intercepting proxy with a
+school CA distinct from the origin CA. Exercise discovery, package downloads,
+retries, settings cancellation and offline maintenance. Trusted inspection
+certificates must work; untrusted, expired and wrong-host certificates must fail
+with actionable guidance. A trusted inspector must still be unable to alter signed
+metadata or package bytes without verification failing before installation changes.
+
+Existing managed loopback tests terminate CONNECT with a private CA; the native
+CONNECT fixture currently forwards encrypted traffic. Neither establishes the full
+native inspection lifecycle above. Representative fixture acceptance must be
+reported separately from validation against a particular school appliance,
+certificate deployment or administrative policy. PAC discovery and integrated
+proxy authentication remain unvalidated and are outside this selected acceptance
+case. No test may bypass certificate or metadata verification.
 
 Preparation cancellation is not interrupted-transaction recovery. Forced exit,
 worker failure, exhausted storage during mutation and reboot/replacement scenarios

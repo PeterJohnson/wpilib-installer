@@ -72,8 +72,9 @@ Missing assets must produce a specific request for compatible media or connectiv
 
 Inject termination before Qt starts, during extraction/removal, after Qt inventory
 writes, after worker exit, and during maintenance/state persistence. Also exercise
-worker nonzero exit, failed rollback, disk exhaustion during mutation and commit,
-reboot, concurrent launch, stale process identity, malformed records, modified user
+closed output consumers, front-end disconnection before/during mutation, worker
+nonzero exit, failed rollback, disk exhaustion during mutation and commit, reboot,
+concurrent launch, stale process identity, malformed records, modified user
 files, and Windows replacement/reboot behavior. Repeat relevant scenarios for
 fresh installation, upgrade, package removal and uninstall on all native targets.
 Verify both the recovered files and the next offline/online maintenance operation;

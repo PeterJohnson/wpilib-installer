@@ -149,11 +149,13 @@ overrides and restores the normal theme without restarting the application.
 A pinned framework patch adds Linux portal contrast reads/notifications and
 propagates Windows custom-palette changes. Report-only palette overrides support
 local screenshots; an isolated external Linux portal test exercises actual
-preference notifications and rendered window colors. Local Linux NativeAOT checks pass for populated reviews/settings, live portal
-transitions on both display backends, and offline lifecycle regression.
-Cross-platform palette rendering and real Windows/macOS preference changes are
-still pending; this is not a completed
-high-contrast release-acceptance claim.
+preference notifications and rendered window colors. Native palette checks pass
+on Windows, Linux and both macOS architectures. Live Windows settings checks
+exercise dark and light contrast schemes and restoration of the normal theme
+without restarting the application; the disposable runner's effective system
+settings are restored afterward. Linux portal transitions pass on both display
+backends. Actual macOS preference changes, physical keyboard focus and complete
+screen-reader journeys still require acceptance.
 
 ## UI language resources
 
@@ -204,17 +206,12 @@ The client carries a pinned Linux accessibility-name correction: unnamed layout
 containers no longer acquire implementation class names as user-facing labels.
 A real Orca probe verifies focused field and password-role announcements, rejects
 layout class names, and checks that the session password never reaches the reader
-log. The previous native build fails that new check; the corrected managed X11
-and native X11/Wayland checks pass locally. The native build also passes all 45
-offline lifecycle checks in a network-disabled container. The cross-platform and stock Desktop
-checkpoint is pending. This probe uses external AT-SPI focus/actions and a private
-null audio sink; complete screen-reader and physical-keyboard journeys remain
-required by the [UX acceptance gate](client-ux-acceptance.md).
-
-The preceding high-contrast native run passed Linux and both macOS architectures;
-its Windows palette/UIA checks passed, but the new live-settings harness aborted
-in `LocalFree` after a repeated Windows scheme query. A Windows-only diagnostic
-run reproduced heap corruption in that harness call. The short-lived test now
-copies scheme strings and retains native buffers until process exit, with
-original settings still restored in `finally`. The installer itself does not make
-that allocation/free call. Windows acceptance remains pending the corrected run.
+log. A negative-control native build fails the class-name check. The corrected native
+X11/Wayland probes pass, including generated labels and protected password
+semantics. Windows and both macOS architectures also pass their external OS bridge,
+palette, offline/online lifecycle, retained maintenance and uninstall checks. Stock
+Ubuntu 24.04.4 and 26.04.1 Desktop checks pass for the same Linux application:
+both X11 and Wayland speech probes, offline fixture installation/upgrades, and
+retained maintenance after deleting the original installer and bundles. The probes
+use external AT-SPI focus/actions and a private null audio sink; complete screen-reader and physical-keyboard journeys remain required
+by the [UX acceptance gate](client-ux-acceptance.md).
