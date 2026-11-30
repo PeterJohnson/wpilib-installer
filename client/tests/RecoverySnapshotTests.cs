@@ -26,6 +26,60 @@ internal static class RecoverySnapshotTests
     static string CopyPath(string directory, string name) =>
         Path.Combine(directory, "snapshot-data", Storage.Hash(Encoding.UTF8.GetBytes(name)));
 
+    static void VerifyStructureRecords()
+    {
+        using var work = new Workspace();
+        var root = Path.Combine(work.Path, "installation");
+        var child = Path.Combine(root, "empty");
+        var journal = Path.Combine(work.Path, "journal");
+        Directory.CreateDirectory(child);
+        Directory.CreateDirectory(journal);
+        void Metadata(string path, byte[] bytes)
+        {
+            if (OperatingSystem.IsWindows())
+                File.WriteAllBytes(path + ":snapshot-metadata", bytes);
+            else
+                RecoveryCopyTests.SetAttribute(path, "user.snapshot-metadata", bytes);
+        }
+        Metadata(root, [1, 2, 3]);
+        Metadata(child, [4, 5, 6]);
+        var paths = new[] { "empty" };
+        var estimate = RecoverySnapshot.StorageBytes(root, paths);
+        Metadata(child, new byte[1024]);
+        Require(
+            RecoverySnapshot.StorageBytes(root, paths) > estimate,
+            "directory metadata allocation included in storage review"
+        );
+        Metadata(child, [4, 5, 6]);
+        var digest = RecoverySnapshot.Create(root, journal, paths, CancellationToken.None);
+        var manifest = Storage.Object(Path.Combine(journal, "snapshot.json"));
+        Require(manifest["schema"]!.GetValue<int>() == 2, "versioned metadata snapshot");
+        Require(
+            JsonNode.DeepEquals(manifest["root"], RecoveryCopy.InspectStructure(root, false)),
+            "installation root metadata retained"
+        );
+        Require(
+            JsonNode.DeepEquals(
+                manifest["entries"]!["empty"],
+                RecoveryCopy.InspectStructure(child, false)
+            ),
+            "directory metadata values retained"
+        );
+        Metadata(child, [9]);
+        Reject(() => RecoverySnapshot.VerifyOriginal(root, journal, digest));
+        RecoverySnapshot.VerifySaved(journal, digest);
+        Metadata(child, [4, 5, 6]);
+        // Stream writes can change directory timestamps on Windows. A fresh
+        // snapshot separates the root-tamper check from that earlier mutation.
+        RecoverySnapshot.Remove(journal, digest);
+        digest = RecoverySnapshot.Create(root, journal, paths, CancellationToken.None);
+        Metadata(root, [8]);
+        Reject(() => RecoverySnapshot.VerifyOriginal(root, journal, digest));
+        RecoverySnapshot.VerifySaved(journal, digest);
+        RecoverySnapshot.Remove(journal, digest);
+        Require(Directory.Exists(child), "snapshot cleanup cannot delete installed directories");
+    }
+
     public static void Run()
     {
         using var work = new Workspace();
@@ -135,6 +189,7 @@ internal static class RecoverySnapshotTests
                 && paths.Contains(".wpilib-manager.json"),
             "package and maintenance ancestors captured"
         );
+        VerifyStructureRecords();
         Console.WriteLine(
             "Passed actual preimages, structure, backup storage, cancellation, tamper rejection and conservative snapshot cleanup contracts"
         );

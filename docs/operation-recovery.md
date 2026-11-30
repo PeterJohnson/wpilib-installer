@@ -213,8 +213,8 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 3`, binding the backup manifest as well as completion
-proofs. A pending journal with an earlier proof version remains
+New intents use `proof_version: 4`, binding directory/link metadata and the
+installation root in the backup manifest as well as completion proofs. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its
 current files. This changes pending-operation evidence only, not installed-state,
 package, cache or repository formats. Focused contracts reject incomplete workers,
@@ -436,8 +436,8 @@ Journal preparation now captures affected package paths, the complete current Qt
 maintenance tree, manager state, and destinations of staged maintenance assets.
 Regular files receive independent copies named by a digest of their relative path
 inside `snapshot-data`; `snapshot.json` records their verified bytes and metadata.
-It also records absent paths, directory modes and link targets without traversing
-links. It includes ancestor structure and bounds enumeration to 200,000 entries
+It also records absent paths and the directory/link metadata described below,
+without traversing links. It includes ancestor structure and bounds enumeration to 200,000 entries
 and the manifest to 64 MiB, checking growth before final serialization.
 
 The intent binds the manifest digest. Preparation verifies the original paths
@@ -489,8 +489,8 @@ manifests, independent backups, cancellation, and preserving changed or unknown
 cleanup leftovers with their mapping. Those probes test the final cleanup code;
 the packaged lifecycle binaries above are from the preceding revision.
 
-Snapshotting does not enable partial-operation repair. Full directory/link metadata,
-Windows registration, preservation of post-failure user changes, resumable restore,
+Snapshotting does not enable partial-operation repair. Applying captured directory/link
+metadata, Windows registration, preservation of post-failure user changes, resumable restore,
 and the remaining storage-fault/reboot/durability matrix are still required. The
 only recovery actions remain verified preparation discard and completed-operation
 commit; a partial or ambiguous Qt mutation remains blocked.
@@ -526,11 +526,33 @@ claiming an atomic snapshot of concurrently modified Unix paths. Access time,
 filesystem identity, Windows SACLs, Windows extended attributes and other
 filesystem-specific features are outside this contract.
 
-Local Linux structure contracts pass. Cross-platform NativeAOT checks are pending.
-This primitive is not yet connected to journal structure records or restore;
-those records still hold directory modes and link targets only. Root-directory
-metadata, applying metadata after child restoration, external Windows registration,
-post-failure user changes and resumable repair remain integration work.
+Focused NativeAOT capture checks pass on all four targets: six structure checks on
+Linux and seven on each macOS/Windows target, alongside the existing file-copy and
+snapshot contracts. Linux and both macOS targets pass at `d802f1e` in
+[run 46404558294](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46404558294).
+That run's Windows fixture incorrectly used the file timestamp API on a directory;
+the test-only correction at `67be91b` passes the
+[Windows retry](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46404862784).
+Downloaded reports confirm the counts. Tests inspect real directory attributes,
+ACL values and streams; detect metadata changes; and cover relative, dangling and
+directory symbolic links, Windows junctions, cancellation and wrong object types.
+
+Journal preparation now stores these values in snapshot schema 2, including the
+installation root (or its absence). Storage review includes their encoded size.
+Original-state verification compares the captured root and directory/link records,
+so changing metadata also invalidates preparation discard. A pending older journal
+remains blocked; it cannot acquire missing pre-operation metadata by inspecting an
+already interrupted installation. Local managed integration contracts pass. The
+packaged Linux manager passes eight interruption scenarios, including prepared
+update discard with root/nested-directory metadata tamper rejection, four
+maintenance-tamper and two backup-tamper rejections, and retained maintenance after
+removing original downloads (application SHA-256
+`08b130b64bd61a76550b9dd80d596dd10a93b00963e58a2d3dfe2597392b102c`).
+Cross-platform packaged integration acceptance is pending.
+
+This enables metadata capture, not restoration. Applying metadata after child
+restoration, external Windows registration, post-failure user changes and resumable
+repair remain integration work.
 
 ## Recovery classification
 

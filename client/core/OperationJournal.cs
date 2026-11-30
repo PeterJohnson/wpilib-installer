@@ -20,8 +20,8 @@ internal sealed class OperationJournal : IDisposable
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Earlier pending journals did not bind Qt settings/resources and stay blocked.
-    const int ProofVersion = 3;
+    // Earlier pending journals lack directory/link metadata and stay blocked.
+    const int ProofVersion = 4;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;

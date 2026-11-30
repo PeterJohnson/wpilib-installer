@@ -119,6 +119,28 @@ def check(a):
             assert restored['can_finish'] and restored['plan_id'] == original_status['plan_id'], restored
         report['snapshot_tamper_rejections'] = 2
 
+    def reject_changed_directory_metadata(root, original_status, label):
+        """Prepared recovery must bind both root and nested directory metadata."""
+        directory = root.parent / ('.' + root.name + '.operation')
+        manifest = json.loads((directory / 'snapshot.json').read_text())
+        assert manifest['schema'] == 2 and manifest['root']['kind'] == 'directory'
+        assert manifest['entries']['installerResources']['kind'] == 'directory'
+        for index, path in enumerate((root, root / 'installerResources')):
+            original = path.stat()
+            name = label + f'-directory-metadata-{index}'
+            try:
+                os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns + 1000000000))
+                changed = invoke(app, root, ['--command', 'recovery-status'], name)
+                assert changed['pending'] and not changed['can_recover'], changed
+                invoke(app, root, ['--command', 'recover', '--expected-plan', original_status['plan_id'],
+                                  '--confirm-recovery'], name + '-apply', expect=False)
+            finally:
+                os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+            restored = invoke(app, root, ['--command', 'recovery-status'], name + '-restored')
+            assert restored['can_recover'] and restored['action'] == 'discard', restored
+            assert restored['plan_id'] == original_status['plan_id'], restored
+        report['directory_metadata_tamper_rejections'] = 2
+
     def reject_changed_macos_metadata(root, original_status, label):
         if sys.platform != 'darwin':
             return
@@ -184,7 +206,7 @@ def check(a):
     try:
         for operation, checkpoint in [('install', 'prepared'), ('install', 'started'),
                                       ('install', 'completed'), ('install', 'saved-application'),
-                                      ('update', 'completed'), ('remove', 'completed'),
+                                      ('update', 'prepared'), ('update', 'completed'), ('remove', 'completed'),
                                       ('uninstall', 'state-saved')]:
             label = operation + '-' + checkpoint
             data = work / label
@@ -241,6 +263,8 @@ def check(a):
                 assert status['can_recover']
                 if operation in ('install', 'update') and checkpoint == 'completed':
                     reject_changed_macos_metadata(root, status, label)
+                if operation == 'update' and checkpoint == 'prepared':
+                    reject_changed_directory_metadata(root, status, label)
                 if operation == 'update' and checkpoint == 'completed':
                     reject_changed_snapshot(root, status, label)
                 if operation == 'install' and checkpoint == 'completed':
@@ -255,12 +279,14 @@ def check(a):
                                            '--confirm-recovery'], label + '-recover')
                 assert result['recovered']
                 assert not invoke(app, root, ['--command', 'recovery-status'], label + '-clear')['pending']
-                if checkpoint == 'prepared':
+                if checkpoint == 'prepared' and operation == 'install':
                     assert not root.exists(), 'Preparation recovery created an installation'
                 else:
                     state = verify_payloads(root)
                     if before:
                         assert state['offline_registry'] == before['offline_registry']
+                    if checkpoint == 'prepared':
+                        assert state == before, 'Discarding update preparation changed manager state'
                     if operation == 'uninstall':
                         assert not state['packages']
                     retained = executable(root)

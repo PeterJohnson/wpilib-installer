@@ -4,8 +4,8 @@ using System.Text.Json.Nodes;
 namespace Wpilib.Installer;
 
 // Pre-operation regular-file copies. This is deliberately not a restore engine:
-// directory/link metadata and external OS state still need a complete restore
-// contract before a partial transaction can be repaired.
+// applying directory/link metadata and external OS state still need a complete
+// restore contract before a partial transaction can be repaired.
 internal static class RecoverySnapshot
 {
     const string Manifest = "snapshot.json";
@@ -52,27 +52,15 @@ internal static class RecoverySnapshot
         return names.ToArray();
     }
 
-    static JsonObject Structure(string path)
+    static JsonObject Structure(string path, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (RecoveryFiles.Attributes(path) is not { } attributes)
             return new JsonObject { ["kind"] = "absent" };
         if ((attributes & FileAttributes.ReparsePoint) != 0)
-        {
-            // Record the link itself. Never traverse a link or interpret its
-            // target as a path to back up, delete, or restore.
-            var target = new FileInfo(path).LinkTarget;
-            Archive.Require(
-                target is not null && target.Length <= 32768,
-                "Unsupported recovery reparse point"
-            );
-            return new JsonObject { ["kind"] = "link", ["target"] = target };
-        }
+            return RecoveryCopy.InspectStructure(path, link: true, token);
         if ((attributes & FileAttributes.Directory) != 0)
-            return new JsonObject
-            {
-                ["kind"] = "directory",
-                ["mode"] = OperatingSystem.IsWindows() ? null : (int)File.GetUnixFileMode(path),
-            };
+            return RecoveryCopy.InspectStructure(path, link: false, token);
         return new JsonObject { ["kind"] = "file" };
     }
 
@@ -82,14 +70,15 @@ internal static class RecoverySnapshot
         CancellationToken token = default
     )
     {
-        long total = 8192;
+        RecoveryFiles.Directory(root);
+        long total = 8192 + Archive.Canonical(Structure(root, token)).Length;
         int count = 0;
         foreach (var name in paths)
         {
             token.ThrowIfCancellationRequested();
             Archive.Require(++count <= EntryLimit, "Too many recovery snapshot entries");
             var path = RecoveryFiles.Under(root, name);
-            var structure = Structure(path);
+            var structure = Structure(path, token);
             total = checked(
                 total
                 + 1024
@@ -109,6 +98,8 @@ internal static class RecoverySnapshot
         CancellationToken token
     )
     {
+        RecoveryFiles.Directory(root);
+        var rootRecord = Structure(root, token);
         var entries = new JsonObject();
         string? digest = null;
         var data = RecoveryFiles.Under(directory, Data);
@@ -122,7 +113,7 @@ internal static class RecoverySnapshot
             Directory.CreateDirectory(data, (UnixFileMode)448);
         try
         {
-            long manifestBytes = 64;
+            long manifestBytes = 64 + Archive.Canonical(rootRecord).Length;
             foreach (var name in paths.Order(StringComparer.Ordinal))
             {
                 token.ThrowIfCancellationRequested();
@@ -131,7 +122,7 @@ internal static class RecoverySnapshot
                     "Invalid recovery snapshot paths"
                 );
                 var path = RecoveryFiles.Under(root, name);
-                var entry = Structure(path);
+                var entry = Structure(path, token);
                 entries.Add(name, entry);
                 if (Files.Text(entry["kind"]) == "file")
                     entry["record"] = RecoveryCopy.Create(path, CopyPath(directory, name), token);
@@ -146,12 +137,19 @@ internal static class RecoverySnapshot
                     "Recovery snapshot manifest exceeds 64 MiB"
                 );
             }
-            var bytes = Archive.Canonical(new JsonObject { ["schema"] = 1, ["entries"] = entries });
+            var bytes = Archive.Canonical(
+                new JsonObject
+                {
+                    ["schema"] = 2,
+                    ["root"] = rootRecord,
+                    ["entries"] = entries,
+                }
+            );
             Archive.Require(bytes.Length <= Limit, "Recovery snapshot manifest exceeds 64 MiB");
             digest = Storage.Hash(bytes);
             DurableFile.DirectoryBarrier(data);
             DurableFile.Write(RecoveryFiles.Under(directory, Manifest), bytes);
-            VerifyOriginal(root, entries, token);
+            VerifyOriginal(root, rootRecord, entries, token);
             return digest;
         }
         catch
@@ -165,7 +163,7 @@ internal static class RecoverySnapshot
         }
     }
 
-    static JsonObject Load(string directory, string digest)
+    static (JsonObject Root, JsonObject Entries) Load(string directory, string digest)
     {
         var path = RecoveryFiles.Under(directory, Manifest);
         Files.RejectLink(path);
@@ -173,33 +171,55 @@ internal static class RecoverySnapshot
         Archive.Require(Storage.Hash(bytes) == digest, "Recovery snapshot manifest changed");
         var manifest = Storage.Object(bytes);
         Archive.Require(
-            manifest.Count == 2
-                && manifest["schema"]?.GetValue<int>() == 1
+            manifest.Count == 3
+                && manifest["schema"]?.GetValue<int>() == 2
+                && manifest["root"] is JsonObject
                 && manifest["entries"] is JsonObject,
             "Invalid recovery snapshot manifest"
         );
         var entries = manifest["entries"]!.AsObject();
         Archive.Require(entries.Count <= EntryLimit, "Too many recovery snapshot entries");
+        var rootRecord = manifest["root"]!.AsObject();
+        ValidateStructure(rootRecord);
+        Archive.Require(
+            Files.Text(rootRecord["kind"]) is "absent" or "directory",
+            "Invalid recovery root metadata"
+        );
         foreach (var (name, value) in entries)
         {
             Files.Safe(name);
-            var entry = value?.AsObject() ?? throw new IOException("Missing snapshot entry");
-            var kind = Files.Text(entry["kind"]);
-            Archive.Require(
-                kind switch
-                {
-                    "absent" => entry.Count == 1,
-                    "directory" => entry.Count == 2 && entry.ContainsKey("mode"),
-                    "link" => entry.Count == 2
-                        && entry["target"] is JsonValue
-                        && Files.Text(entry["target"]).Length <= 32768,
-                    "file" => entry.Count == 2 && entry["record"] is JsonObject,
-                    _ => false,
-                },
-                "Invalid recovery snapshot entry"
-            );
+            ValidateStructure(value?.AsObject() ?? throw new IOException("Missing snapshot entry"));
         }
-        return entries;
+        return (rootRecord, entries);
+    }
+
+    static void ValidateStructure(JsonObject entry)
+    {
+        var kind = Files.Text(entry["kind"]);
+        string platform =
+            OperatingSystem.IsWindows() ? "windows"
+            : OperatingSystem.IsMacOS() ? "macos"
+            : "linux";
+        bool metadata =
+            entry["platform"] is JsonValue tag
+            && tag.TryGetValue<string>(out var actual)
+            && actual == platform
+            && entry["metadata"] is JsonObject;
+        Archive.Require(
+            kind switch
+            {
+                "absent" => entry.Count == 1,
+                "directory" => entry.Count == 3 && metadata,
+                "link" when OperatingSystem.IsWindows() => entry.Count == 3 && metadata,
+                "link" => entry.Count == 4
+                    && metadata
+                    && entry["target"] is JsonValue
+                    && Files.Text(entry["target"]).Length <= 32768,
+                "file" => entry.Count == 2 && entry["record"] is JsonObject,
+                _ => false,
+            },
+            "Invalid recovery snapshot entry"
+        );
     }
 
     public static void VerifySaved(
@@ -208,7 +228,7 @@ internal static class RecoverySnapshot
         CancellationToken token = default
     )
     {
-        var entries = Load(directory, digest);
+        var (_, entries) = Load(directory, digest);
         foreach (var (name, entry) in entries)
         {
             token.ThrowIfCancellationRequested();
@@ -222,10 +242,24 @@ internal static class RecoverySnapshot
         string directory,
         string digest,
         CancellationToken token = default
-    ) => VerifyOriginal(root, Load(directory, digest), token);
-
-    static void VerifyOriginal(string root, JsonObject entries, CancellationToken token)
+    )
     {
+        var (rootRecord, entries) = Load(directory, digest);
+        VerifyOriginal(root, rootRecord, entries, token);
+    }
+
+    static void VerifyOriginal(
+        string root,
+        JsonObject rootRecord,
+        JsonObject entries,
+        CancellationToken token
+    )
+    {
+        RecoveryFiles.Directory(root);
+        Archive.Require(
+            JsonNode.DeepEquals(rootRecord, Structure(root, token)),
+            "Installation root changed while preparing recovery data"
+        );
         foreach (var (name, value) in entries)
         {
             token.ThrowIfCancellationRequested();
@@ -235,7 +269,7 @@ internal static class RecoverySnapshot
                 RecoveryCopy.Verify(path, entry["record"]!.AsObject(), token);
             else
                 Archive.Require(
-                    JsonNode.DeepEquals(entry, Structure(path)),
+                    JsonNode.DeepEquals(entry, Structure(path, token)),
                     "Installation structure changed while preparing recovery data: " + name
                 );
         }
@@ -244,7 +278,7 @@ internal static class RecoverySnapshot
     public static void Remove(string directory, string digest)
     {
         // A corrupt manifest cannot authorize cleanup of any backup file.
-        var entries = Load(directory, digest);
+        var (_, entries) = Load(directory, digest);
         RemoveCopies(directory, entries);
         RemoveManifest(directory, digest);
     }

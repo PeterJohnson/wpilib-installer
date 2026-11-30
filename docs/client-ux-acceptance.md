@@ -124,8 +124,12 @@ acceptance passes on all four targets at `53f34d3`, including snapshot-tamper
 rejection, offline-to-online updates, school TLS inspection and real Elastic and
 AdvantageScope maintenance after deleting original downloads. The cleanup-only
 change at `8f93e6f` separately passes the four-target NativeAOT snapshot contracts;
-see the recovery design for exact revisions, hashes and suite scope. No
-partial-operation restore action is enabled, and those recovery gates remain open.
+see the recovery design for exact revisions, hashes and suite scope. The subsequent
+directory/link metadata capture primitive passes focused NativeAOT checks on all
+four targets. Its journal integration now also binds installation-root metadata;
+local packaged acceptance passes eight interruption scenarios and rejects changes
+to root/nested-directory metadata. Cross-platform integration acceptance is pending.
+No partial-operation restore action is enabled, and those recovery gates remain open.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a

@@ -322,6 +322,7 @@ internal static class OperationJournalTests
                 "resource-directory",
                 "engine-deleted",
                 "proof-version",
+                "earlier-proof",
             }
         )
         {
@@ -359,9 +360,13 @@ internal static class OperationJournalTests
                     File.Delete(fixture.QtExecutable);
                     break;
                 case "proof-version":
+                case "earlier-proof":
                     var path = Path.Combine(fixture.Journal, "intent.json");
                     var value = Storage.Object(path);
-                    value["body"]!.AsObject().Remove("proof_version");
+                    if (change == "earlier-proof")
+                        value["body"]!["proof_version"] = 3;
+                    else
+                        value["body"]!.AsObject().Remove("proof_version");
                     value["sha256"] = Storage.Hash(Archive.Canonical(value["body"]!));
                     Storage.Write(path, Archive.Canonical(value));
                     break;
