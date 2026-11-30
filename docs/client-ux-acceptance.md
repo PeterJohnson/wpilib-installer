@@ -86,9 +86,10 @@ with actionable guidance. A trusted inspector must still be unable to alter sign
 metadata or package bytes without verification failing before installation changes.
 
 The school-inspection harness terminates CONNECT with an independent CA and
-validates its upstream TLS connection. Its eleven native lifecycle checks pass locally
-on Linux; the Windows/macOS/Linux CI checkpoint is pending. Existing forwarding
-proxy tests remain separate. Representative fixture acceptance must be reported
+validates its upstream TLS connection. Its eleven lifecycle checks pass in NativeAOT
+on Windows, Linux and both macOS architectures, using the application's additional
+public-CA setting. Existing forwarding proxy tests remain separate. Representative
+fixture acceptance must be reported
 separately from validation against a particular school appliance,
 certificate deployment or administrative policy. PAC discovery and integrated
 proxy authentication remain unvalidated and are outside this selected acceptance
