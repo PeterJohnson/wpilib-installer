@@ -218,8 +218,8 @@ package, cache or repository formats. Focused contracts reject incomplete worker
 changed settings/resources, added or deleted resource entries, links, and obsolete
 proofs. The native lifecycle harness also edits actual Qt settings, resources and
 data after interruption and requires recovery to reject every changed state before
-allowing recovery of the restored fixture. Native acceptance of this extension is
-pending; the checkpoint table below records the earlier application.
+allowing recovery of the restored fixture. This extension passes the four-platform
+maintenance-state proof checkpoint recorded below.
 
 `--command recovery-status --root PATH` inspects without changing the installation.
 It reports `pending`, `phase`, `action`, `can_recover`, explanatory `message`, and a
@@ -286,7 +286,9 @@ watchdog recovery invalidates acceptance. Local non-CI isolation is unchanged.
 
 ## Native checkpoint evidence
 
-Application changes are at `ea13fe5`. Later commits change only acceptance tooling.
+The initial recovery checkpoint's application changes are at `ea13fe5`; its
+subsequent fixes changed acceptance tooling. The stronger maintenance-state proof
+has a separate checkpoint below.
 The two macOS jobs completed successfully before the containing run's superseded
 Windows job was canceled. The original Linux job exposed the loader-evidence
 harness problem described above; its targeted rerun passes.
@@ -305,6 +307,27 @@ contracts. The recovery review is captured at normal/minimum sizes and checked f
 keyboard traversal and non-mutating dismissal. Downloaded reports agree on the
 application hash within each target. This establishes the bounded process-death
 recovery above, not the remaining full interruption matrix below.
+
+### Maintenance-state proof checkpoint
+
+The [complete client matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46375047679)
+passes at `7c4932e` on Windows x64, Linux x64, macOS ARM64 and macOS Intel.
+Each target passes the seven actual-Qt interruption scenarios plus four additional
+rejections after changing saved Qt configuration, network settings, component
+resources and maintenance data. Restoring the test bytes permits recovery and
+subsequent retained maintenance. Core contracts additionally reject missing
+required files, changed resource membership, links, nonexecutable workers and
+older proof formats.
+
+Downloaded reports confirm all 45 offline, 69 online, eleven school TLS-inspection,
+18/12 sidecar and 39 trust checks pass, with a consistent application hash across
+each target's lifecycle reports. Linux also passes 13 headless checks each on Ubuntu
+22.04, 24.04, 26.04 and Debian 12. Local focused/full core contracts and packaged
+Linux recovery pass before this CI checkpoint. SDK/editor packaging and clean
+Desktop suites were not rerun for this proof-only change. School TLS coverage uses
+the controlled inspection fixture, not a school appliance. This checkpoint does
+not establish partial-mutation repair, signed macOS xattr verification or power-loss
+recovery.
 
 ## Recovery classification
 
