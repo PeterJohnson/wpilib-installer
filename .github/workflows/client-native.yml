@@ -35,6 +35,9 @@ jobs:
       - name: Verify macOS offline coordinator IPC and denied IP networking
         if: runner.os == 'macOS'
         run: python -m installer_tooling.client_isolation
+      - name: Verify Windows offline isolation and watchdog restoration
+        if: runner.os == 'Windows'
+        run: python -m unittest -v tests.test_windows_ci_firewall
       - name: Verify core planning and license contracts
         run: dotnet run --project client/tests/Tests.csproj -c Release
       - if: runner.os == 'Linux'
