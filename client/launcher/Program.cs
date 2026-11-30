@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
+using Wpilib.Installer.Launcher;
 
 // One public executable; native GUI libraries and Qt stay in a private per-run directory.
 // Fresh extraction avoids treating a writable persistent executable cache as trusted.
@@ -82,10 +83,26 @@ try
         command.ArgumentList.Add(arg);
     }
     using var child = Process.Start(command)!;
-    var stdout = child.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput());
-    var stderr = child.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError());
+    var stdout = ProcessOutput.Forward(
+        child.StandardOutput.BaseStream,
+        Console.OpenStandardOutput()
+    );
+    var stderr = ProcessOutput.Forward(child.StandardError.BaseStream, Console.OpenStandardError());
     await child.WaitForExitAsync();
-    await Task.WhenAll(stdout, stderr);
+    var delivery = await Task.WhenAll(stdout, stderr);
+    if (delivery.Any(error => error is not null))
+    {
+        try
+        {
+            // Do not describe an output failure as an interrupted installation.
+            // The child has already finished and committed its own result.
+            Console.Error.WriteLine(
+                $"The application finished with exit code {child.ExitCode}, but its output could not be delivered. Check the installation before repeating package changes."
+            );
+        }
+        catch (IOException) { }
+        return child.ExitCode == 0 ? 1 : child.ExitCode;
+    }
     return child.ExitCode;
 }
 finally

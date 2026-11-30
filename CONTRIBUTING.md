@@ -207,6 +207,15 @@ terminates only its own manager child, and allows Qt to exit after releasing the
 controlled request. It verifies lock ownership during repository loading, not
 recovery from interrupted package mutation. Native CI runs it on every target.
 
+For launcher output handling, `python tools/check_launcher_output.py --work
+build/launcher-output --report build/launcher-output/report.json` builds the real
+NativeAOT launcher around a bounded synthetic native child. It checks normal
+forwarding, preserved child errors, disconnected readers, and simulated failed
+writers; Linux also uses `/dev/full` for a real full-output-device case. The
+`launcher-output.yml` matrix runs these focused checks without rebuilding Qt or
+package fixtures. Dispatch it through the existing client workflow with
+`gh workflow run client.yml -f launcher_output=true -f platform=all`. This tests launcher transport, not installation or GUI behavior.
+
 For a repeatable preview comparison, use the same signed bundle, selection and matching trust bootstrap with both applications:
 
 ```sh
@@ -297,6 +306,7 @@ for client-only edits or prose-only root documentation changes.
 
 | Workflow | Role |
 | --- | --- |
+| `launcher-output.yml` | NativeAOT launcher forwarding, failed/disconnected output consumers and preserved child exit codes with a bounded synthetic child; no package rebuilds. |
 | `client-ui.yml` | Managed compilation, formatting, core contracts and Linux startup/minimum-size screenshots; no Qt fixture or NativeAOT publish. |
 | `client.yml` / `client-native.yml` | Four NativeAOT client builds and full synthetic acceptance; clean Desktop checks depend only on the Linux job. Manual runs can select one platform and omit Desktop VMs. |
 | `editor-packages.yml` | Real editor lifecycle on all four targets, with an optional single-platform dispatch. UI C# edits alone do not select it. |

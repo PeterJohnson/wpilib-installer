@@ -61,6 +61,57 @@ history, expired online metadata, or an unreviewed newer plan. Recovery that nee
 another package mutation requires authenticated inputs and a new explicit review.
 Finalizing an already completed operation must not fetch newer packages.
 
+## Coordinator implementation constraints
+
+Launch the coordinator through the retained/public application so it owns a fresh
+private extraction. Starting it directly from the GUI's extracted directory would
+let the GUI's launcher delete libraries/resources that the coordinator still
+needs. The launcher must wait for its coordinator child before removing that
+extraction. This preserves single-application delivery and avoids trusting an
+unverified persistent executable cache.
+
+Use a bounded, versioned, current-user IPC channel for the operation request,
+progress, result and cancellation. Do not put proxy passwords in arguments,
+journals or log frames. Preserve lazy network initialization: reading credentials,
+settings or a missing additional CA file merely to launch an offline operation
+would regress retained offline maintenance. A configured in-memory session must
+be transferred without silently replacing it with different on-disk settings.
+
+Make the apply handoff explicit. During preparation, disconnection or cancellation
+must stop before mutation. Before Qt starts, the coordinator requests permission
+to cross the apply boundary; the front end atomically checks cancellation, disables
+further cancellation, and acknowledges the already reviewed operation. An absent
+acknowledgment must not start Qt. Once acknowledged, front-end loss must not stop
+Qt, inventory verification or state persistence. Acknowledgment conveys the user's
+existing consent; the coordinator still verifies the approved plan and licenses.
+It cannot accept a replacement plan merely because the channel is authenticated.
+
+Treat output delivery separately from operation success. A closed reader, failed
+progress callback or full logging channel must not stop draining Qt's pipes or
+release the installation lease before Qt exits. Keep progress queues bounded;
+diagnostics may be truncated with an explicit notice, but result/journal writes
+must not silently disappear. The launcher now drains child output after a destination write failure and reports
+output-delivery failure after the child exits. This prevents a full redirected
+log file from stalling the child. It returns a nonzero delivery status without
+claiming that package mutation failed. The coordinator still needs its own bounded
+protocol and independent result persistence; launcher output is not that protocol.
+
+A local diagnostic using the previous launcher completed 4 MiB with both a normal
+reader and a closed reader. Redirecting to Linux `/dev/full` reproduced a stall:
+the child could not complete its output and exited only when the test deadline
+terminated it. Do not generalize the closed-reader success to every output error.
+The fix passes eight focused Linux NativeAOT launcher checks, including real full
+stdout/stderr devices. A packaged Linux offline install with a full log destination
+also completes, verifies its payload, retains the updated manager and successfully
+uninstalls through that retained manager with networking disabled (application
+SHA-256 `26e8e8b657d6612fc9d96d81371d7dbea4f0227bd626cf5d4873654694e1fa84`).
+The focused cross-platform launcher matrix is pending; it is separate from the
+full client matrix for the preceding worker-lease checkpoint.
+
+These constraints are not implemented coordinator behavior yet. Validate their
+failure cases before connecting a coordinator to the GUI/CLI, and retain the
+existing cancellation, retry, network-privacy and maintenance acceptance checks.
+
 ## Recovery classification
 
 On restart, first establish that no coordinator or Qt worker can still mutate the

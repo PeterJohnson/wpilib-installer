@@ -1,0 +1,67 @@
+name: Launcher output acceptance
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        default: all
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Native target to validate
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
+  push:
+    branches: [main]
+    paths:
+      - 'client/launcher/**'
+      - 'client/launcher-tests/**'
+      - 'client/global.json'
+      - 'tools/check_launcher_output.py'
+      - '.github/workflows/launcher-output.yml'
+  pull_request:
+    paths:
+      - 'client/launcher/**'
+      - 'client/launcher-tests/**'
+      - 'client/global.json'
+      - 'tools/check_launcher_output.py'
+      - '.github/workflows/launcher-output.yml'
+concurrency:
+  group: ${{ github.workflow }}-launcher-output-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15-intel","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - name: Prepare native Linux compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        working-directory: client
+        run: |
+          dotnet tool restore
+          dotnet csharpier check .
+      - name: Exercise actual native launcher with bounded output fixture
+        run: python tools/check_launcher_output.py --work build/launcher-output --report build/launcher-output/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launcher-output-${{ matrix.os }}
+          path: build/launcher-output/report.json
+          if-no-files-found: warn
