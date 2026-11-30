@@ -92,13 +92,13 @@ def launch_arguments(args):
                     else 'wpilib-manager')
             manager = REPO / 'build/client/download' / name
         env['WPILIB_MANAGER_APPLICATION'] = str(require_file(manager))
-        bundle = args.bundle
-        if bundle is None:
-            candidates = list((REPO / 'build/client-fixture/baseline').glob('*.zip'))
-            if len(candidates) != 1:
-                raise ValueError('Pass --bundle with the signed bundle matching --assets and --manager.')
-            bundle = candidates[0]
         if not args.maintenance_action:
+            bundle = args.bundle
+            if bundle is None:
+                candidates = list((REPO / 'build/client-fixture/baseline').glob('*.zip'))
+                if len(candidates) != 1:
+                    raise ValueError('Pass --bundle with the signed bundle matching --assets and --manager.')
+                bundle = candidates[0]
             command += ['--bundle', str(require_file(bundle))]
         for package in args.package:
             command += ['--package', package]

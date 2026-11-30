@@ -802,6 +802,12 @@ internal static class OperationJournalTests
                         && (int?)key.GetValue("NoModify") == 0,
                     "Recovery did not publish public maintenance entry points"
                 );
+                // The original download was deliberately deleted above. Later
+                // maintenance must stage the independently retained application.
+                Environment.SetEnvironmentVariable(
+                    "WPILIB_MANAGER_APPLICATION",
+                    Installation.AppPath(fixture.Root)
+                );
                 using var upgrade = fixture.PrepareExisting();
                 Require(
                     Files.Text(fixture.Inspect()["action"]) == "discard",

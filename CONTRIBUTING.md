@@ -70,6 +70,13 @@ same preparation/apply boundary.
 To retain a populated catalog, use `--ui-command verify,install` with
 `--cancel-on 'Verifying offline bundle metadata'` and select a package.
 
+To exercise an OS maintenance entry, pass `--maintenance-action modify` or
+`--maintenance-action uninstall` with `--root` naming an existing disposable
+installation, matching `--assets`/`--manager`, and a `--report` path. No original
+bundle is needed; the entry reads local inventory. The uninstall review cancels
+in report mode. Windows native acceptance separately launches the command stored
+in the actual owned uninstall registration after deleting the original media.
+
 Interactive Apply performs real operations in that disposable installation. Automated
 `--report` reviews cancel without accepting changes. A modifying operation retains
 the supplied **previously packaged** manager, not the current managed build. Native

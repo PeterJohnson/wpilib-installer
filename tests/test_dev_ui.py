@@ -35,15 +35,16 @@ class DevUiTests(unittest.TestCase):
             self.assertNotIn('--accept-licenses', command)
             self.assertFalse((root / 'installation').exists())
 
-    def test_maintenance_entry_uses_local_inventory_without_test_commands(self):
+    def test_maintenance_entry_uses_local_inventory_without_original_media(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name in ('bootstrap.json', 'engine.zip', 'runtime.zip', 'manager', 'bundle.zip'):
+            for name in ('bootstrap.json', 'engine.zip', 'runtime.zip', 'manager'):
                 (root / name).touch()
-            command, _, _ = launch_arguments(arguments([
-                '--work', tmp, '--assets', tmp, '--manager', str(root / 'manager'),
-                '--root', str(root / 'installed'), '--bundle', str(root / 'bundle.zip'),
-                '--report', str(root / 'ui.json'), '--maintenance-action', 'uninstall']))
+            with patch('tools.dev_ui.Path.glob', return_value=[]):
+                command, _, _ = launch_arguments(arguments([
+                    '--work', tmp, '--assets', tmp, '--manager', str(root / 'manager'),
+                    '--root', str(root / 'installed'), '--report', str(root / 'ui.json'),
+                    '--maintenance-action', 'uninstall']))
             self.assertIn('--maintenance-action', command)
             self.assertNotIn('--ui-test-command', command)
             self.assertNotIn('--bundle', command)
