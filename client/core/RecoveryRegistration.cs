@@ -16,7 +16,7 @@ internal static class RecoveryRegistration
     const int ValueLimit = 16 * 1024 * 1024;
     const int TotalLimit = 64 * 1024 * 1024;
     const int SecurityLimit = 1024 * 1024;
-    const int ValueCountLimit = 1024;
+    internal const int ValueCountLimit = 1024;
     const int NameLimit = 16383;
     static readonly UnicodeEncoding StrictUtf16 = new(false, false, true);
 

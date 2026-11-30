@@ -18,5 +18,9 @@
         />
         <Compile Include="../tests/RecoveryStructureTests.cs" Link="RecoveryStructureTests.cs" />
         <Compile Include="../tests/RecoverySnapshotTests.cs" Link="RecoverySnapshotTests.cs" />
+        <Compile Include="../tests/QtSavedVariablesTests.cs" Link="QtSavedVariablesTests.cs" />
+        <Compile Include="../tests/OperationJournalTests.cs" Link="OperationJournalTests.cs" />
+        <Compile Include="../tests/MacMetadataTests.cs" Link="MacMetadataTests.cs" />
+        <Compile Include="../tests/MaintenanceEntryTests.cs" Link="MaintenanceEntryTests.cs" />
     </ItemGroup>
 </Project>

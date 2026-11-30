@@ -1,4 +1,4 @@
-name: Recovery copy acceptance
+name: Recovery native contracts
 on:
   workflow_call:
     inputs:
@@ -17,6 +17,10 @@ on:
     paths:
       - 'client/core/RecoveryCopy*'
       - 'client/core/RecoveryRegistration.cs'
+      - 'client/core/OperationJournal.cs'
+      - 'client/core/QtRegistration.cs'
+      - 'client/core/QtSavedVariables.cs'
+      - 'client/core/MaintenanceRegistration.cs'
       - 'client/core/RecoverySnapshot.cs'
       - 'client/core/DurableFile.cs'
       - 'client/core/Core.csproj'
@@ -24,6 +28,10 @@ on:
       - 'client/tests/RecoverySnapshotTests.cs'
       - 'client/tests/RecoveryRegistrationTests.cs'
       - 'client/tests/RecoveryStructureTests.cs'
+      - 'client/tests/OperationJournalTests.cs'
+      - 'client/tests/QtSavedVariablesTests.cs'
+      - 'client/tests/MacMetadataTests.cs'
+      - 'client/tests/MaintenanceEntryTests.cs'
       - 'client/recovery-tests/**'
       - 'client/global.json'
       - '.github/workflows/recovery-copy.yml'
@@ -31,6 +39,10 @@ on:
     paths:
       - 'client/core/RecoveryCopy*'
       - 'client/core/RecoveryRegistration.cs'
+      - 'client/core/OperationJournal.cs'
+      - 'client/core/QtRegistration.cs'
+      - 'client/core/QtSavedVariables.cs'
+      - 'client/core/MaintenanceRegistration.cs'
       - 'client/core/RecoverySnapshot.cs'
       - 'client/core/DurableFile.cs'
       - 'client/core/Core.csproj'
@@ -38,6 +50,10 @@ on:
       - 'client/tests/RecoverySnapshotTests.cs'
       - 'client/tests/RecoveryRegistrationTests.cs'
       - 'client/tests/RecoveryStructureTests.cs'
+      - 'client/tests/OperationJournalTests.cs'
+      - 'client/tests/QtSavedVariablesTests.cs'
+      - 'client/tests/MacMetadataTests.cs'
+      - 'client/tests/MaintenanceEntryTests.cs'
       - 'client/recovery-tests/**'
       - 'client/global.json'
       - '.github/workflows/recovery-copy.yml'
@@ -67,10 +83,10 @@ jobs:
         working-directory: client
         run: |
           dotnet tool restore
-          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration.cs core/RecoverySnapshot.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
-      - name: Publish NativeAOT metadata copy probe
+          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration.cs core/RecoverySnapshot.cs core/OperationJournal.cs core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
+      - name: Publish focused NativeAOT recovery probe
         run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
-      - name: Exercise actual platform copy APIs
+      - name: Exercise native copy, registration and journal contracts
         shell: bash
         run: ./build/recovery-copy/RecoveryTests build/recovery-copy/report.json
       - uses: actions/upload-artifact@v4

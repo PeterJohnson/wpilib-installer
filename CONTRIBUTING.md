@@ -161,13 +161,17 @@ gh workflow run client.yml -f recovery_copy=true -f platform=all
 ```
 
 On Windows the probe is `RecoveryTests.exe`. This checks the backup-copy and
-non-following directory/link metadata primitives, plus snapshot contracts. The
+non-following directory/link metadata primitives, snapshots, bounded Qt settings,
+maintenance entry arguments and journal contracts. The
 structure checks can also run locally with `--recovery-structure-tests`. Windows
 also captures actual typed uninstall-registration values and security with owned
 fixture keys; use `--recovery-registration-tests` for only those contracts. Other
-platforms check its identity/cancellation/platform guards. This probe does not establish journal integration, installation rollback or recovery
-UI acceptance. Use
-`--recovery-tests` and the packaged recovery harness below for journal snapshots;
+platforms check its identity/cancellation/platform guards. Windows journal contracts
+also exercise reserved identities, publication interrupted after each value,
+foreign changes, capacity preflight and publication at the exact capture limit.
+This small probe uses fixture worker files; it does not establish actual Qt
+installation rollback or recovery UI acceptance. Use `--recovery-tests` for managed
+iteration and the packaged recovery harness below for actual Qt and retained maintenance;
 the harness also damages payload and Qt preimages and requires recovery to reject
 them before restoring the fixture and continuing retained maintenance.
 

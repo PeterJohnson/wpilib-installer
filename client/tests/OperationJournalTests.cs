@@ -620,6 +620,72 @@ internal static class OperationJournalTests
     }
 
     [SupportedOSPlatform("windows")]
+    static void VerifyPublicationCapacity()
+    {
+        using var fixture = new Fixture();
+        fixture.QtFinished();
+        var id = QtRegistration.SavedIdentity(fixture.Root);
+        using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        using var key = hive.OpenSubKey(RecoveryRegistration.KeyPath(id.ProductId), true)!;
+        // The fixture has three values, with three publication values absent.
+        for (int i = key.ValueCount; i < RecoveryRegistration.ValueCountLimit - 2; i++)
+            key.SetValue("Foreign" + i, i);
+        var original = RecoveryRegistration.Inspect(id.ProductId, id.AllUsers);
+        Reject(() => fixture.PrepareExisting());
+        Require(
+            !Directory.Exists(fixture.Journal),
+            "Capacity failure published an active operation"
+        );
+        Require(
+            JsonNode.DeepEquals(original, RecoveryRegistration.Inspect(id.ProductId, id.AllUsers)),
+            "Capacity failure changed the registration"
+        );
+        key.DeleteValue("Foreign" + (RecoveryRegistration.ValueCountLimit - 3));
+        using var journal = fixture.PrepareExisting();
+        journal.Start();
+        journal.Complete();
+        journal.Commit();
+        var current = RecoveryRegistration.Inspect(id.ProductId, id.AllUsers);
+        Require(
+            current["values"]!.AsObject().Count == RecoveryRegistration.ValueCountLimit,
+            "Publication did not fit the exact capture limit"
+        );
+        foreach (var (name, value) in original["values"]!.AsObject())
+            if (
+                name.StartsWith("Foreign")
+                && name != "Foreign" + (RecoveryRegistration.ValueCountLimit - 3)
+            )
+                Require(
+                    JsonNode.DeepEquals(value, current["values"]![name]),
+                    "Publication changed a foreign value"
+                );
+        Console.WriteLine(
+            "Passed native registration capacity preflight and exact-limit publication"
+        );
+        using var interrupted = new Fixture();
+        using var pending = interrupted.Prepare();
+        pending.Start();
+        interrupted.QtFinished();
+        var nextId = QtRegistration.SavedIdentity(interrupted.Root);
+        using var nextKey = hive.OpenSubKey(RecoveryRegistration.KeyPath(nextId.ProductId), true)!;
+        for (int i = nextKey.ValueCount; i < RecoveryRegistration.ValueCountLimit - 2; i++)
+            nextKey.SetValue("Foreign" + i, i);
+        var beforeRejection = RecoveryRegistration.Inspect(nextId.ProductId, nextId.AllUsers);
+        Reject(pending.Complete);
+        Require(
+            !File.Exists(Path.Combine(interrupted.Journal, "completed.json")),
+            "Capacity growth during Qt received a publishable completion receipt"
+        );
+        Require(
+            JsonNode.DeepEquals(
+                beforeRejection,
+                RecoveryRegistration.Inspect(nextId.ProductId, nextId.AllUsers)
+            ),
+            "Completion capacity rejection changed registry values"
+        );
+    }
+
+    [SupportedOSPlatform("windows")]
     static void VerifyPublicationOrder()
     {
         using var fixture = new Fixture();
@@ -653,6 +719,7 @@ internal static class OperationJournalTests
         if (OperatingSystem.IsWindows())
         {
             VerifyRegistration();
+            VerifyPublicationCapacity();
             VerifyPublicationOrder();
         }
         VerifySnapshots();

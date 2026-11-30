@@ -61,6 +61,26 @@ internal static class MaintenanceRegistration
             .SingleOrDefault(key => string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
         ?? name;
 
+    internal static void RequireCapacity(string root, JsonObject record)
+    {
+        if (Files.Text(record["kind"]) == "absent")
+            return;
+        // Reserve every missing publication value before Qt or the registry
+        // writer starts. Otherwise a valid 1024-value preimage could become
+        // unreadable by recovery halfway through adding these fixed entries.
+        var projected = record.DeepClone().AsObject();
+        foreach (string name in Names)
+            projected["values"]![ValueName(projected, name)] = Value(root, name);
+        Archive.Require(
+            projected["values"]!.AsObject().Count <= RecoveryRegistration.ValueCountLimit,
+            "Windows registration has no room for the public maintenance entries"
+        );
+        // The public command repeats the root in its executable and argument.
+        // Verify its bounded string representation before replacing Qt's shorter
+        // command, using exactly the ownership checks recovery will later apply.
+        QtRegistration.VerifyOwner(root, projected);
+    }
+
     internal static int VerifyProgress(string root, JsonNode? completed, JsonNode? current)
     {
         if (completed is null)

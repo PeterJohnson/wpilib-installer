@@ -704,8 +704,19 @@ original application and bundle have been removed, verifies review cancellation
 preserves state, then checks the retained empty-installation entry. This checkpoint
 passes on all four native targets. Older pending journals stay blocked and
 preserved. This does not add partial Qt rollback, application self-removal, or
-power-loss acceptance. Registration-capacity boundary cases remain additional
-publication qualification work.
+power-loss acceptance.
+
+Registration preflight now projects the four publication values before Qt starts.
+It rejects a key that would exceed capture's 1,024-value limit and verifies that
+the longer public command still fits recovery's ownership-string limit. Existing
+value names are matched case-insensitively, so replacements do not consume new
+slots. Completion and recovery repeat these checks before manager publication writes.
+Portable contracts cover exact capacity, case aliases, absent keys, no mutation
+and the longer command boundary. Native Windows contracts additionally require
+rejection before an active journal, successful publication at exactly 1,024 values
+without changing unrelated values, and rejection of growth during Qt before a
+completion receipt. The expanded focused NativeAOT probe includes journal contracts;
+its new native boundary checks are pending CI validation.
 
 The Linux and macOS jobs pass at `1fe596c` in the
 [native matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46425574011).

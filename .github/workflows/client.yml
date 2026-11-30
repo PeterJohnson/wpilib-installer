@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       recovery_copy:
-        description: Run only focused native recovery copy acceptance
+        description: Run only focused native recovery copy and journal contracts
         type: boolean
         default: false
       accessibility_run:

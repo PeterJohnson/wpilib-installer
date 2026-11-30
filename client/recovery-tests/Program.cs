@@ -13,4 +13,8 @@ report["registration_checks"] = RecoveryRegistrationTests.Run();
 report["structure_checks"] = RecoveryStructureTests.Run();
 RecoverySnapshotTests.Run();
 report["snapshot_contracts"] = "passed";
+QtSavedVariablesTests.Run();
+MaintenanceEntryTests.Run();
+OperationJournalTests.Run();
+report["journal_contracts"] = "passed";
 File.WriteAllText(args[0], report.ToJsonString());

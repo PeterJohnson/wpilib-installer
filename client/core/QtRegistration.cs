@@ -75,7 +75,10 @@ internal static class QtRegistration
             "Fresh installation registration already exists"
         );
         if (kind == "key")
+        {
             VerifyOwner(root, value);
+            MaintenanceRegistration.RequireCapacity(root, value);
+        }
     }
 
     public static JsonObject? Prepare(string root, bool fresh, CancellationToken token)
@@ -144,7 +147,7 @@ internal static class QtRegistration
         return record;
     }
 
-    static void VerifyOwner(string root, JsonObject record)
+    internal static void VerifyOwner(string root, JsonObject record)
     {
         string Text(string name)
         {
