@@ -187,8 +187,10 @@ holding its lease. It stages bounded before/after manager state, the public
 application, macOS bundle information and any offline bundle being retained.
 The immutable intent binds the bootstrap scope, exact approved plan, selection,
 authenticated package/source records, fingerprints of the actual previous files,
-and a digest-bound manifest of pre-operation backups including user modifications. No proxy credentials or executable paths are stored.
-Only fixed, derived destinations can be written during recovery.
+and a digest-bound manifest of pre-operation backups including user modifications.
+The intent stores no proxy credentials or executable commands. Backup entries use
+relative installation paths; only fixed, derived destinations can be written during
+recovery.
 
 A separate start record precedes Qt invocation. After Qt exits successfully and
 maintenance data normalization finishes, the coordinator verifies the complete
@@ -445,13 +447,47 @@ cannot authorize completion recovery. Storage review and the final pre-copy chec
 include actual installed file sizes, metadata and alternate streams, including
 user modifications. They do not rely on the old publisher's declared sizes.
 Cancellation cleans only recognized, unchanged copies. Retirement similarly
-preserves unknown or modified backup files; it never traverses a backup path back
-into the installation. Inert leftovers may remain for diagnosis.
+preserves unknown, modified or undeletable backup files, along with their manifest
+when any backup data remains. It never traverses a backup path back into the
+installation. Inert leftovers may remain for diagnosis.
 
 Local managed contracts and the packaged Linux manager pass seven interruption
 scenarios, four maintenance-tamper rejections and two new snapshot-tamper
-rejections (one payload and one Qt settings backup). Cross-platform lifecycle and
-real-package acceptance for the integrated snapshot path are pending.
+rejections (one payload and one Qt settings backup). The
+[integrated lifecycle matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46395478424)
+passes on Windows, Linux and both macOS architectures at `53f34d3`. Each target
+passes the same seven recovery scenarios, four maintenance-tamper and two
+snapshot-tamper rejections; each macOS target also rejects four signed-metadata
+changes. The packaged applications pass 45 offline, 69 online, 11 school TLS
+inspection, 18/12 offline/online sidecar and 39 trust checks per target. Downloaded
+reports confirm the counts and matching application hashes across each target's
+lifecycle suites:
+
+| Target | Application SHA-256 |
+| --- | --- |
+| Linux x64 | `d243f93bbfdef2a9b92db797839ebbb05ca3727a9c14a1555684e4596cda8d78` |
+| Windows x64 | `7b737bdbf98af74cf24b2aada8e9a0ee048a14b79ccd223ae585d0c80da1c599` |
+| macOS ARM64 | `43e6658487bea729598a37b05acb4e5750f31be50592db00cf9364bce7c9bc2b` |
+| macOS Intel | `e79fc0433647eafdbf9f3da72589cdd969390a201c0ca209e7b4d30049f1e832` |
+
+The same Linux application passes 52 headless checks across unmodified Ubuntu
+22.04, 24.04 and 26.04 and Debian 12 images without networking, graphics or FUSE.
+This checkpoint does not rerun the separate installed Desktop VM suites.
+
+The [real-package matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46395483546)
+passes on Windows, Linux and both macOS architectures at `53f34d3`: 45 fixture and
+41 real-package checks per target. It installs and upgrades Elastic v2026.1.1 to
+v2026.1.2 and AdvantageScope v26.0.1 to v26.0.2, then completes retained maintenance
+after the original application and media are deleted.
+
+The subsequent cleanup-only change at `8f93e6f` retains the manifest whenever
+backup data cannot be collected. Its [focused NativeAOT matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46397412055)
+passes all snapshot contracts on all four targets, alongside 15 regular-file copy
+checks on each Unix target and 12 on Windows. The snapshot contracts cover actual
+user-modified bytes, storage estimates, changed originals and copies, corrupt
+manifests, independent backups, cancellation, and preserving changed or unknown
+cleanup leftovers with their mapping. Those probes test the final cleanup code;
+the packaged lifecycle binaries above are from the preceding revision.
 
 Snapshotting does not enable partial-operation repair. Full directory/link metadata,
 Windows registration, preservation of post-failure user changes, resumable restore,
