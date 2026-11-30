@@ -1,8 +1,8 @@
 # Interrupted-operation recovery
 
 Status: the private coordinator and local commit-recovery path are implemented.
-Recovery can clear verified preparation or finish bookkeeping after proven Qt
-completion. Partial mutation repair and power-loss acceptance remain release work.
+Recovery can clear verified preparation, clear a started operation whose complete
+preimage is still intact, or finish bookkeeping after proven Qt completion. Partial mutation repair and power-loss acceptance remain release work.
 
 ## Current failure boundary
 
@@ -196,8 +196,10 @@ A separate start record precedes Qt invocation. After Qt exits successfully and
 maintenance data normalization finishes, the coordinator verifies the complete
 inventory and selected payload bytes, then saves a completion receipt binding the
 actual affected files and Qt maintenance tree. Package versions alone never
-produce that receipt. Missing, corrupt, changed or mismatched evidence disables
-recovery and preserves the operation record. Checksums detect corruption; the
+produce that receipt. A missing completion receipt cannot authorize finishing the
+installation. A valid start record may instead authorize clearing the operation
+only when the complete saved preimage still matches. Corrupt, changed or mismatched
+evidence disables recovery and preserves the operation record. Checksums detect corruption; the
 journal is local bookkeeping under the current user, not a new trust authority or
 a defense against compromise of that user account.
 
@@ -213,26 +215,29 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 6`, binding Windows registration preimages,
-completion state and resumable public entry publication alongside directory/link metadata and the installation root in
-the backup manifest. A pending journal with an earlier proof version remains
+New intents use `proof_version: 7`, adding verified original-state cleanup after a
+start record. The proof continues binding Windows registration preimages,
+completion state, resumable public entry publication, directory/link metadata and
+the installation root in the backup manifest. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its
 current files. This changes pending-operation evidence only, not installed-state,
 package, cache or repository formats. Focused contracts reject incomplete workers,
 changed settings/resources, added or deleted resource entries, links, and obsolete
 proofs. The native lifecycle harness also edits actual Qt settings, resources and
 data after interruption and requires recovery to reject every changed state before
-allowing recovery of the restored fixture. This extension passes the four-platform
-maintenance-state proof checkpoint recorded below.
+allowing recovery of the restored fixture. Earlier proof checkpoints are recorded
+below; the new original-state cleanup is under cross-platform validation.
 
 `--command recovery-status --root PATH` inspects without changing the installation.
 It reports `pending`, `phase`, `action`, `can_recover`, explanatory `message`, and a
 `plan_id` when the record is readable. The GUI **Recover interrupted operation…**
 action presents the installation, operation and consequences. An explicit review
-can authorize either:
+classifies the available action:
 
-- `discard`: no start record exists and the original state, affected files, Qt data
-  and maintenance destinations still match. Clear only manager-owned preparation.
+- `discard`: the original state, affected files and metadata, Qt data, Windows
+  registration and maintenance destinations still match. A missing start record
+  gives phase `prepared`; a valid start record without a completion receipt gives
+  phase `original-intact`. Clear only manager-owned bookkeeping.
 - `finish`: a valid completion receipt exists and files still match. Copy staged
   maintenance assets and commit the approved state, preserving the offline registry
   identity. Already committed destinations are accepted for idempotent retry.
@@ -554,14 +559,34 @@ Then distinguish these outcomes:
 - **Qt completed and durable completion evidence is valid:** verify inventory,
   affected payload records and maintenance data, then finish the staged manager
   commit. A matching inventory alone is insufficient.
-- **Qt rolled back:** verify the actual original files and maintenance state before
-  discarding the pending operation. Preserve modifications users made to installed
-  files; package manifest hashes do not describe such pre-operation changes.
+- **Original state intact after start:** verify the complete actual preimage before
+  discarding the pending operation. This covers a worker that never mutated, or a
+  rollback that restored everything exactly; the start marker alone cannot prove
+  either history. Preserve pre-existing user modifications by checking captured
+  bytes and metadata, not substituting publisher manifest hashes.
 - **Partial, ambiguous or externally changed installation:** preserve evidence and
   user files, block normal mutation, and show an explicit repair/reinstall plan.
   Do not silently bless the current inventory or delete the installation tree.
 
-A future rollback snapshot must cover more than package payloads. Include the Qt
+The new `original-intact` classification requires a valid, intent-bound start
+receipt, no completion receipt, verified backup copies, and the same full original
+state checks used immediately before Qt starts. Recovery runs under the installation
+lease, so a still-running worker excludes it. The review identity now includes the
+start receipt; changed evidence requires new consent. Apply repeats verification
+before retiring the journal, without changing installed paths or contacting a
+repository. The GUI describes clearing the saved operation, not successful package
+installation or inferred Qt rollback.
+
+Local managed contracts cover fresh and existing installs, captured user edits,
+missing/stale consent, changed payloads, changed Windows registration, corrupt
+receipts, and valid-but-changed receipts requiring a new review. The standalone
+Linux harness passes ten scenarios: started install/update cleanup, blocked actual
+Qt changes without a completion receipt, and the existing preparation/commit and
+retained-maintenance cases. Its native review passes minimum-size and keyboard
+checks. These do not enable partial-state restoration or prove Qt restores all
+metadata on every failure; cross-platform acceptance of this extension is pending.
+
+The rollback snapshot must cover more than package payloads. Include the Qt
 configuration, resources and application/data files above, and account for the
 Windows uninstall registration written by
 [Qt's `registerMaintenanceTool`](https://github.com/qtproject/installer-framework/blob/4.11.0/src/libs/installer/packagemanagercore_p.cpp).

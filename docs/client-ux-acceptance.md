@@ -127,7 +127,10 @@ spelling correction validated at `8396079`: eight interruption scenarios per tar
 four Windows registry-only tamper rejections, offline-to-online updates and school
 TLS inspection. See the [recovery design](operation-recovery.md) for workflow links,
 report scope and earlier real-package checkpoints. No partial-operation restore
-action is enabled, and those recovery gates remain open.
+action is enabled, and those recovery gates remain open. Proof version 7 now also
+allows explicit cleanup after a start record when the complete pre-operation
+snapshot remains intact. Local contracts and ten standalone Linux scenarios pass;
+its cross-platform lifecycle checks are pending.
 
 Windows Apps & Features routing through the public manager passes native
 acceptance on all four targets (`1fe596c`, with the Windows fixture correction

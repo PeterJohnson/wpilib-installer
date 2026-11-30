@@ -453,7 +453,7 @@ internal static class OperationJournalTests
                     var path = Path.Combine(fixture.Journal, "intent.json");
                     var value = Storage.Object(path);
                     if (change == "earlier-proof")
-                        value["body"]!["proof_version"] = 5;
+                        value["body"]!["proof_version"] = 6;
                     else
                         value["body"]!.AsObject().Remove("proof_version");
                     value["sha256"] = Storage.Hash(Archive.Canonical(value["body"]!));
@@ -714,6 +714,138 @@ internal static class OperationJournalTests
         Console.WriteLine("Passed ordered public registration publication checks");
     }
 
+    static void VerifyOriginalStateRecovery()
+    {
+        foreach (bool existing in new[] { false, true })
+        {
+            using var fixture = new Fixture();
+            if (existing)
+            {
+                fixture.QtFinished();
+                // The preimage must preserve user edits, not substitute the
+                // publisher's original file hash when deciding to clear a record.
+                File.WriteAllText(Path.Combine(fixture.Root, "payload.txt"), "custom before");
+            }
+            using var journal = existing ? fixture.PrepareExisting() : fixture.Prepare();
+            journal.Start();
+            var status = fixture.Inspect();
+            Require(
+                Files.Text(status["phase"]) == "original-intact"
+                    && Files.Text(status["action"]) == "discard"
+                    && !status["can_finish"]!.GetValue<bool>(),
+                "An intact preimage after start did not offer safe record cleanup"
+            );
+            using var control = new OperationControl();
+            Reject(() =>
+                OperationJournal.Recover(
+                    fixture.Root,
+                    Binding,
+                    Files.Text(status["plan_id"]),
+                    false,
+                    control
+                )
+            );
+            Reject(() => OperationJournal.Recover(fixture.Root, Binding, "stale", true, control));
+            Require(!control.HasStartedApplying, "Unreviewed original-state cleanup crossed apply");
+            var result = OperationJournal.Recover(
+                fixture.Root,
+                Binding,
+                Files.Text(status["plan_id"]),
+                true,
+                control
+            );
+            Require(
+                Files.Text(result["action"]) == "discard" && !Directory.Exists(fixture.Journal),
+                "Original-state cleanup did not retire the operation"
+            );
+            Require(
+                Directory.Exists(fixture.Root) == existing,
+                "Original-state cleanup changed the installation's presence"
+            );
+            if (existing)
+                Require(
+                    File.ReadAllText(Path.Combine(fixture.Root, "payload.txt")) == "custom before",
+                    "Original-state cleanup changed payloads"
+                );
+        }
+        foreach (string change in new[] { "payload", "marker", "registration" })
+        {
+            if (change == "registration" && !OperatingSystem.IsWindows())
+                continue;
+            using var fixture = new Fixture();
+            using var journal = fixture.Prepare();
+            journal.Start();
+            var original = fixture.Inspect();
+            if (change == "payload")
+            {
+                Directory.CreateDirectory(fixture.Root);
+                File.WriteAllText(Path.Combine(fixture.Root, "user.txt"), "preserve");
+            }
+            else if (change == "marker")
+                File.AppendAllText(Path.Combine(fixture.Journal, "started.json"), "corrupt");
+            else if (OperatingSystem.IsWindows())
+                fixture.PublishRegistration();
+            Require(
+                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                "Changed state was accepted as an intact original: " + change
+            );
+            using var control = new OperationControl();
+            Reject(() =>
+                OperationJournal.Recover(
+                    fixture.Root,
+                    Binding,
+                    Files.Text(original["plan_id"]),
+                    true,
+                    control
+                )
+            );
+            Require(
+                !control.HasStartedApplying && Directory.Exists(fixture.Journal),
+                "Rejected cleanup removed recovery evidence"
+            );
+            if (change == "payload")
+                Require(
+                    File.ReadAllText(Path.Combine(fixture.Root, "user.txt")) == "preserve",
+                    "Rejected cleanup removed a user file"
+                );
+        }
+        using (var fixture = new Fixture())
+        {
+            using var journal = fixture.Prepare();
+            journal.Start();
+            var original = fixture.Inspect();
+            // Even an equivalent, valid receipt changes the reviewed evidence.
+            File.AppendAllText(Path.Combine(fixture.Journal, "started.json"), "\n");
+            var current = fixture.Inspect();
+            Require(
+                current["can_recover"]!.GetValue<bool>()
+                    && Files.Text(current["plan_id"]) != Files.Text(original["plan_id"]),
+                "Recovery consent was not bound to the start receipt"
+            );
+            using var control = new OperationControl();
+            Reject(() =>
+                OperationJournal.Recover(
+                    fixture.Root,
+                    Binding,
+                    Files.Text(original["plan_id"]),
+                    true,
+                    control
+                )
+            );
+            Require(!control.HasStartedApplying, "Changed receipt reused old recovery consent");
+            OperationJournal.Recover(
+                fixture.Root,
+                Binding,
+                Files.Text(current["plan_id"]),
+                true,
+                control
+            );
+        }
+        Console.WriteLine(
+            "Passed verified original-state recovery, consent and changed-state preservation"
+        );
+    }
+
     public static void Run()
     {
         if (OperatingSystem.IsWindows())
@@ -723,6 +855,7 @@ internal static class OperationJournalTests
             VerifyPublicationOrder();
         }
         VerifySnapshots();
+        VerifyOriginalStateRecovery();
         using (var fixture = new Fixture())
         {
             using (var journal = fixture.Prepare())

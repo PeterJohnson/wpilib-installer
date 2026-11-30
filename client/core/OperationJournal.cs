@@ -20,8 +20,9 @@ internal sealed class OperationJournal : IDisposable
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Earlier pending journals lack resumable public registration publication proof and stay blocked.
-    const int ProofVersion = 6;
+    // Version 7 permits clearing a started operation only after proving its original state.
+    // Earlier pending journals remain preserved for repair.
+    const int ProofVersion = 7;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -344,6 +345,7 @@ internal sealed class OperationJournal : IDisposable
         );
         RecoveryFiles.VerifyQtMaintenance(root);
         RecoveryFiles.VerifyInstalled(root, AfterPackages, Selected);
+        Checkpoint?.Invoke("worker-unrecorded");
         Save(
             FilePath("completed.json"),
             new JsonObject
@@ -568,13 +570,30 @@ internal sealed class OperationJournal : IDisposable
 
     void VerifyPrepared()
     {
-        QtRegistration.VerifyPrepared(root, before is null, intent["before_registration"]);
-        RecoverySnapshot.VerifyOriginal(root, directory, Files.Text(intent["snapshot_sha256"]));
         Archive.Require(
             RecoveryFiles.Attributes(FilePath("started.json")) is null
                 && RecoveryFiles.Attributes(FilePath("completed.json")) is null,
             "Package mutation may have started"
         );
+        VerifyOriginalState();
+    }
+
+    void VerifyUnchangedStarted()
+    {
+        var beginning = Load(FilePath("started.json"));
+        Archive.Require(
+            beginning.Count == 1
+                && Files.Text(beginning["intent"]) == identity
+                && RecoveryFiles.Attributes(FilePath("completed.json")) is null,
+            "Started operation does not have intact recovery evidence"
+        );
+        VerifyOriginalState();
+    }
+
+    void VerifyOriginalState()
+    {
+        QtRegistration.VerifyPrepared(root, before is null, intent["before_registration"]);
+        RecoverySnapshot.VerifyOriginal(root, directory, Files.Text(intent["snapshot_sha256"]));
         Archive.Require(
             StateHash == intent["before_sha256"]?.GetValue<string>()
                 && RecoveryFiles.Fingerprint(root, Affected) == Files.Text(intent["before_files"])
@@ -635,25 +654,32 @@ internal sealed class OperationJournal : IDisposable
         var prepared =
             !complete && RecoveryFiles.Attributes(journal.FilePath("started.json")) is null;
         string? failure = null;
-        if (complete || prepared)
+        bool originalIntact = false;
+        try
         {
-            try
+            if (complete)
+                journal.VerifyCompletion();
+            else if (prepared)
+                journal.VerifyPrepared();
+            else
             {
-                if (complete)
-                    journal.VerifyCompletion();
-                else
-                    journal.VerifyPrepared();
+                // A start marker is not proof of mutation or rollback. The whole
+                // saved preimage must match, including user-edited file contents,
+                // metadata, Qt state, retained assets and Windows registration.
+                journal.VerifyUnchangedStarted();
+                originalIntact = true;
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                failure = error.Message;
-            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            failure = error.Message;
         }
         var recoveryId = Storage.Hash(
             Archive.Canonical(
                 new JsonObject
                 {
                     ["intent"] = journal.identity,
+                    ["started"] = RecoveryFiles.Record(journal.FilePath("started.json")),
                     ["receipt"] = complete
                         ? RecoveryFiles.Record(journal.FilePath("completed.json"))
                         : null,
@@ -669,14 +695,15 @@ internal sealed class OperationJournal : IDisposable
             ["operation"] = journal.intent["command"]!.DeepClone(),
             ["plan_id"] = recoveryId,
             ["can_finish"] = complete && failure is null,
-            ["can_recover"] = (complete || prepared) && failure is null,
+            ["can_recover"] = (complete || prepared || originalIntact) && failure is null,
             ["action"] =
                 failure is not null ? "none"
                 : complete ? "finish"
-                : prepared ? "discard"
+                : prepared || originalIntact ? "discard"
                 : "none",
             ["phase"] =
                 complete ? "worker-completed"
+                : originalIntact ? "original-intact"
                 : RecoveryFiles.Attributes(journal.FilePath("started.json")) is null ? "prepared"
                 : "interrupted",
             ["message"] = failure
@@ -685,6 +712,8 @@ internal sealed class OperationJournal : IDisposable
                         ? "Qt completed. Verified maintenance files and manager state can be saved without changing packages."
                     : prepared
                         ? "No package mutation began. Verified preparation records can be cleared without changing the installation."
+                    : originalIntact
+                        ? "The installation matches its verified pre-operation snapshot. The saved operation can be cleared without changing installed files."
                     : "Completion is unproven. Preserve the installation and operation record for repair; matching component versions alone are insufficient."
                 ),
         };
@@ -710,7 +739,12 @@ internal sealed class OperationJournal : IDisposable
         var journal = Open(root, binding);
         bool discard = Files.Text(status["action"]) == "discard";
         if (discard)
-            journal.VerifyPrepared();
+        {
+            if (Files.Text(status["phase"]) == "original-intact")
+                journal.VerifyUnchangedStarted();
+            else
+                journal.VerifyPrepared();
+        }
         else
             journal.VerifyCompletion();
         control.BeginApply();

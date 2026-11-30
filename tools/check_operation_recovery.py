@@ -98,7 +98,7 @@ def check(a):
             return None
         import uuid
         intent = json.loads((root.parent / ('.' + root.name + '.operation') / 'intent.json').read_text())['body']
-        assert intent['proof_version'] == 6 and Path(intent['root']) == root
+        assert intent['proof_version'] == 7 and Path(intent['root']) == root
         record = intent['before_registration']
         assert record['hive'] == 'HKCU' and record['view'] == 64
         product = '{' + str(uuid.UUID(record['product_uuid'])) + '}'
@@ -139,7 +139,7 @@ def check(a):
         assert restored['can_recover'] and restored['plan_id'] == original_status['plan_id'], restored
         report['registration_tamper_rejections'] = report.get('registration_tamper_rejections', 0) + 1
 
-    def cleanup_registration(root, path):
+    def cleanup_registration(root, path, published=True):
         if path is None:
             return
         import winreg
@@ -147,7 +147,9 @@ def check(a):
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0,
                                 winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
                 assert Path(winreg.QueryValueEx(key, 'InstallLocation')[0]) == root
-                assert winreg.QueryValueEx(key, 'UninstallString')[0] == f'"{root / "WPILibManager.exe"}" --maintenance-action uninstall --root "{root}"'
+                expected = (f'"{root / "WPILibManager.exe"}" --maintenance-action uninstall --root "{root}"'
+                            if published else f'"{root / ".wpilib-engine.exe"}" --start-uninstaller')
+                assert winreg.QueryValueEx(key, 'UninstallString')[0] == expected
         except FileNotFoundError:
             return
         # No recursion: successful fixtures own only this flat, verified key.
@@ -301,10 +303,12 @@ def check(a):
         return state
 
     try:
-        scenarios = [('install', 'prepared'), ('install', 'started'),
-                                      ('install', 'completed'), ('install', 'saved-application'),
-                                      ('update', 'prepared'), ('update', 'completed'), ('remove', 'completed'),
-                                      ('uninstall', 'state-saved')]
+        scenarios = [
+            ('install', 'prepared'), ('install', 'started'), ('install', 'worker-unrecorded'),
+            ('install', 'completed'), ('install', 'saved-application'),
+            ('update', 'prepared'), ('update', 'started'), ('update', 'completed'),
+            ('remove', 'completed'), ('uninstall', 'state-saved'),
+        ]
         if os.name == 'nt':
             scenarios += [('install', 'registration-' + name) for name in
                           ('UninstallString', 'ModifyPath', 'DisplayIcon', 'NoModify', 'saved')]
@@ -356,14 +360,19 @@ def check(a):
             assert status['pending']
             registration = registration_path(root)
             invoke(app, root, ['--command', 'list'], label + '-guard', expect=False)
-            if checkpoint == 'started':
+            if checkpoint == 'worker-unrecorded':
                 assert not status['can_recover']
                 invoke(app, root, ['--command', 'recover', '--expected-plan', status['plan_id'],
                                   '--confirm-recovery'], label + '-blocked', expect=False)
                 assert not (root / '.wpilib-manager.json').exists()
+                assert root.exists(), 'Unrecorded worker scenario did not mutate the target'
             else:
                 assert status['can_recover']
-                if operation in ('install', 'update') and checkpoint in ('prepared', 'completed'):
+                if checkpoint == 'started':
+                    assert status['phase'] == 'original-intact' and status['action'] == 'discard'
+                    if operation == 'install' and not a.managed_recovery:
+                        review(app, root, work / 'original-state-review.json')
+                if operation in ('install', 'update') and checkpoint in ('prepared', 'started', 'completed'):
                     reject_changed_registration(root, status, label, registration)
                 if operation in ('install', 'update') and checkpoint == 'completed':
                     reject_changed_macos_metadata(root, status, label)
@@ -383,13 +392,13 @@ def check(a):
                                            '--confirm-recovery'], label + '-recover')
                 assert result['recovered']
                 assert not invoke(app, root, ['--command', 'recovery-status'], label + '-clear')['pending']
-                if checkpoint == 'prepared' and operation == 'install':
+                if checkpoint in ('prepared', 'started') and operation == 'install':
                     assert not root.exists(), 'Preparation recovery created an installation'
                 else:
                     state = verify_payloads(root)
                     if before:
                         assert state['offline_registry'] == before['offline_registry']
-                    if checkpoint == 'prepared':
+                    if checkpoint in ('prepared', 'started'):
                         assert state == before, 'Discarding update preparation changed manager state'
                     if operation == 'uninstall':
                         assert not state['packages']
@@ -405,7 +414,7 @@ def check(a):
                         maintenance_entries(root, registration, empty=True)
             report['checks'].append({'name': label, 'passed': True,
                                      'recovery_action': status['action']})
-            cleanup_registration(root, registration)
+            cleanup_registration(root, registration, published=checkpoint != 'worker-unrecorded')
             shutil.rmtree(data)  # Only this successful scenario's disposable files.
         report['status'] = 'passed'
     finally:

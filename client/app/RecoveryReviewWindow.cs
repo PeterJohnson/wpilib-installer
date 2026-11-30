@@ -26,6 +26,9 @@ internal sealed class RecoveryReviewWindow : Window
             "finish" => T(
                 "Package changes completed and their saved evidence matches the installation. Finish saving the staged maintenance files and manager state. No packages will be downloaded or changed."
             ),
+            "discard" when Files.Text(plan["phase"]) == "original-intact" => T(
+                "The installation matches its verified pre-operation snapshot. Clear the saved operation record without changing installed files."
+            ),
             "discard" => T(
                 "Package changes did not start and the installation still matches its original files. Clear the saved preparation record so you can review a new operation."
             ),
@@ -56,9 +59,7 @@ internal sealed class RecoveryReviewWindow : Window
         var apply = new Button
         {
             Content =
-                action == "discard"
-                    ? T("Clear preparation record")
-                    : T("Finish saving installation"),
+                action == "discard" ? T("Clear saved operation") : T("Finish saving installation"),
             IsEnabled = available,
         };
         var cancel = new Button { Content = T("Close"), IsCancel = true };
