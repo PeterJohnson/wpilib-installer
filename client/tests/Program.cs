@@ -43,6 +43,7 @@ if (args.FirstOrDefault() == "--mac-metadata-tests")
 
 if (args.FirstOrDefault() == "--recovery-tests")
 {
+    RecoverySnapshotTests.Run();
     MacMetadataTests.Run();
     OperationJournalTests.Run();
     return;
@@ -445,4 +446,5 @@ await CoordinatorTests.Run();
 await CoordinatorProcessTests.Run();
 
 MacMetadataTests.Run();
+RecoverySnapshotTests.Run();
 OperationJournalTests.Run();

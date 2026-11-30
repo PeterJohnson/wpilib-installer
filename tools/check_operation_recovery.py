@@ -6,6 +6,7 @@ archives are real; this is process-termination acceptance, not power-loss testin
 """
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -90,6 +91,33 @@ def check(a):
             restored = invoke(app, root, ['--command', 'recovery-status'], name + '-restored')
             assert restored['can_finish'] and restored['plan_id'] == original_status['plan_id'], restored
         report['maintenance_tamper_rejections'] = len(candidates)
+
+    def reject_changed_snapshot(root, original_status, label):
+        """The delivered client must reject a damaged pre-operation backup."""
+        directory = root.parent / ('.' + root.name + '.operation')
+        manifest = json.loads((directory / 'snapshot.json').read_text())
+        entries = manifest['entries']
+        before = json.loads((directory / 'before.json').read_text())
+        selected_payload = next(name for package in before['packages'].values()
+                                for name in package['owned_files']
+                                if entries.get(name, {}).get('kind') == 'file')
+        for index, name in enumerate((selected_payload, '.wpilib-engine.ini')):
+            entry = entries[name]
+            path = directory / 'snapshot-data' / hashlib.sha256(name.encode()).hexdigest()
+            assert digest(path) == entry['record']['sha256'], name
+            original, metadata = path.read_bytes(), path.stat()
+            try:
+                path.write_bytes(original + b'changed recovery backup')
+                status = invoke(app, root, ['--command', 'recovery-status'], label + f'-backup-{index}')
+                assert status['pending'] and not status['can_recover'], status
+                invoke(app, root, ['--command', 'recover', '--expected-plan', original_status['plan_id'],
+                                  '--confirm-recovery'], label + f'-backup-{index}-apply', expect=False)
+            finally:
+                path.write_bytes(original)
+                os.utime(path, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+            restored = invoke(app, root, ['--command', 'recovery-status'], label + f'-backup-{index}-restored')
+            assert restored['can_finish'] and restored['plan_id'] == original_status['plan_id'], restored
+        report['snapshot_tamper_rejections'] = 2
 
     def reject_changed_macos_metadata(root, original_status, label):
         if sys.platform != 'darwin':
@@ -213,6 +241,8 @@ def check(a):
                 assert status['can_recover']
                 if operation in ('install', 'update') and checkpoint == 'completed':
                     reject_changed_macos_metadata(root, status, label)
+                if operation == 'update' and checkpoint == 'completed':
+                    reject_changed_snapshot(root, status, label)
                 if operation == 'install' and checkpoint == 'completed':
                     reject_changed_maintenance(root, status, label)
                     if not a.managed_recovery:

@@ -198,6 +198,56 @@ internal static class OperationJournalTests
         }
     }
 
+    static void VerifySnapshots()
+    {
+        using (var fixture = new Fixture())
+        {
+            fixture.QtFinished();
+            File.WriteAllText(Path.Combine(fixture.Root, "payload.txt"), "user-modified original");
+            using var journal = fixture.Prepare();
+            var manifest = Storage.Object(Path.Combine(fixture.Journal, "snapshot.json"));
+            var entries = manifest["entries"]!.AsObject();
+            Require(
+                entries.ContainsKey("payload.txt")
+                    && entries.ContainsKey("components.xml")
+                    && entries.ContainsKey(".wpilib-engine.ini")
+                    && entries.ContainsKey("installerResources/" + Id + "/license.txt"),
+                "Preparation omitted payload or Qt preimages"
+            );
+            var backup = Path.Combine(
+                fixture.Journal,
+                "snapshot-data",
+                Storage.Hash(Encoding.UTF8.GetBytes("payload.txt"))
+            );
+            Require(
+                File.ReadAllText(backup) == "user-modified original",
+                "Snapshot restored publisher bytes instead of saving the user file"
+            );
+            File.AppendAllText(backup, "tampered");
+            Reject(journal.Start);
+            Require(
+                !File.Exists(Path.Combine(fixture.Journal, "started.json")),
+                "Tampered backup allowed Qt to start"
+            );
+            Require(
+                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                "Tampered backup authorized recovery"
+            );
+        }
+        using (var fixture = new Fixture())
+        {
+            using var journal = fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            journal.Complete();
+            File.AppendAllText(Path.Combine(fixture.Journal, "snapshot.json"), " ");
+            Require(
+                !fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+                "Changed snapshot manifest authorized completion recovery"
+            );
+        }
+    }
+
     static void VerifyMacMetadataProof()
     {
         if (!OperatingSystem.IsMacOS())
@@ -382,6 +432,7 @@ internal static class OperationJournalTests
 
     public static void Run()
     {
+        VerifySnapshots();
         using (var fixture = new Fixture())
         {
             using (var journal = fixture.Prepare())

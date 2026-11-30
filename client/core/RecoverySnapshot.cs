@@ -1,0 +1,290 @@
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Wpilib.Installer;
+
+// Pre-operation regular-file copies. This is deliberately not a restore engine:
+// directory/link metadata and external OS state still need a complete restore
+// contract before a partial transaction can be repaired.
+internal static class RecoverySnapshot
+{
+    const string Manifest = "snapshot.json";
+    const string Data = "snapshot-data";
+    const int Limit = 64 * 1024 * 1024;
+    const int EntryLimit = 200000;
+
+    static string CopyName(string path) => Storage.Hash(Encoding.UTF8.GetBytes(path));
+
+    static string CopyPath(string directory, string name) =>
+        RecoveryFiles.Under(directory, Data + "/" + CopyName(name));
+
+    public static IReadOnlyList<string> Paths(
+        string root,
+        JsonObject before,
+        JsonObject after,
+        IEnumerable<string> selected,
+        IEnumerable<string> assets,
+        CancellationToken token = default
+    )
+    {
+        var names = new SortedSet<string>(
+            RecoveryFiles.Affected(before, after, selected),
+            StringComparer.Ordinal
+        );
+        names.UnionWith(RecoveryFiles.QtPaths(root, token));
+        names.UnionWith(assets);
+        names.Add(".wpilib-manager.json");
+        // Ancestors may be empty or pre-existing user directories. Keep their
+        // structure rather than inferring it from whichever payloads survive Qt.
+        Archive.Require(names.Count <= EntryLimit, "Too many recovery snapshot entries");
+        foreach (var name in names.ToArray())
+        {
+            Files.Safe(name);
+            int separator = name.LastIndexOf('/');
+            while (separator >= 0)
+            {
+                names.Add(name[..separator]);
+                separator = name.LastIndexOf('/', separator - 1);
+            }
+            Archive.Require(names.Count <= EntryLimit, "Too many recovery snapshot entries");
+            token.ThrowIfCancellationRequested();
+        }
+        return names.ToArray();
+    }
+
+    static JsonObject Structure(string path)
+    {
+        if (RecoveryFiles.Attributes(path) is not { } attributes)
+            return new JsonObject { ["kind"] = "absent" };
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            // Record the link itself. Never traverse a link or interpret its
+            // target as a path to back up, delete, or restore.
+            var target = new FileInfo(path).LinkTarget;
+            Archive.Require(
+                target is not null && target.Length <= 32768,
+                "Unsupported recovery reparse point"
+            );
+            return new JsonObject { ["kind"] = "link", ["target"] = target };
+        }
+        if ((attributes & FileAttributes.Directory) != 0)
+            return new JsonObject
+            {
+                ["kind"] = "directory",
+                ["mode"] = OperatingSystem.IsWindows() ? null : (int)File.GetUnixFileMode(path),
+            };
+        return new JsonObject { ["kind"] = "file" };
+    }
+
+    public static long StorageBytes(
+        string root,
+        IEnumerable<string> paths,
+        CancellationToken token = default
+    )
+    {
+        long total = 8192;
+        int count = 0;
+        foreach (var name in paths)
+        {
+            token.ThrowIfCancellationRequested();
+            Archive.Require(++count <= EntryLimit, "Too many recovery snapshot entries");
+            var path = RecoveryFiles.Under(root, name);
+            var structure = Structure(path);
+            total = checked(
+                total
+                + 1024
+                + Encoding.UTF8.GetByteCount(name)
+                + Archive.Canonical(structure).Length
+            );
+            if (Files.Text(structure["kind"]) == "file")
+                total = checked(total + RecoveryCopy.StorageBytes(path, token));
+        }
+        return total;
+    }
+
+    public static string Create(
+        string root,
+        string directory,
+        IEnumerable<string> paths,
+        CancellationToken token
+    )
+    {
+        var entries = new JsonObject();
+        string? digest = null;
+        var data = RecoveryFiles.Under(directory, Data);
+        Archive.Require(
+            RecoveryFiles.Attributes(data) is null,
+            "Recovery backup directory already exists"
+        );
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(data);
+        else
+            Directory.CreateDirectory(data, (UnixFileMode)448);
+        try
+        {
+            long manifestBytes = 64;
+            foreach (var name in paths.Order(StringComparer.Ordinal))
+            {
+                token.ThrowIfCancellationRequested();
+                Archive.Require(
+                    entries.Count < EntryLimit && !entries.ContainsKey(name),
+                    "Invalid recovery snapshot paths"
+                );
+                var path = RecoveryFiles.Under(root, name);
+                var entry = Structure(path);
+                entries.Add(name, entry);
+                if (Files.Text(entry["kind"]) == "file")
+                    entry["record"] = RecoveryCopy.Create(path, CopyPath(directory, name), token);
+                manifestBytes = checked(
+                    manifestBytes
+                    + Archive.Canonical(entry).Length
+                    + Archive.Canonical(JsonValue.Create(name)!).Length
+                    + 2
+                );
+                Archive.Require(
+                    manifestBytes <= Limit,
+                    "Recovery snapshot manifest exceeds 64 MiB"
+                );
+            }
+            var bytes = Archive.Canonical(new JsonObject { ["schema"] = 1, ["entries"] = entries });
+            Archive.Require(bytes.Length <= Limit, "Recovery snapshot manifest exceeds 64 MiB");
+            digest = Storage.Hash(bytes);
+            DurableFile.DirectoryBarrier(data);
+            DurableFile.Write(RecoveryFiles.Under(directory, Manifest), bytes);
+            VerifyOriginal(root, entries, token);
+            return digest;
+        }
+        catch
+        {
+            // Only records actually produced by this call can be collected.
+            // Failed/unrecognized files remain inert, outside the active journal.
+            RemoveCopies(directory, entries);
+            if (digest is not null)
+                RemoveManifest(directory, digest);
+            throw;
+        }
+    }
+
+    static JsonObject Load(string directory, string digest)
+    {
+        var path = RecoveryFiles.Under(directory, Manifest);
+        Files.RejectLink(path);
+        var bytes = Storage.ReadBounded(path, Limit, "recovery snapshot manifest");
+        Archive.Require(Storage.Hash(bytes) == digest, "Recovery snapshot manifest changed");
+        var manifest = Storage.Object(bytes);
+        Archive.Require(
+            manifest.Count == 2
+                && manifest["schema"]?.GetValue<int>() == 1
+                && manifest["entries"] is JsonObject,
+            "Invalid recovery snapshot manifest"
+        );
+        var entries = manifest["entries"]!.AsObject();
+        Archive.Require(entries.Count <= EntryLimit, "Too many recovery snapshot entries");
+        foreach (var (name, value) in entries)
+        {
+            Files.Safe(name);
+            var entry = value?.AsObject() ?? throw new IOException("Missing snapshot entry");
+            var kind = Files.Text(entry["kind"]);
+            Archive.Require(
+                kind switch
+                {
+                    "absent" => entry.Count == 1,
+                    "directory" => entry.Count == 2 && entry.ContainsKey("mode"),
+                    "link" => entry.Count == 2
+                        && entry["target"] is JsonValue
+                        && Files.Text(entry["target"]).Length <= 32768,
+                    "file" => entry.Count == 2 && entry["record"] is JsonObject,
+                    _ => false,
+                },
+                "Invalid recovery snapshot entry"
+            );
+        }
+        return entries;
+    }
+
+    public static void VerifySaved(
+        string directory,
+        string digest,
+        CancellationToken token = default
+    )
+    {
+        var entries = Load(directory, digest);
+        foreach (var (name, entry) in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Files.Text(entry!["kind"]) == "file")
+                RecoveryCopy.Verify(CopyPath(directory, name), entry["record"]!.AsObject(), token);
+        }
+    }
+
+    public static void VerifyOriginal(
+        string root,
+        string directory,
+        string digest,
+        CancellationToken token = default
+    ) => VerifyOriginal(root, Load(directory, digest), token);
+
+    static void VerifyOriginal(string root, JsonObject entries, CancellationToken token)
+    {
+        foreach (var (name, value) in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            var path = RecoveryFiles.Under(root, name);
+            var entry = value!.AsObject();
+            if (Files.Text(entry["kind"]) == "file")
+                RecoveryCopy.Verify(path, entry["record"]!.AsObject(), token);
+            else
+                Archive.Require(
+                    JsonNode.DeepEquals(entry, Structure(path)),
+                    "Installation structure changed while preparing recovery data: " + name
+                );
+        }
+    }
+
+    public static void Remove(string directory, string digest)
+    {
+        // A corrupt manifest cannot authorize cleanup of any backup file.
+        var entries = Load(directory, digest);
+        RemoveCopies(directory, entries);
+        RemoveManifest(directory, digest);
+    }
+
+    static void RemoveCopies(string directory, JsonObject entries)
+    {
+        foreach (var (name, value) in entries)
+        {
+            if (value?["record"] is not JsonObject record)
+                continue;
+            try
+            {
+                var path = CopyPath(directory, name);
+                RecoveryCopy.Verify(path, record);
+                if (OperatingSystem.IsWindows())
+                    File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        try
+        {
+            Directory.Delete(RecoveryFiles.Under(directory, Data));
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    static void RemoveManifest(string directory, string digest)
+    {
+        var path = RecoveryFiles.Under(directory, Manifest);
+        try
+        {
+            Files.RejectLink(path);
+            var bytes = Storage.ReadBounded(path, Limit, "recovery snapshot manifest");
+            if (Storage.Hash(bytes) == digest)
+                File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+}

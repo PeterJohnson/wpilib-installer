@@ -21,7 +21,7 @@ internal sealed class OperationJournal : IDisposable
 
     // Version the proof semantics separately from the checksummed record envelope.
     // Earlier pending journals did not bind Qt settings/resources and stay blocked.
-    const int ProofVersion = 2;
+    const int ProofVersion = 3;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -205,6 +205,7 @@ internal sealed class OperationJournal : IDisposable
             ["after_sha256"] = null,
             ["before_files"] = null,
             ["before_qt"] = null,
+            ["snapshot_sha256"] = null,
             ["assets"] = new JsonObject(),
         };
         var journal = new OperationJournal(root, staging, intent, before, after);
@@ -269,6 +270,35 @@ internal sealed class OperationJournal : IDisposable
                     );
                 }
             }
+            var snapshotPaths = RecoverySnapshot.Paths(
+                root,
+                journal.BeforePackages,
+                journal.AfterPackages,
+                selected,
+                intent["assets"]!
+                    .AsObject()
+                    .Select(asset =>
+                        Path.GetRelativePath(root, journal.Target(asset.Key)).Replace('\\', '/')
+                    ),
+                token
+            );
+            // Recheck actual allocations immediately before making backups. The
+            // reviewed publisher sizes may understate modified installed files.
+            DiskSpace.RequireEnough(
+                DiskSpace.Assess([
+                    new SpaceRequest(
+                        "Interrupted-operation recovery backup",
+                        Path.GetDirectoryName(root)!,
+                        RecoverySnapshot.StorageBytes(root, snapshotPaths, token)
+                    ),
+                ])
+            );
+            intent["snapshot_sha256"] = RecoverySnapshot.Create(
+                root,
+                staging,
+                snapshotPaths,
+                token
+            );
             Save(journal.FilePath(IntentName), intent);
             token.ThrowIfCancellationRequested();
             // Publish only a complete prepared record. A crash during staging
@@ -283,13 +313,15 @@ internal sealed class OperationJournal : IDisposable
             // Never delete an active record after a publication/barrier failure.
             // Only this invocation's unpublished, flat staging files are removed.
             if (Directory.Exists(staging))
-                RemoveKnown(staging);
+                RemoveKnown(staging, intent["snapshot_sha256"]?.GetValue<string>());
             throw;
         }
     }
 
     public void Start()
     {
+        VerifyPrepared();
+        RecoverySnapshot.VerifySaved(directory, Files.Text(intent["snapshot_sha256"]));
         started = true; // A failed barrier must preserve the evidence conservatively.
         Save(FilePath("started.json"), new JsonObject { ["intent"] = identity });
         Checkpoint?.Invoke("started");
@@ -381,12 +413,21 @@ internal sealed class OperationJournal : IDisposable
         var completed = Location(root) + ".done-" + Guid.NewGuid().ToString("N");
         DurableFile.Move(directory, completed);
         retired = true;
-        RemoveKnown(completed);
+        RemoveKnown(completed, Files.Text(intent["snapshot_sha256"]));
     }
 
-    static void RemoveKnown(string directory)
+    static void RemoveKnown(string directory, string? snapshotHash = null)
     {
         RecoveryFiles.Directory(directory);
+        if (snapshotHash is not null)
+        {
+            try
+            {
+                RecoverySnapshot.Remove(directory, snapshotHash);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         // Do not recurse or delete unknown entries left by another actor.
         foreach (
             var name in new[]
@@ -441,7 +482,7 @@ internal sealed class OperationJournal : IDisposable
             "Unsupported recovery proof version; preserve the journal for repair"
         );
         Archive.Require(
-            intent.Count == 12
+            intent.Count == 13
                 && Files.Text(intent["root"]) == root
                 && JsonNode.DeepEquals(intent["binding"], binding)
                 && Guid.TryParseExact(Files.Text(intent["id"]), "N", out _)
@@ -488,6 +529,7 @@ internal sealed class OperationJournal : IDisposable
         );
         foreach (var (name, _) in intent["assets"]!.AsObject())
             _ = journal.Target(name);
+        RecoverySnapshot.VerifySaved(location, Files.Text(intent["snapshot_sha256"]));
         return journal;
     }
 
@@ -499,6 +541,7 @@ internal sealed class OperationJournal : IDisposable
 
     void VerifyPrepared()
     {
+        RecoverySnapshot.VerifyOriginal(root, directory, Files.Text(intent["snapshot_sha256"]));
         Archive.Require(
             RecoveryFiles.Attributes(FilePath("started.json")) is null
                 && RecoveryFiles.Attributes(FilePath("completed.json")) is null,

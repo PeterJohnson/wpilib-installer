@@ -163,7 +163,10 @@ internal static class RecoveryFiles
         "network.xml",
     ];
 
-    public static string QtFingerprint(string root, CancellationToken token = default)
+    public static string QtFingerprint(string root, CancellationToken token = default) =>
+        Fingerprint(root, QtPaths(root, token), token, directories: true);
+
+    public static IReadOnlyList<string> QtPaths(string root, CancellationToken token = default)
     {
         var names = new List<string>(QtFiles);
         foreach (var name in QtFiles)
@@ -215,7 +218,7 @@ internal static class RecoveryFiles
                 pending.Push((entry.Name + "/" + Path.GetFileName(child), entry.Depth + 1));
             }
         }
-        return Fingerprint(root, names, token, directories: true);
+        return names;
     }
 
     public static void VerifyQtMaintenance(string root)

@@ -112,6 +112,42 @@ internal static partial class RecoveryCopy
         }
     }
 
+    public static JsonObject Inspect(string path, CancellationToken token = default)
+    {
+        RequireRegular(path);
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Record(path, input, token);
+    }
+
+    public static void Verify(string path, JsonObject record, CancellationToken token = default) =>
+        Compare(record, Inspect(path, token), "Recovery backup file changed: " + path);
+
+    public static long StorageBytes(string path, CancellationToken token = default)
+    {
+        RequireRegular(path);
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var metadata = OperatingSystem.IsWindows()
+            ? WindowsMetadata(path, token)
+            : UnixMetadata(path, input, token);
+        // Include actual user modifications, alternate streams and attributes.
+        // Publisher sizes cannot bound what is currently installed. The metadata
+        // record and allocation rounding need space as well as the data stream.
+        long total = checked(input.Length + 8192 + Archive.Canonical(metadata).Length);
+        var values = metadata[OperatingSystem.IsWindows() ? "streams" : "xattrs"]!.AsObject();
+        foreach (var (_, value) in values)
+            total = checked(
+                total
+                + (
+                    OperatingSystem.IsWindows()
+                        ? value!["size"]!.GetValue<long>()
+                        : value!["size"]!.GetValue<int>()
+                )
+                + 4096
+            );
+        token.ThrowIfCancellationRequested();
+        return total;
+    }
+
     static void Compare(JsonObject expected, JsonObject actual, string message)
     {
         if (JsonNode.DeepEquals(expected, actual))

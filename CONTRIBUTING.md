@@ -153,8 +153,11 @@ build/recovery-copy/RecoveryTests build/recovery-copy/report.json
 gh workflow run client.yml -f recovery_copy=true -f platform=all
 ```
 
-On Windows the probe is `RecoveryTests.exe`. This checks the unconnected backup
-primitive, not installation rollback or recovery UI acceptance.
+On Windows the probe is `RecoveryTests.exe`. This checks the backup-copy primitive,
+not journal integration, installation rollback or recovery UI acceptance. Use
+`--recovery-tests` and the packaged recovery harness below for journal snapshots;
+the harness also damages payload and Qt preimages and requires recovery to reject
+them before restoring the fixture and continuing retained maintenance.
 
 ## UI text resources
 

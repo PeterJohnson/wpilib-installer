@@ -343,7 +343,8 @@ public static class Installation
                 selected,
                 null,
                 null,
-                false
+                false,
+                token: cancellationToken
             );
             var next = state.DeepClone().AsObject();
             next["packages"] = remaining;
@@ -656,7 +657,8 @@ public static class Installation
                 onlineCache,
                 assets: request.Assets,
                 retainBundle: retainBundle,
-                includeSnapshot: preview
+                includeSnapshot: preview,
+                token: cancellationToken
             );
             if (preview)
             {
@@ -721,7 +723,8 @@ public static class Installation
                     state is null,
                     onlineCache,
                     includeTransfers: false,
-                    retainBundle: retainBundle
+                    retainBundle: retainBundle,
+                    token: cancellationToken
                 )
             );
             log("Staging interrupted-operation recovery data…");
@@ -806,7 +809,8 @@ public static class Installation
         bool includeTransfers = true,
         IReadOnlyList<string>? assets = null,
         bool retainBundle = true,
-        bool includeSnapshot = false
+        bool includeSnapshot = false,
+        CancellationToken token = default
     )
     {
         var parent = Path.GetDirectoryName(root)!;
@@ -889,10 +893,29 @@ public static class Installation
         long retained = snapshot is not null && retainBundle ? new FileInfo(snapshot).Length : 0;
         var data = Path.Combine(root, ".wpilib-engine.dat");
         var maintenance = File.Exists(data) ? new FileInfo(data).Length : 0;
+        var recoveryAssets = new List<string>();
+        if (adding)
+        {
+            recoveryAssets.Add(Path.GetRelativePath(root, AppPath(root)).Replace('\\', '/'));
+            if (OperatingSystem.IsMacOS())
+                recoveryAssets.Add("WPILib Manager.app/Contents/Info.plist");
+            if (snapshot is not null && retainBundle)
+                recoveryAssets.Add(".wpilib-manager/" + hash + ".zip");
+        }
+        var recoveryPaths = RecoverySnapshot.Paths(
+            root,
+            before,
+            adding ? bundle!.Packages : new JsonObject(),
+            selected,
+            recoveryAssets,
+            token
+        );
+        var recoveryBytes = RecoverySnapshot.StorageBytes(root, recoveryPaths, token);
         // Keep old files until replacements succeed, allow a staging copy of new
         // payloads, and account for retained media plus atomic manager/data copies.
         // Files already staged during verification are reflected in available space.
         return DiskSpace.Assess([
+            new SpaceRequest("Interrupted-operation recovery backup", parent, recoveryBytes),
             new SpaceRequest(
                 "Installation and retained maintenance",
                 root,

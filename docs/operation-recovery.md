@@ -186,8 +186,8 @@ The coordinator prepares `.INSTALLATION.operation` beside the installation while
 holding its lease. It stages bounded before/after manager state, the public
 application, macOS bundle information and any offline bundle being retained.
 The immutable intent binds the bootstrap scope, exact approved plan, selection,
-authenticated package/source records and fingerprints of the actual previous files,
-including user modifications. No proxy credentials or executable paths are stored.
+authenticated package/source records, fingerprints of the actual previous files,
+and a digest-bound manifest of pre-operation backups including user modifications. No proxy credentials or executable paths are stored.
 Only fixed, derived destinations can be written during recovery.
 
 A separate start record precedes Qt invocation. After Qt exits successfully and
@@ -211,7 +211,8 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 2`. A pending journal without that version remains
+New intents use `proof_version: 3`, binding the backup manifest as well as completion
+proofs. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its
 current files. This changes pending-operation evidence only, not installed-state,
 package, cache or repository formats. Focused contracts reject incomplete workers,
@@ -383,8 +384,8 @@ power-loss acceptance remain open.
 
 ## Backup-copy groundwork
 
-`RecoveryCopy` is an internal, currently unconnected regular-file backup primitive.
-It copies actual installed bytes, including user modifications, into a new file in
+`RecoveryCopy` supplies the regular-file copies used by `RecoverySnapshot` during
+journal preparation. It copies actual installed bytes, including user modifications, into a new file in
 caller-owned private staging. It never overwrites an existing destination. Before
 returning a backup record it flushes the copy and compares both source and copy
 against the pre-copy digest and metadata. Cancellation and callback failures reject
@@ -427,11 +428,36 @@ confirm all four target results. The tests cover actual metadata, independent
 copies, cancellation, callback failures, read-only/empty files, existing
 destinations, Unix special-file rejection and source replacement, and Windows
 protected/automatic/legacy ACLs and alternate streams. SDK/editor packages,
-Desktop VMs and GUI acceptance were not rerun for this unconnected primitive.
+Desktop VMs and GUI acceptance were not rerun for that primitive checkpoint.
 
-These checks do not enable partial-operation repair. Journal integration, complete Qt and
-manager snapshots, Windows registration, conflict preservation, resumable restore,
-storage preflight and interruption/durability acceptance remain required.
+Journal preparation now captures affected package paths, the complete current Qt
+maintenance tree, manager state, and destinations of staged maintenance assets.
+Regular files receive independent copies named by a digest of their relative path
+inside `snapshot-data`; `snapshot.json` records their verified bytes and metadata.
+It also records absent paths, directory modes and link targets without traversing
+links. It includes ancestor structure and bounds enumeration to 200,000 entries
+and the manifest to 64 MiB, checking growth before final serialization.
+
+The intent binds the manifest digest. Preparation verifies the original paths
+again; starting Qt requires both original-state checks and verified backup copies.
+Opening an interrupted journal also verifies those copies, so damage to a backup
+cannot authorize completion recovery. Storage review and the final pre-copy check
+include actual installed file sizes, metadata and alternate streams, including
+user modifications. They do not rely on the old publisher's declared sizes.
+Cancellation cleans only recognized, unchanged copies. Retirement similarly
+preserves unknown or modified backup files; it never traverses a backup path back
+into the installation. Inert leftovers may remain for diagnosis.
+
+Local managed contracts and the packaged Linux manager pass seven interruption
+scenarios, four maintenance-tamper rejections and two new snapshot-tamper
+rejections (one payload and one Qt settings backup). Cross-platform lifecycle and
+real-package acceptance for the integrated snapshot path are pending.
+
+Snapshotting does not enable partial-operation repair. Full directory/link metadata,
+Windows registration, preservation of post-failure user changes, resumable restore,
+and the remaining storage-fault/reboot/durability matrix are still required. The
+only recovery actions remain verified preparation discard and completed-operation
+commit; a partial or ambiguous Qt mutation remains blocked.
 
 ## Recovery classification
 

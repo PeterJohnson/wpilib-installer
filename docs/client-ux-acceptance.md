@@ -118,8 +118,10 @@ partial mutation stays blocked; extraction/rollback repair, power-loss durabilit
 and the full interruption matrix remain open. The separate
 [backup-copy groundwork](operation-recovery.md#backup-copy-groundwork) now passes
 focused NativeAOT checks on all four targets, including actual platform metadata,
-cancellation and independent copies. It is not yet connected to the journal or a
-restore action and does not close those recovery gates.
+cancellation and independent copies. Journal preparation now stores digest-bound
+pre-operation snapshots and accounts for their actual storage. Integrated native
+acceptance is tracked in the recovery design; no partial-operation restore action
+is enabled, and those recovery gates remain open.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
