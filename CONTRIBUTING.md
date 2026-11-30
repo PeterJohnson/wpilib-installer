@@ -177,6 +177,22 @@ xvfb-run -a python tools/check_client_offline.py --app build/client/download/wpi
 
 For authenticated online tests, prepare with `tools/prepare_client_online.py`, build against its `online-source.json`, and invoke `tools/check_client_online.py`. Pass `--https` to the preparation command for disposable TLS roots and authenticated proxy checks, as used by the native client matrix. The default remains loopback HTTP for focused compatibility tests. Both modes use an expired/rotated root history; never use these fixture bootstraps or CA keys for deployment.
 
+For representative school TLS inspection, reuse the matching HTTPS fixture and
+public application:
+
+```sh
+python tools/check_client_school_tls.py --app build/online-fixture/download/wpilib-manager --fixture build/online-fixture --work build/school-tls --report build/school-tls-report.json
+```
+
+Use the platform's application path and, on headless Linux, run under Xvfb.
+The fixture uses independent origin and
+inspection CAs, both in the test workspace; it changes no system trust store.
+It checks GUI certificate guidance, settings cancellation, root catch-up,
+metadata/archive tampering, upgrade retry, invalid inspection certificates, and
+retained offline maintenance. It runs on every native CI target and publishes
+reports/screenshots without the generated CA keys. This is representative
+interception acceptance, not certification of a school's particular appliance.
+
 For a repeatable preview comparison, use the same signed bundle, selection and matching trust bootstrap with both applications:
 
 ```sh

@@ -72,17 +72,18 @@ the current headless role/action probes.
 ## Remaining network and failure acceptance
 
 The selected deployment case is **school TLS inspection**. No school test
-environment is available, so add a controlled HTTPS-intercepting proxy with a
+environment is available, so use a controlled HTTPS-intercepting proxy with a
 school CA distinct from the origin CA. Exercise discovery, package downloads,
 retries, settings cancellation and offline maintenance. Trusted inspection
 certificates must work; untrusted, expired and wrong-host certificates must fail
 with actionable guidance. A trusted inspector must still be unable to alter signed
 metadata or package bytes without verification failing before installation changes.
 
-Existing managed loopback tests terminate CONNECT with a private CA; the native
-CONNECT fixture currently forwards encrypted traffic. Neither establishes the full
-native inspection lifecycle above. Representative fixture acceptance must be
-reported separately from validation against a particular school appliance,
+The school-inspection harness terminates CONNECT with an independent CA and
+validates its upstream TLS connection. Its eleven native lifecycle checks pass locally
+on Linux; the Windows/macOS/Linux CI checkpoint is pending. Existing forwarding
+proxy tests remain separate. Representative fixture acceptance must be reported
+separately from validation against a particular school appliance,
 certificate deployment or administrative policy. PAC discovery and integrated
 proxy authentication remain unvalidated and are outside this selected acceptance
 case. No test may bypass certificate or metadata verification.

@@ -30,6 +30,8 @@ jobs:
       - run: python -m pip install -e .
       - name: Verify authenticated Avalonia source preparation
         run: python -m unittest -v tests.test_bootstrap_avalonia
+      - name: Verify TLS inspection fixture trust boundaries
+        run: python -m unittest -v tests.test_school_tls_proxy
       - name: Verify core planning and license contracts
         run: dotnet run --project client/tests/Tests.csproj -c Release
       - if: runner.os == 'Linux'
@@ -92,6 +94,15 @@ jobs:
           prefix=()
           if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
           "${prefix[@]}" python -u tools/check_client_online.py --app "$app" --fixture build/online-fixture --work build/online-fixture/native --report build/online-fixture/report.json
+      - name: Native school TLS inspection and tamper rejection
+        shell: bash
+        run: |
+          app=build/online-fixture/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python -u tools/check_client_school_tls.py --app "$app" --fixture build/online-fixture --work build/online-fixture/school-tls --report build/online-fixture/school-tls-report.json
       - name: Native upstream sidecars, isolated offline maintenance and online upgrades
         shell: bash
         run: |
@@ -142,6 +153,10 @@ jobs:
             build/online-fixture/sidecar-offline/*.png
             build/online-fixture/sidecar-offline/*.log
             build/online-fixture/sidecar-online/*.log
+            build/online-fixture/school-tls-report.json
+            build/online-fixture/school-tls/*.json
+            build/online-fixture/school-tls/*.log
+            build/online-fixture/school-tls/*.png
             build/online-fixture/trust-report.json
             build/online-fixture/trust/invocations.json
             build/online-fixture/report.json
