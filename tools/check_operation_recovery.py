@@ -92,6 +92,67 @@ def check(a):
             assert restored['can_finish'] and restored['plan_id'] == original_status['plan_id'], restored
         report['maintenance_tamper_rejections'] = len(candidates)
 
+    def registration_path(root):
+        """Use only this owned scenario's reserved, per-user GUID."""
+        if os.name != 'nt':
+            return None
+        import uuid
+        intent = json.loads((root.parent / ('.' + root.name + '.operation') / 'intent.json').read_text())['body']
+        assert intent['proof_version'] == 5 and Path(intent['root']) == root
+        record = intent['before_registration']
+        assert record['hive'] == 'HKCU' and record['view'] == 64
+        product = '{' + str(uuid.UUID(record['product_uuid'])) + '}'
+        return r'Software\Microsoft\Windows\CurrentVersion\Uninstall' + '\\' + product
+
+    def reject_changed_registration(root, original_status, label, path):
+        if path is None:
+            return
+        import winreg
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0,
+                                 winreg.KEY_READ | winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY)
+            created = False
+        except FileNotFoundError:
+            key = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0,
+                                    winreg.KEY_READ | winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY)
+            created = True
+        try:
+            if not created:
+                assert Path(winreg.QueryValueEx(key, 'InstallLocation')[0]) == root
+            try:
+                winreg.QueryValueEx(key, 'WPILibRecoveryFixture')
+                raise AssertionError('Unexpected fixture value already exists')
+            except FileNotFoundError:
+                pass
+            winreg.SetValueEx(key, 'WPILibRecoveryFixture', 0, winreg.REG_BINARY, b'changed after capture')
+            status = invoke(app, root, ['--command', 'recovery-status'], label + '-registry-changed')
+            assert status['pending'] and not status['can_recover'], status
+            invoke(app, root, ['--command', 'recover', '--expected-plan', original_status['plan_id'],
+                              '--confirm-recovery'], label + '-registry-apply', expect=False)
+        finally:
+            if not created:
+                winreg.DeleteValue(key, 'WPILibRecoveryFixture')
+            key.Close()
+            if created:
+                winreg.DeleteKeyEx(winreg.HKEY_CURRENT_USER, path, winreg.KEY_WOW64_64KEY)
+        restored = invoke(app, root, ['--command', 'recovery-status'], label + '-registry-restored')
+        assert restored['can_recover'] and restored['plan_id'] == original_status['plan_id'], restored
+        report['registration_tamper_rejections'] = report.get('registration_tamper_rejections', 0) + 1
+
+    def cleanup_registration(root, path):
+        if path is None:
+            return
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0,
+                                winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+                assert Path(winreg.QueryValueEx(key, 'InstallLocation')[0]) == root
+                assert winreg.QueryValueEx(key, 'UninstallString')[0] == f'"{root / ".wpilib-engine.exe"}" --start-uninstaller'
+        except FileNotFoundError:
+            return
+        # No recursion: successful fixtures own only this flat, verified key.
+        winreg.DeleteKeyEx(winreg.HKEY_CURRENT_USER, path, winreg.KEY_WOW64_64KEY)
+
     def reject_changed_snapshot(root, original_status, label):
         """The delivered client must reject a damaged pre-operation backup."""
         directory = root.parent / ('.' + root.name + '.operation')
@@ -253,6 +314,7 @@ def check(a):
             bundle.unlink()
             status = invoke(app, root, ['--command', 'recovery-status'], label + '-status')
             assert status['pending']
+            registration = registration_path(root)
             invoke(app, root, ['--command', 'list'], label + '-guard', expect=False)
             if checkpoint == 'started':
                 assert not status['can_recover']
@@ -261,6 +323,8 @@ def check(a):
                 assert not (root / '.wpilib-manager.json').exists()
             else:
                 assert status['can_recover']
+                if operation in ('install', 'update') and checkpoint in ('prepared', 'completed'):
+                    reject_changed_registration(root, status, label, registration)
                 if operation in ('install', 'update') and checkpoint == 'completed':
                     reject_changed_macos_metadata(root, status, label)
                 if operation == 'update' and checkpoint == 'prepared':
@@ -297,6 +361,7 @@ def check(a):
                     assert not verify_payloads(root)['packages']
             report['checks'].append({'name': label, 'passed': True,
                                      'recovery_action': status['action']})
+            cleanup_registration(root, registration)
             shutil.rmtree(data)  # Only this successful scenario's disposable files.
         report['status'] = 'passed'
     finally:

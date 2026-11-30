@@ -1,5 +1,7 @@
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Win32;
 using Wpilib.Installer;
 
 internal static class OperationJournalTests
@@ -29,6 +31,7 @@ internal static class OperationJournalTests
     sealed class Fixture : IDisposable
     {
         readonly Workspace work = new();
+        readonly HashSet<Guid> registrations = [];
         readonly string? previousApplication = Environment.GetEnvironmentVariable(
             "WPILIB_MANAGER_APPLICATION"
         );
@@ -151,12 +154,86 @@ internal static class OperationJournalTests
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(engine, (UnixFileMode)448);
             File.WriteAllText(Path.Combine(Root, ".wpilib-engine.dat"), "fixture maintenance data");
-            File.WriteAllText(Path.Combine(Root, ".wpilib-engine.ini"), "fixture saved settings");
+            if (OperatingSystem.IsWindows())
+                PublishRegistration(writeSettings: true);
+            else
+                File.WriteAllText(
+                    Path.Combine(Root, ".wpilib-engine.ini"),
+                    "fixture saved settings"
+                );
             Directory.CreateDirectory(Path.GetDirectoryName(QtMarker)!);
             File.WriteAllText(QtMarker, "fixture installer marker");
             File.WriteAllText(Path.Combine(Root, "network.xml"), "<Network/>");
             Directory.CreateDirectory(Path.GetDirectoryName(ResourceFile)!);
             File.WriteAllText(ResourceFile, "fixture component license");
+        }
+
+        [SupportedOSPlatform("windows")]
+        public Guid PublishRegistration(bool writeSettings = false)
+        {
+            var intentPath = Path.Combine(Journal, "intent.json");
+            var id = File.Exists(intentPath)
+                ? Guid.Parse(
+                    Files.Text(
+                        Storage.Object(intentPath)["body"]!["before_registration"]!["product_uuid"]
+                    )
+                )
+                : Guid.NewGuid();
+            using var hive = RegistryKey.OpenBaseKey(
+                RegistryHive.CurrentUser,
+                RegistryView.Registry64
+            );
+            string path = RecoveryRegistration.KeyPath(id);
+            using (var existing = hive.OpenSubKey(path))
+                Require(
+                    existing is null || registrations.Contains(id),
+                    "Fixture must not overwrite an unowned registry key"
+                );
+            using var key = hive.CreateSubKey(path, true);
+            registrations.Add(id);
+            key.SetValue("InstallLocation", Root);
+            key.SetValue(
+                "UninstallString",
+                "\"" + Installation.EnginePath(Root) + "\" --start-uninstaller"
+            );
+            key.SetValue("DisplayName", "owned journal fixture");
+            if (writeSettings)
+                File.WriteAllText(
+                    Path.Combine(Root, ".wpilib-engine.ini"),
+                    QtSavedVariablesTests.Encode(
+                        ("ProductUUID", id.ToString("B")),
+                        ("AllUsers", "false")
+                    )
+                );
+            return id;
+        }
+
+        public OperationJournal PrepareExisting()
+        {
+            Storage.Write(
+                Path.Combine(Root, ".wpilib-manager.json"),
+                InstallationState.Encode(State)
+            );
+            var packages = State["packages"]!.AsObject();
+            var plan = PlanPreview.Create(
+                Root,
+                "update",
+                packages,
+                packages,
+                [Id],
+                State["registry"]
+            );
+            return OperationJournal.Prepare(
+                Root,
+                Binding,
+                "update",
+                plan,
+                State,
+                State,
+                new HashSet<string> { Id },
+                null,
+                CancellationToken.None
+            );
         }
 
         public JsonObject Inspect() => OperationJournal.Inspect(Root, Binding);
@@ -194,6 +271,18 @@ internal static class OperationJournalTests
         {
             OperationJournal.Checkpoint = null;
             Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", previousApplication);
+            if (OperatingSystem.IsWindows())
+            {
+                using var hive = RegistryKey.OpenBaseKey(
+                    RegistryHive.CurrentUser,
+                    RegistryView.Registry64
+                );
+                foreach (var id in registrations)
+                    hive.DeleteSubKeyTree(
+                        RecoveryRegistration.KeyPath(id),
+                        throwOnMissingSubKey: false
+                    );
+            }
             work.Dispose();
         }
     }
@@ -364,7 +453,7 @@ internal static class OperationJournalTests
                     var path = Path.Combine(fixture.Journal, "intent.json");
                     var value = Storage.Object(path);
                     if (change == "earlier-proof")
-                        value["body"]!["proof_version"] = 3;
+                        value["body"]!["proof_version"] = 4;
                     else
                         value["body"]!.AsObject().Remove("proof_version");
                     value["sha256"] = Storage.Hash(Archive.Canonical(value["body"]!));
@@ -435,8 +524,105 @@ internal static class OperationJournalTests
         }
     }
 
+    [SupportedOSPlatform("windows")]
+    static void VerifyRegistration()
+    {
+        using (var fixture = new Fixture())
+        {
+            using var journal = fixture.Prepare();
+            Guid id = fixture.PublishRegistration(); // No filesystem changes.
+            Reject(journal.Start);
+            Require(
+                !File.Exists(Path.Combine(fixture.Journal, "started.json")),
+                "A newly occupied GUID must not reach Qt"
+            );
+            using var hive = RegistryKey.OpenBaseKey(
+                RegistryHive.CurrentUser,
+                RegistryView.Registry64
+            );
+            hive.DeleteSubKeyTree(RecoveryRegistration.KeyPath(id));
+            journal.Start();
+            fixture.QtFinished();
+            hive.DeleteSubKeyTree(RecoveryRegistration.KeyPath(id));
+            Reject(journal.Complete);
+            Require(
+                !File.Exists(Path.Combine(fixture.Journal, "completed.json")),
+                "A fresh install without registration received a completion receipt"
+            );
+            fixture.PublishRegistration();
+            journal.Complete();
+            string plan = Files.Text(fixture.Inspect()["plan_id"]);
+            using var key = hive.OpenSubKey(RecoveryRegistration.KeyPath(id), true)!;
+            key.SetValue("UserNote", "changed after completion");
+            Require(
+                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                "Changed Windows registration authorized completion"
+            );
+            using var control = new OperationControl();
+            Reject(() => OperationJournal.Recover(fixture.Root, Binding, plan, true, control));
+            key.DeleteValue("UserNote");
+            Require(
+                Files.Text(fixture.Inspect()["plan_id"]) == plan,
+                "Restored registration changed recovery plan"
+            );
+            fixture.Recover();
+        }
+        using (var fixture = new Fixture())
+        {
+            fixture.QtFinished();
+            var identity = QtRegistration.SavedIdentity(fixture.Root);
+            using var journal = fixture.PrepareExisting();
+            Require(
+                journal.QtArguments.Contains("ProductUUID=" + identity.ProductId.ToString("B")),
+                "Existing installation identity was not passed to Qt"
+            );
+            using var hive = RegistryKey.OpenBaseKey(
+                RegistryHive.CurrentUser,
+                RegistryView.Registry64
+            );
+            using var key = hive.OpenSubKey(
+                RecoveryRegistration.KeyPath(identity.ProductId),
+                true
+            )!;
+            key.SetValue("UserNote", "changed after preparation");
+            Reject(journal.Start);
+            Require(
+                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
+                "Changed existing registration authorized prepared discard"
+            );
+            key.DeleteValue("UserNote");
+            journal.Start();
+            journal.Complete();
+            fixture.Recover();
+        }
+        using (var fixture = new Fixture())
+        {
+            fixture.QtFinished();
+            var identity = QtRegistration.SavedIdentity(fixture.Root);
+            using var hive = RegistryKey.OpenBaseKey(
+                RegistryHive.CurrentUser,
+                RegistryView.Registry64
+            );
+            using var key = hive.OpenSubKey(
+                RecoveryRegistration.KeyPath(identity.ProductId),
+                true
+            )!;
+            key.SetValue("InstallLocation", fixture.Root + "-other");
+            Reject(() => fixture.PrepareExisting());
+            Require(
+                !Directory.Exists(fixture.Journal),
+                "Foreign registration was adopted into an active journal"
+            );
+        }
+        Console.WriteLine(
+            "Passed Windows registration reservation ownership and recovery proof checks"
+        );
+    }
+
     public static void Run()
     {
+        if (OperatingSystem.IsWindows())
+            VerifyRegistration();
         VerifySnapshots();
         using (var fixture = new Fixture())
         {

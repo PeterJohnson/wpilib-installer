@@ -213,8 +213,9 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 4`, binding directory/link metadata and the
-installation root in the backup manifest as well as completion proofs. A pending journal with an earlier proof version remains
+New intents use `proof_version: 5`, binding Windows registration preimages and
+completion state alongside directory/link metadata and the installation root in
+the backup manifest. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its
 current files. This changes pending-operation evidence only, not installed-state,
 package, cache or repository formats. Focused contracts reject incomplete workers,
@@ -568,10 +569,10 @@ Filesystem restoration alone cannot establish that this external state was resto
 In the pinned Qt source, `registerPath()` uses `ProductUUID` under the Windows
 Uninstall key, choosing HKCU or HKLM from `AllUsers`. If the UUID is missing, Qt
 generates one and saves it in maintenance configuration. A fresh-install recovery
-journal therefore needs to reserve and persist the registration identity before
-starting Qt, then pass it through Qt's supported
+journal now reserves and persists a fresh per-user registration identity before
+starting Qt, then passes it through Qt's supported
 [internal key/value arguments](https://doc.qt.io/qtinstallerframework/ifw-cli.html).
-Existing installations need validated identity/scope from their saved configuration
+Existing installations use validated identity/scope from their saved configuration
 and a bounded capture of the exact key's values and security. Never infer a key to
 delete from display name alone or snapshot the whole shared Uninstall branch.
 Native acceptance must verify registry state as well as restored files.
@@ -587,15 +588,33 @@ uses read-only handles, checks native last-write information, then reopens and
 compares a second capture. This detects observed changes; it is not a registry
 transaction or a lock against other processes.
 
-This primitive is not yet wired into operation journals and has no restore or
-delete API. The caller still needs a validated Qt identity and scope: Qt 4.11
-stores its variables as a serialized `QVariantHash` in the maintenance INI, not
-plain `ProductUUID=` lines. Extracting that identity, reserving it before fresh
-installation, binding registry preimages/completion records into the journal,
-and restoring only an authorized exact key remain required. SACLs, arbitrary
-registry trees and registry last-write restoration are outside this primitive's
-contract. Native registry contracts run only on Windows using randomly named,
-owned fixture keys; other targets test identity/cancellation/platform guards.
+`QtSavedVariables` reads the pinned IFW writer's serialized `QVariantHash` from
+its maintenance INI. It accepts the canonical General-section keys and bounded
+QString values, rejects duplicate/aliased keys, unsupported variants, invalid
+encoding, trailing data and settings larger than 1 MiB. This is a narrow reader
+for the private worker format, not a general Qt deserializer. Existing Windows
+installations must provide a nonempty GUID and recognized per-user/all-user scope.
+An existing key must have exact typed `InstallLocation` and `UninstallString`
+values naming this installation and its private Qt executable. Display names do
+not establish ownership. Fresh installations reserve a new GUID with an absent
+key; both fresh and maintenance invocations explicitly pass that identity/scope
+to Qt through supported arguments.
+
+Proof version 5 embeds the registration preimage in intent and the completed
+registration in the completion receipt. These records share the journal's 8 MiB
+limit, checked before file backups; actual intent size is included in disk-space
+preflight. Start and prepared discard compare current registration with the
+preimage. Completion requires Qt's saved identity to match the reserved identity,
+valid ownership values, and a key for a fresh install or previously registered
+installation. A previously missing legacy key may remain absent during maintenance.
+Finishing a completed commit rechecks the complete registry record, so registry-only
+changes cannot be hidden behind matching package inventory and files. Non-Windows
+journals explicitly carry null registration records. Earlier pending proof versions
+stay blocked; normal installed states remain compatible when their Qt settings are
+valid. No registry restore/delete API is exposed. SACLs, arbitrary registry trees,
+registry last-write restoration and repair after partial Qt work remain outside
+this implementation. Native registry contracts use only randomly named, owned
+Windows fixture keys.
 
 Focused NativeAOT acceptance passed on Linux and both macOS architectures at
 `02513f5` in [run 46412907019](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46412907019):

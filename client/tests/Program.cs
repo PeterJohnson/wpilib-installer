@@ -29,6 +29,12 @@ if (args.FirstOrDefault() == "--coordinator-process-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--qt-settings-tests")
+{
+    QtSavedVariablesTests.Run(args.Skip(1).FirstOrDefault());
+    return;
+}
+
 if (args.FirstOrDefault() == "--recovery-registration-tests")
 {
     RecoveryRegistrationTests.Run();
@@ -55,6 +61,7 @@ if (args.FirstOrDefault() == "--mac-metadata-tests")
 
 if (args.FirstOrDefault() == "--recovery-tests")
 {
+    QtSavedVariablesTests.Run();
     RecoveryRegistrationTests.Run();
     RecoveryStructureTests.Run();
     RecoverySnapshotTests.Run();
@@ -460,6 +467,7 @@ await CoordinatorTests.Run();
 await CoordinatorProcessTests.Run();
 
 MacMetadataTests.Run();
+QtSavedVariablesTests.Run();
 RecoveryRegistrationTests.Run();
 RecoveryStructureTests.Run();
 RecoverySnapshotTests.Run();

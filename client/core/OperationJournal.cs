@@ -20,8 +20,8 @@ internal sealed class OperationJournal : IDisposable
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Earlier pending journals lack directory/link metadata and stay blocked.
-    const int ProofVersion = 4;
+    // Earlier pending journals lack Windows registration proof and stay blocked.
+    const int ProofVersion = 5;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -57,6 +57,9 @@ internal sealed class OperationJournal : IDisposable
     static bool Exists(string root) => RecoveryFiles.Attributes(Location(root)) is not null;
 
     string FilePath(string name) => RecoveryFiles.Under(directory, name);
+
+    public IEnumerable<string> QtArguments =>
+        QtRegistration.Arguments(intent["before_registration"]);
 
     string[] Selected => intent["selected"]!.AsArray().Select(Files.Text).ToArray();
     JsonObject BeforePackages => before?["packages"]?.AsObject() ?? new JsonObject();
@@ -205,6 +208,7 @@ internal sealed class OperationJournal : IDisposable
             ["after_sha256"] = null,
             ["before_files"] = null,
             ["before_qt"] = null,
+            ["before_registration"] = null,
             ["snapshot_sha256"] = null,
             ["assets"] = new JsonObject(),
         };
@@ -236,6 +240,7 @@ internal sealed class OperationJournal : IDisposable
                 );
             intent["before_files"] = RecoveryFiles.Fingerprint(root, journal.Affected, token);
             intent["before_qt"] = RecoveryFiles.QtFingerprint(root, token);
+            intent["before_registration"] = QtRegistration.Prepare(root, before is null, token);
             void Stage(string name, string source)
             {
                 var record = RecoveryFiles.Record(source, token)
@@ -289,7 +294,10 @@ internal sealed class OperationJournal : IDisposable
                     new SpaceRequest(
                         "Interrupted-operation recovery backup",
                         Path.GetDirectoryName(root)!,
-                        RecoverySnapshot.StorageBytes(root, snapshotPaths, token)
+                        checked(
+                            RecoverySnapshot.StorageBytes(root, snapshotPaths, token)
+                            + Bounded(intent).LongLength
+                        )
                     ),
                 ])
             );
@@ -343,6 +351,11 @@ internal sealed class OperationJournal : IDisposable
                 ["intent"] = identity,
                 ["files"] = RecoveryFiles.Fingerprint(root, Affected),
                 ["qt"] = RecoveryFiles.QtFingerprint(root),
+                ["registration"] = QtRegistration.Completed(
+                    root,
+                    before is null,
+                    intent["before_registration"]
+                ),
             }
         );
         Checkpoint?.Invoke("completed");
@@ -355,7 +368,7 @@ internal sealed class OperationJournal : IDisposable
         Archive.Require(
             beginning.Count == 1
                 && Files.Text(beginning["intent"]) == identity
-                && completion.Count == 3
+                && completion.Count == 4
                 && Files.Text(completion["intent"]) == identity,
             "Completion receipt does not belong to this operation"
         );
@@ -369,6 +382,13 @@ internal sealed class OperationJournal : IDisposable
             Files.Text(completion["files"]) == RecoveryFiles.Fingerprint(root, Affected)
                 && Files.Text(completion["qt"]) == RecoveryFiles.QtFingerprint(root),
             "Installed files or maintenance data changed after completion"
+        );
+        Archive.Require(
+            JsonNode.DeepEquals(
+                completion["registration"],
+                QtRegistration.Completed(root, before is null, intent["before_registration"])
+            ),
+            "Windows registration changed after Qt completed"
         );
         Archive.Require(
             StateHash == intent["before_sha256"]?.GetValue<string>()
@@ -482,7 +502,7 @@ internal sealed class OperationJournal : IDisposable
             "Unsupported recovery proof version; preserve the journal for repair"
         );
         Archive.Require(
-            intent.Count == 13
+            intent.Count == 14
                 && Files.Text(intent["root"]) == root
                 && JsonNode.DeepEquals(intent["binding"], binding)
                 && Guid.TryParseExact(Files.Text(intent["id"]), "N", out _)
@@ -530,6 +550,7 @@ internal sealed class OperationJournal : IDisposable
         foreach (var (name, _) in intent["assets"]!.AsObject())
             _ = journal.Target(name);
         RecoverySnapshot.VerifySaved(location, Files.Text(intent["snapshot_sha256"]));
+        QtRegistration.Validate(root, intent["before_registration"], before is null);
         return journal;
     }
 
@@ -541,6 +562,7 @@ internal sealed class OperationJournal : IDisposable
 
     void VerifyPrepared()
     {
+        QtRegistration.VerifyPrepared(root, before is null, intent["before_registration"]);
         RecoverySnapshot.VerifyOriginal(root, directory, Files.Text(intent["snapshot_sha256"]));
         Archive.Require(
             RecoveryFiles.Attributes(FilePath("started.json")) is null

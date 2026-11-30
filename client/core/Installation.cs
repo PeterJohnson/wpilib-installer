@@ -752,6 +752,7 @@ public static class Installation
                     command,
                     selected,
                     bundle.Repositories.Values,
+                    journal.QtArguments,
                     log
                 );
             }
@@ -1043,7 +1044,7 @@ public static class Installation
         control.Stage(OperationStage.ApplyingPackages);
         if (selected.Count > 0)
         {
-            await Qt(gate, root, false, "remove", selected, [repo], log);
+            await Qt(gate, root, false, "remove", selected, [repo], journal.QtArguments, log);
         }
         control.Stage(OperationStage.SavingInstallation);
         var inventory = Files.Json(Files.Inventory(root));
@@ -1078,6 +1079,7 @@ public static class Installation
         string command,
         IEnumerable<string> selected,
         IEnumerable<string> repositories,
+        IEnumerable<string> registrationArguments,
         Action<string> log
     )
     {
@@ -1148,6 +1150,10 @@ public static class Installation
             {
                 start.ArgumentList.Add(id);
             }
+            // Supported Qt internal key/value arguments override saved variables
+            // and keep registration scoped to the identity reserved in the journal.
+            foreach (var argument in registrationArguments)
+                start.ArgumentList.Add(argument);
             start.Environment["QT_QPA_PLATFORM"] = "offscreen";
             // Match Qt's temporary allocations to the filesystem in the estimate.
             start.Environment["TMPDIR"] = Path.GetTempPath();
