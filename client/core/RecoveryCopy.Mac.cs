@@ -62,7 +62,14 @@ internal static partial class RecoveryCopy
     {
         var acl = GetAcl(descriptor);
         if (acl == IntPtr.Zero)
+        {
+            // acl_get_fd reads FILESEC_ACL from an already-open descriptor.
+            // ENOENT means that property is absent, not a missing path. Other
+            // errors (including access denied/unsupported) remain fatal.
+            if (Marshal.GetLastPInvokeError() == 2)
+                return "";
             throw NativeFailure("read file ACL");
+        }
         try
         {
             var text = AclText(acl, out nint size);

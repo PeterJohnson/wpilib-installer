@@ -40,6 +40,16 @@ internal static partial class RecoveryCopy
                 if (OperatingSystem.IsWindows())
                 {
                     CopyWindows(source, destination, token, progress);
+                    // CopyFileEx overwrites our pre-created file; explicitly
+                    // retain its timestamps through the still-open write handle.
+                    File.SetCreationTimeUtc(
+                        output.SafeFileHandle,
+                        File.GetCreationTimeUtc(input.SafeFileHandle)
+                    );
+                    File.SetLastWriteTimeUtc(
+                        output.SafeFileHandle,
+                        File.GetLastWriteTimeUtc(input.SafeFileHandle)
+                    );
                 }
                 else if (OperatingSystem.IsMacOS())
                 {
@@ -59,12 +69,14 @@ internal static partial class RecoveryCopy
                 FileAccess.Read,
                 FileShare.Read
             );
-            Archive.Require(
-                JsonNode.DeepEquals(before, Record(destination, copied, token)),
+            Compare(
+                before,
+                Record(destination, copied, token),
                 "Backup copy did not preserve the file and its metadata: " + source
             );
-            Archive.Require(
-                JsonNode.DeepEquals(before, Record(source, input, token)),
+            Compare(
+                before,
+                Record(source, input, token),
                 "Installed file changed while preparing its backup: " + source
             );
             token.ThrowIfCancellationRequested();
@@ -86,6 +98,28 @@ internal static partial class RecoveryCopy
                 catch (UnauthorizedAccessException) { }
             }
         }
+    }
+
+    static void Compare(JsonObject expected, JsonObject actual, string message)
+    {
+        if (JsonNode.DeepEquals(expected, actual))
+            return;
+        // Name only fields supplied by our schema. Do not log file content,
+        // attribute values, stream names or security descriptors in diagnostics.
+        var fields = expected
+            .Where(pair => !JsonNode.DeepEquals(pair.Value, actual[pair.Key]))
+            .Select(pair => pair.Key)
+            .ToList();
+        if (fields.Remove("metadata"))
+        {
+            fields.AddRange(
+                expected["metadata"]!
+                    .AsObject()
+                    .Where(pair => !JsonNode.DeepEquals(pair.Value, actual["metadata"]![pair.Key]))
+                    .Select(pair => "metadata." + pair.Key)
+            );
+        }
+        throw new IOException(message + " (" + string.Join(", ", fields) + ")");
     }
 
     static FileStream NewFile(string path)

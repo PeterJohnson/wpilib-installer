@@ -11,6 +11,11 @@ internal static class RecoveryCopyTests
     public static JsonArray Run()
     {
         var checks = new JsonArray();
+        void Passed(string name)
+        {
+            checks.Add((JsonNode)name);
+            Console.WriteLine("Passed: " + name);
+        }
         string work = Path.Combine(
             Path.GetTempPath(),
             "wpilib-copy-" + Guid.NewGuid().ToString("N")
@@ -55,7 +60,7 @@ internal static class RecoveryCopyTests
             Require(File.ReadAllBytes(destination).SequenceEqual(bytes), "actual installed bytes");
             Require(record["sha256"]!.GetValue<string>() == Storage.Hash(bytes), "record hash");
             Require(lastProgress > 0, "copy progress");
-            checks.Add((JsonNode)"native copy preserves actual bytes and platform metadata");
+            Passed("native copy preserves actual bytes and platform metadata");
             if (OperatingSystem.IsWindows())
             {
                 Require(
@@ -69,8 +74,8 @@ internal static class RecoveryCopyTests
                     File.ReadAllBytes(destination + ":user-notes").Length == 5,
                     "stream independence"
                 );
-                checks.Add((JsonNode)"alternate and empty streams are independent copies");
-                checks.Add((JsonNode)"owner group and protected DACL preserved");
+                Passed("alternate and empty streams are independent copies");
+                Passed("owner group and protected DACL preserved");
             }
             else
             {
@@ -91,18 +96,18 @@ internal static class RecoveryCopyTests
                         .SequenceEqual(new byte[] { 0, 1, 2, 3, 255 }),
                     "attribute independence"
                 );
-                checks.Add((JsonNode)"extended and empty attributes are independent copies");
-                checks.Add((JsonNode)"permissions ownership modification time and ACL preserved");
+                Passed("extended and empty attributes are independent copies");
+                Passed("permissions ownership modification time and ACL preserved");
             }
             File.WriteAllText(source, "user changes made after backup");
             Require(File.ReadAllBytes(destination).SequenceEqual(bytes), "independent backup");
-            checks.Add((JsonNode)"later source edits leave backup unchanged");
+            Passed("later source edits leave backup unchanged");
             Reject<IOException>(() => RecoveryCopy.Create(source, destination));
             Require(
                 File.ReadAllBytes(destination).SequenceEqual(bytes),
                 "existing destination retained"
             );
-            checks.Add((JsonNode)"existing destination never overwritten or deleted");
+            Passed("existing destination never overwritten or deleted");
             var absent = Path.Combine(work, "cancelled");
             using (var cancelled = new CancellationTokenSource())
             {
@@ -112,7 +117,7 @@ internal static class RecoveryCopyTests
                 );
             }
             Require(!File.Exists(absent), "pre-cancelled destination absent");
-            checks.Add((JsonNode)"cancellation before copying creates no file");
+            Passed("cancellation before copying creates no file");
             File.WriteAllBytes(source, bytes);
             using (var cancellation = new CancellationTokenSource())
             {
@@ -137,37 +142,37 @@ internal static class RecoveryCopyTests
                 })
             );
             Require(!File.Exists(absent), "callback failure partial file removed");
-            checks.Add((JsonNode)"callback exceptions do not cross native boundary");
+            Passed("callback exceptions do not cross native boundary");
 
             var empty = Path.Combine(work, "empty");
             File.WriteAllBytes(empty, []);
             RecoveryCopy.Create(empty, Path.Combine(work, "empty-backup"));
-            checks.Add((JsonNode)"empty regular file copied");
+            Passed("empty regular file copied");
             if (OperatingSystem.IsWindows())
                 File.SetAttributes(empty, FileAttributes.ReadOnly);
             else
                 File.SetUnixFileMode(empty, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             RecoveryCopy.Create(empty, Path.Combine(work, "readonly-backup"));
-            checks.Add((JsonNode)"read-only file copied flushed and verified");
+            Passed("read-only file copied flushed and verified");
             Reject<IOException>(() => RecoveryCopy.Create(work, absent));
-            checks.Add((JsonNode)"directory rejected");
+            Passed("directory rejected");
             if (!OperatingSystem.IsWindows())
             {
                 var link = Path.Combine(work, "link");
                 File.CreateSymbolicLink(link, source);
                 Reject<IOException>(() => RecoveryCopy.Create(link, absent));
-                checks.Add((JsonNode)"symbolic link rejected");
+                Passed("symbolic link rejected");
                 var fifo = Path.Combine(work, "fifo");
                 Require(MakeFifo(fifo, 384) == 0, "create FIFO");
                 Reject<IOException>(() => RecoveryCopy.Create(fifo, absent));
-                checks.Add((JsonNode)"FIFO rejected before blocking open");
+                Passed("FIFO rejected before blocking open");
                 Reject<IOException>(() => RecoveryCopy.Create(source, absent, progress: count =>
                     {
                         if (count == 0)
                             SetAttribute(source, "user.changed-during-backup", [1]);
                     }));
                 Require(!File.Exists(absent), "changed-source backup not accepted");
-                checks.Add((JsonNode)"source metadata changes invalidate backup");
+                Passed("source metadata changes invalidate backup");
             }
             Console.WriteLine(
                 $"Passed {checks.Count} recovery copy checks ({RuntimeInformation.RuntimeIdentifier})"
