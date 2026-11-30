@@ -40,15 +40,17 @@ normal exception path can undo operations in the current session. That is not a
 power-loss recovery guarantee. See the pinned [Qt implementation](https://github.com/qtproject/installer-framework/blob/4.11.0/src/libs/installer/packagemanagercore_p.cpp)
 and [rollback API](https://doc.qt.io/qtinstallerframework/qinstaller-packagemanagercore.html#rollBackInstallation).
 
-## Proposed execution boundary
+## Execution boundary and remaining journal work
 
-Run mutation in a private coordinator process using the same shipped application
-and core code. The coordinator owns the installation lock, Qt child, retained
-maintenance assets, and final state commit. Closing or losing the GUI must not
-release that lock or terminate progress processing in a way that abandons Qt.
-Disconnected progress/log pipes must not turn an otherwise successful operation
-into a failed installation. This adds no public executable or installed runtime.
-The CLI must use the same coordination and recovery rules.
+GUI and CLI install, update, package removal and uninstall now run in a private
+coordinator process using the same shipped application and core code. The
+coordinator owns the installation lock, Qt child, retained maintenance assets and
+final state commit. Losing the front end before the apply acknowledgment cancels
+preparation; after acknowledgment, the coordinator continues through inventory
+verification and state persistence. This adds no public executable or installed
+runtime. Verification, planning and cache cleanup still run in the front end.
+Coordinator termination or power loss can still interrupt bookkeeping: the durable
+operation record and repair path described below remain unimplemented.
 
 Before mutation, persist a bounded operation record and stage the information
 needed to finish bookkeeping. Bind it to the installation, bootstrap scope, exact
@@ -96,8 +98,8 @@ diagnostics may be truncated with an explicit notice, but result/journal writes
 must not silently disappear. The launcher now drains child output after a
 destination write failure and reports output-delivery failure after the child exits. This prevents a full redirected
 log file from stalling the child. It returns a nonzero delivery status without
-claiming that package mutation failed. The coordinator still needs its own bounded
-protocol and independent result persistence; launcher output is not that protocol.
+claiming that package mutation failed. The coordinator has a separate bounded protocol described below. Independent
+result persistence remains required; launcher output is not durable completion evidence.
 
 A local diagnostic using the previous launcher completed 4 MiB with both a normal
 reader and a closed reader. Redirecting to Linux `/dev/full` reproduced a stall:
@@ -113,9 +115,42 @@ target, plus two real full-device checks on Linux. It uses the production Native
 launcher with a synthetic child. It is separate from the full client matrix for
 the preceding worker-lease checkpoint.
 
-The coordinator, apply handshake and operation record are not implemented yet.
-Validate their failure cases before connecting a coordinator to the GUI/CLI, and retain the
-existing cancellation, retry, network-privacy and maintenance acceptance checks.
+The private coordinator and apply handshake are implemented. The public launcher
+starts a detached copy with a fresh extraction; its inherited input carries only a
+random pipe name and one-time 256-bit secret. A current-user asynchronous named
+pipe must return that secret before receiving the operation or session credentials.
+The request also binds the compiled trust bootstrap. This protects the handoff
+within the current user's session; it is not a boundary against a compromised user
+account. No listening TCP port, persistent service or executable cache is added.
+
+Length-prefixed JSON frames bound requests to 2 MiB, control messages to 1 KiB and
+responses to twice the 64 MiB installed-state limit. A 64-message output queue,
+8 KiB log messages, explicit truncation notices and a 15-second write deadline
+prevent a stalled display from blocking an acknowledged operation. Critical apply
+messages require a frontend acknowledgment; dropped logs cannot authorize Qt.
+Errors retain allowlisted exception categories for existing retry/TLS guidance.
+
+Network handoff is memory-only. It preserves a configured session's public CA
+certificates and proxy credentials, removes proxy-password variables from the
+coordinator environment and does not log the handoff. An uninitialized session
+remains lazy, so invalid or missing online settings do not block offline work.
+
+Core contracts exercise framing, peer proof, cancellation, disconnection on both
+sides of apply acknowledgment, failed callbacks, slow readers and network handoff.
+Subprocess tests terminate their actual frontend child before and after apply,
+checking cancellation or lease ownership and completion respectively. Their
+operation delegate is synthetic; they do not establish recovery from interrupted
+Qt extraction. The managed GUI install/upgrade/uninstall checks pass locally. The packaged Linux
+checkpoint passes 45 offline, 69 online and 11 school TLS-inspection checks,
+including retained maintenance, offline-to-online upgrades and authenticated proxy
+credential isolation (application SHA-256
+`953208f9a772fe2fbe18508ae45b90a1a25111c0c8da630814283b1144797542`).
+A subsequent request-validation fix preserves rejection of `--operation` on a
+mutating CLI command and has a focused contract; cross-platform acceptance of
+that final code is tracked separately.
+The durable operation record, independent completion evidence and repair UI remain
+unimplemented. Preserve the existing cancellation, retry, network privacy and
+retained-maintenance checks while adding those recovery paths.
 
 ## Recovery classification
 

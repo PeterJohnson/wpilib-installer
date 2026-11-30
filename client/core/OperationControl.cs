@@ -56,6 +56,24 @@ public sealed class OperationControl : IDisposable
         }
     }
 
+    internal void ReceiveProgress(OperationProgress snapshot)
+    {
+        if (
+            !Enum.IsDefined(snapshot.Stage)
+            || snapshot.Bytes < 0
+            || snapshot.TotalBytes < 0
+            || snapshot.TotalBytes is long total && snapshot.Bytes > total
+            || snapshot.TotalBytes is not null && snapshot.Stage != OperationStage.CopyingBundle
+        )
+        {
+            throw new IOException("Invalid private coordinator progress");
+        }
+        lock (gate)
+        {
+            progress = snapshot;
+        }
+    }
+
     public OperationControl(Action? applying = null) => this.applying = applying;
 
     public CancellationToken Token => cancellation.Token;

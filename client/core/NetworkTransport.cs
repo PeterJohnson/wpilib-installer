@@ -15,13 +15,15 @@ public static class NetworkTransport
 {
     static readonly object Gate = new();
     static Session? current;
+    static NetworkSnapshot? imported;
     static string? configuredPath;
     static string? proxyUsername;
     static string? passwordVariable;
 
     public static string SettingsPath =>
         Path.GetFullPath(
-            configuredPath
+            imported?.SettingsPath
+                ?? configuredPath
                 ?? Environment.GetEnvironmentVariable("WPILIB_NETWORK_CONFIG")
                 ?? Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -41,14 +43,69 @@ public static class NetworkTransport
         {
             current?.Dispose();
             current = null;
+            imported = null;
             configuredPath = path;
             proxyUsername = username;
             passwordVariable = passwordEnvironment;
         }
     }
 
+    // Snapshot capture deliberately performs no file reads, TLS initialization or
+    // credential validation. Invalid/missing network settings cannot block offline work.
+    internal static NetworkSnapshot ExportForCoordinator()
+    {
+        lock (Gate)
+        {
+            if (current is null && imported is not null)
+            {
+                return imported;
+            }
+            return new NetworkSnapshot
+            {
+                SettingsPath = SettingsPath,
+                SettingsOptional =
+                    configuredPath is null
+                    && Environment.GetEnvironmentVariable("WPILIB_NETWORK_CONFIG") is null,
+                Options = current?.Options,
+                PublicRoots = current?.PublicRoots,
+                Username = current is not null
+                    ? current.Credentials?.UserName
+                    : proxyUsername ?? Environment.GetEnvironmentVariable("WPILIB_PROXY_USER"),
+                Password = current is not null
+                    ? current.Credentials?.Password
+                    : Environment.GetEnvironmentVariable(
+                        passwordVariable ?? "WPILIB_PROXY_PASSWORD"
+                    ),
+                PasswordRequired = current is null && passwordVariable is not null,
+            };
+        }
+    }
+
+    internal static void ImportForCoordinator(NetworkSnapshot snapshot)
+    {
+        lock (Gate)
+        {
+            current?.Dispose();
+            current = null;
+            imported = snapshot;
+        }
+    }
+
+    internal static void RemoveCredentialEnvironment(System.Diagnostics.ProcessStartInfo start)
+    {
+        start.Environment.Remove("WPILIB_PROXY_PASSWORD");
+        if (passwordVariable is not null)
+        {
+            start.Environment.Remove(passwordVariable);
+        }
+    }
+
     static NetworkCredential? EnvironmentCredentials()
     {
+        if (imported is not null)
+        {
+            return imported.Credentials();
+        }
         var user = proxyUsername ?? Environment.GetEnvironmentVariable("WPILIB_PROXY_USER");
         var password = Environment.GetEnvironmentVariable(
             passwordVariable ?? "WPILIB_PROXY_PASSWORD"
@@ -65,11 +122,14 @@ public static class NetworkTransport
     }
 
     static NetworkOptions LoadOptions() =>
-        NetworkOptions.Load(
-            SettingsPath,
-            optional: configuredPath is null
-                && Environment.GetEnvironmentVariable("WPILIB_NETWORK_CONFIG") is null
-        );
+        imported is not null
+            ? imported.Options
+                ?? NetworkOptions.Load(imported.SettingsPath, imported.SettingsOptional)
+            : NetworkOptions.Load(
+                SettingsPath,
+                optional: configuredPath is null
+                    && Environment.GetEnvironmentVariable("WPILIB_NETWORK_CONFIG") is null
+            );
 
     // Reading editable settings does not load CA files or create network clients.
     // A missing CA file must not prevent opening the dialog to correct its path.
@@ -128,7 +188,11 @@ public static class NetworkTransport
         {
             lock (Gate)
             {
-                return current ??= new Session(LoadOptions(), EnvironmentCredentials());
+                return current ??= new Session(
+                    LoadOptions(),
+                    EnvironmentCredentials(),
+                    imported?.PublicRoots
+                );
             }
         }
     }
@@ -144,7 +208,19 @@ public static class NetworkTransport
         public HttpClient Metadata { get; }
         public HttpClient Payloads { get; }
 
-        public Session(NetworkOptions options, NetworkCredential? credentials)
+        public string? PublicRoots =>
+            roots.Count == 0
+                ? null
+                : string.Join(
+                    "\n",
+                    roots.Select(certificate => certificate.ExportCertificatePem())
+                );
+
+        public Session(
+            NetworkOptions options,
+            NetworkCredential? credentials,
+            string? publicRoots = null
+        )
         {
             var proxy = options.Validate();
             Archive.Require(
@@ -159,7 +235,7 @@ public static class NetworkTransport
             {
                 if (!string.IsNullOrEmpty(options.ExtraCaFile))
                 {
-                    LoadRoots(options.ExtraCaFile);
+                    LoadRoots(options.ExtraCaFile, publicRoots);
                 }
                 Metadata = Client(proxy, TimeSpan.FromSeconds(30));
                 Payloads = Client(proxy, Timeout.InfiniteTimeSpan);
@@ -174,11 +250,12 @@ public static class NetworkTransport
             }
         }
 
-        void LoadRoots(string path)
+        void LoadRoots(string path, string? publicRoots)
         {
-            var pem = new UTF8Encoding(false, true).GetString(
-                Storage.ReadBounded(path, 1024 * 1024, "additional root CA file")
-            );
+            var pem = publicRoots
+                ?? new UTF8Encoding(false, true).GetString(
+                    Storage.ReadBounded(path, 1024 * 1024, "additional root CA file")
+                );
             Archive.Require(
                 !pem.Contains("PRIVATE KEY", StringComparison.Ordinal),
                 "Choose a public root CA certificate file, without private keys"

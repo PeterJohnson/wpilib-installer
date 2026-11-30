@@ -14,6 +14,7 @@ try
     using var archive = new ZipArchive(stream);
     bool cli =
         args.Contains("--command")
+        || args.Contains("--private-coordinator")
         || (args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal));
     foreach (var entry in archive.Entries)
     {
@@ -57,10 +58,7 @@ try
     if (OperatingSystem.IsLinux())
     {
         var paths = root;
-        if (
-            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
-            && !args.Contains("--command")
-        )
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) && !cli)
         {
             if (
                 System.Runtime.InteropServices.NativeLibrary.TryLoad(

@@ -24,6 +24,26 @@ internal static class Program
             Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
         try
         {
+            if (args is ["--private-coordinator"])
+            {
+                return Coordinator.RunWorker().GetAwaiter().GetResult();
+            }
+            if (System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+            {
+                // Managed UI iteration runs the current build in its persistent
+                // development directory. Native delivery always uses the public app.
+                Coordinator.LaunchApplication = () =>
+                {
+                    var start = new ProcessStartInfo(Environment.ProcessPath!);
+                    if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+                    {
+                        start.ArgumentList.Add(
+                            Path.Combine(AppContext.BaseDirectory, "wpilib-client.dll")
+                        );
+                    }
+                    return start;
+                };
+            }
             // The native interoperability driver shares the installed verifier.
             if (args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal))
             {
@@ -37,7 +57,7 @@ internal static class Program
             );
             if (Request.Command is not null)
             {
-                var value = Installation
+                var value = Coordinator
                     .Execute(Request, Console.Error.WriteLine)
                     .GetAwaiter()
                     .GetResult();
@@ -669,7 +689,7 @@ internal sealed class ManagerWindow : Window
             // thread, and marshal progress messages back through the dispatcher.
             Task<JsonObject> Execute(Request operation) =>
                 Task.Run(() =>
-                    Installation.Execute(
+                    Coordinator.Execute(
                         operation,
                         line =>
                         {

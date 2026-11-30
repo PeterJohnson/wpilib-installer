@@ -4,6 +4,7 @@ The selected client is one NativeAOT executable (one `.app` on macOS), containin
 
 - `launcher/`: public application; extracts compiled private assets into a fresh per-run directory, forwards arguments/results, and identifies the retained public executable.
 - `app/`: Avalonia UI and JSON CLI entry point; both invoke the same background operation layer. Native Wayland is selected when `WAYLAND_DISPLAY` exists; otherwise platform detection selects X11, Cocoa or Win32.
+- `core/Coordinator.cs`, `CoordinatorServer.cs`: private per-operation process, current-user IPC, apply acknowledgment and bounded progress delivery for GUI/CLI mutations.
 - `core/Installation.cs`: package operations, installed state, locks, worker execution and retained maintenance application.
 - `core/Bundle.cs`, `Files.cs`: bundle verification, safe extraction, inventory, ownership and dependency planning.
 - `core/OnlinePackages.cs`: authenticated registry/publisher selection, compatibility and bounded payload downloads.
@@ -21,6 +22,14 @@ operation can finish. It preserves a failing child exit code, or returns 1 if th
 child succeeded but output delivery failed. This can happen after package changes
 were committed. Correct the output destination and inspect the installation with
 `--command list --root PATH` before repeating a modifying command.
+
+Install, update, removal and uninstall run in a private copy of the same application.
+If the front end exits during preparation, the operation stops before changing
+packages. After the apply acknowledgment, the coordinator keeps the installation
+lock and finishes independently of the window or progress reader. Another manager
+cannot mutate the same installation while it runs. Coordinator termination, power
+loss and interrupted state commits still need the [recovery work](../docs/operation-recovery.md);
+there is no repair command yet.
 
 For packages with separately supplied upstream archives, add repeated `--asset PATH`
 arguments or use **Additional upstream downloads** in the GUI. The archive must

@@ -207,6 +207,13 @@ terminates only its own manager child, and allows Qt to exit after releasing the
 controlled request. It verifies lock ownership during repository loading, not
 recovery from interrupted package mutation. Native CI runs it on every target.
 
+The core contract executable also supports `--coordinator-tests` for private IPC,
+apply acknowledgment, cancellation and memory-only network handoff, and
+`--coordinator-process-tests` for abrupt frontend termination. Both run in the full
+core suite on every native target. The process tests launch and terminate only
+their own children and use a bounded synthetic mutation delegate under the actual
+installation lease; they do not substitute for Qt interruption/recovery acceptance.
+
 For launcher output handling, `python tools/check_launcher_output.py --work
 build/launcher-output --report build/launcher-output/report.json` builds the real
 NativeAOT launcher around a bounded synthetic native child. It checks normal

@@ -12,6 +12,23 @@ if (args.FirstOrDefault() == "--installation-lease-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--coordinator-tests")
+{
+    await CoordinatorTests.Run();
+    return;
+}
+
+if (args.FirstOrDefault() == "--coordinator-process")
+{
+    Environment.ExitCode = await CoordinatorProcessTests.Probe(args);
+    return;
+}
+if (args.FirstOrDefault() == "--coordinator-process-tests")
+{
+    await CoordinatorProcessTests.Run();
+    return;
+}
+
 // No test framework/runtime is shipped with the application. These focused core
 // contract checks run before the native build and complement process-level tests.
 static JsonObject Package(string text) =>
@@ -382,3 +399,7 @@ await ExternalAssetTests.Run();
 await PerformanceContractTests.Run();
 
 await InstallationLeaseTests.Run();
+
+await CoordinatorTests.Run();
+
+await CoordinatorProcessTests.Run();
