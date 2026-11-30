@@ -680,10 +680,20 @@ owner/group/DACL must still match the receipt. Out-of-order changes and unrelate
 edits block recovery. Each write uses a handle opened on the exact key without
 following a final registry link, with same-handle comparisons around publication.
 No key creation, deletion, ACL replacement or arbitrary preimage restoration is
-introduced. A missing legacy registration remains missing. The narrow writer uses
+introduced. A missing legacy registration remains missing. Existing private entries
+migrate at the next committed package operation; opening the manager or checking
+for updates without package changes does not rewrite registration. The narrow writer uses
 [RegSetValueExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regsetvalueexw)
 and [RegFlushKey](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regflushkey)
 before committing the manager state. A resumed final prefix still flushes the key.
+On a fresh install, Qt initially registers its own maintenance tool before the
+manager can publish the public commands. If interrupted at that point, use the
+matching public installer to review recovery; this checkpoint does not establish
+an Apps & Features entry that opens the public manager at every crash boundary.
+[The pinned Qt implementation](https://raw.githubusercontent.com/qtproject/installer-framework/4.11.0/src/libs/installer/packagemanagercore_p.cpp)
+registers during initial worker persistence. Removing that transient exposure is
+part of the remaining interrupted-installation work.
+
 Registry comparisons are race detection, not an atomic lock against external
 registry writers. Abrupt process tests do not establish physical power-loss safety.
 
@@ -692,8 +702,37 @@ foreign edits while publication is partial, and finish from the saved receipt.
 Native acceptance additionally launches the actual registered commands after the
 original application and bundle have been removed, verifies review cancellation
 preserves state, then checks the retained empty-installation entry. This checkpoint
-is under validation; earlier registration capture evidence below does not establish
-acceptance of the new writer. Older pending journals stay blocked and preserved.
+passes on all four native targets. Older pending journals stay blocked and
+preserved. This does not add partial Qt rollback, application self-removal, or
+power-loss acceptance. Registration-capacity boundary cases remain additional
+publication qualification work.
+
+The Linux and macOS jobs pass at `1fe596c` in the
+[native matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46425574011).
+Its Windows core fixture incorrectly attempted to stage the deleted original
+application during a subsequent maintenance check. The fixture now uses the
+retained manager; the complete
+[Windows rerun at `413e9ae`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46426245620)
+passes. That correction and the development helper's ability to run without an
+original bundle do not change application code.
+
+Verified reports contain thirteen Windows interruption scenarios (including each
+of four registration values and the final flush boundary), eight per other target,
+and three public maintenance entry checks per target. They also retain 45 offline,
+69 online/cache, 11 school-inspection, 18 offline sidecar, 12 online sidecar and 39
+trust checks per target; Linux adds 52 checks in the four headless base images.
+Windows reports retain four unrelated-registration tamper rejections, and core
+contracts additionally reject out-of-order publication and unrelated edits at each
+interrupted publication boundary. Minimum-size Linux, Windows and macOS ARM
+removal-review screenshots were inspected. These use actual Qt with signed fixture
+payloads, not a new real-package or clean Ubuntu Desktop checkpoint.
+
+| Target | Tested application SHA-256 |
+| --- | --- |
+| macOS ARM64 | `de658b4e90a3b3f35825b3d7e64bf5a79703812d301755fc81d639e8b2f70416` |
+| macOS x64 | `cf51bd9d3afd54dab574e1bbd5fe44dbda229aae2a2b5ba80c35492af1548094` |
+| Linux x64 | `a8bec0b3784619911a233a3a1f296ca22a81b1dcf7314f5d1a481ab7021fe598` |
+| Windows x64 | `22336a877f4d2313b2b7c86fe33472c13a232398488da5d660a4086b0890d390` |
 
 Expose a short recovery status, the affected installation and operation, useful
 next actions, and detailed diagnostics. Returning to maintenance must work without

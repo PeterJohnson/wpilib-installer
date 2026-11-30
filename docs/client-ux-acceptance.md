@@ -129,13 +129,16 @@ TLS inspection. See the [recovery design](operation-recovery.md) for workflow li
 report scope and earlier real-package checkpoints. No partial-operation restore
 action is enabled, and those recovery gates remain open.
 
-Windows Apps & Features routing through the public manager is implemented and
-under native validation. Modify loads local inventory; uninstall opens the existing
+Windows Apps & Features routing through the public manager passes native
+acceptance on all four targets (`1fe596c`, with the Windows fixture correction
+validated at `413e9ae`). Modify loads local inventory; uninstall opens the existing
 removal review without preaccepting changes. The journal supports resuming the
 fixed registration publication sequence while rejecting unrelated changes. See the
 [publication contract](operation-recovery.md#public-windows-maintenance-publication).
-This retains the manager after package removal; complete application removal is
-separate work.
+The reports verify three entry cases per target and thirteen Windows interruption
+cases, including each registry publication boundary. This retains the manager
+after package removal; complete application removal and the temporary private Qt
+entry before a fresh installation commits remain separate work.
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a
