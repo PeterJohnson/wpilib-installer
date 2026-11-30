@@ -58,14 +58,15 @@ internal static partial class RecoveryCopy
         }
     }
 
-    static string MacAcl(int descriptor)
+    static string MacAcl(int descriptor) => MacAcl(GetAcl(descriptor));
+
+    static string MacAcl(IntPtr acl)
     {
-        var acl = GetAcl(descriptor);
         if (acl == IntPtr.Zero)
         {
-            // acl_get_fd reads FILESEC_ACL from an already-open descriptor.
-            // ENOENT means that property is absent, not a missing path. Other
-            // errors (including access denied/unsupported) remain fatal.
+            // An existing object's FILESEC_ACL property may be absent (ENOENT).
+            // Path callers separately check type before and after capture, so a
+            // deleted path cannot pass as an empty ACL. Other errors stay fatal.
             if (Marshal.GetLastPInvokeError() == 2)
                 return "";
             throw NativeFailure("read file ACL");

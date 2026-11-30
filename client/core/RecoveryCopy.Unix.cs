@@ -22,7 +22,7 @@ internal static partial class RecoveryCopy
         long Nanoseconds
     );
 
-    static UnixFileInfo UnixInfo(string path)
+    static UnixFileInfo UnixInfo(string path, string kind = "file")
     {
         if (OperatingSystem.IsMacOS())
         {
@@ -35,8 +35,14 @@ internal static partial class RecoveryCopy
                 "read file attributes"
             );
             Archive.Require(
-                U32(bytes, 0) == 40 && U32(bytes, 4) == 1,
-                "Backup source must be a regular file"
+                U32(bytes, 0) == 40
+                    && U32(bytes, 4)
+                        == (
+                            kind == "file" ? 1u
+                            : kind == "directory" ? 2u
+                            : 5u
+                        ),
+                "Backup source has an unexpected filesystem type"
             );
             return new(
                 U32(bytes, 24),
@@ -53,8 +59,14 @@ internal static partial class RecoveryCopy
         CheckNative(Statx(-100, path, 0x100, fields, stat), "read file attributes");
         uint mode = BinaryPrimitives.ReadUInt16LittleEndian(stat.AsSpan(28));
         Archive.Require(
-            (U32(stat, 0) & fields) == fields && (mode & 0xf000) == 0x8000,
-            "Backup source must be a regular file"
+            (U32(stat, 0) & fields) == fields
+                && (mode & 0xf000)
+                    == (
+                        kind == "file" ? 0x8000u
+                        : kind == "directory" ? 0x4000u
+                        : 0xa000u
+                    ),
+            "Backup source has an unexpected filesystem type"
         );
         // Linux immutable/append-only flags need separate ioctl restore support.
         // Reject rather than silently converting such a file to an ordinary one.
@@ -99,13 +111,28 @@ internal static partial class RecoveryCopy
         };
     }
 
-    static SortedDictionary<string, byte[]> ReadAttributes(int descriptor, CancellationToken token)
+    static SortedDictionary<string, byte[]> ReadAttributes(
+        int descriptor,
+        CancellationToken token
+    ) =>
+        ReadAttributes(
+            names =>
+                OperatingSystem.IsMacOS()
+                    ? MacListAttributes(descriptor, names, (nuint)names.Length, 0)
+                    : LinuxListAttributes(descriptor, names, (nuint)names.Length),
+            (name, value, size) => GetAttribute(descriptor, name, value, size),
+            token
+        );
+
+    static SortedDictionary<string, byte[]> ReadAttributes(
+        Func<byte[], long> list,
+        Func<string, byte[]?, nuint, long> get,
+        CancellationToken token
+    )
     {
         token.ThrowIfCancellationRequested();
         var names = new byte[AttributeListLimit];
-        long size = OperatingSystem.IsMacOS()
-            ? MacListAttributes(descriptor, names, (nuint)names.Length, 0)
-            : LinuxListAttributes(descriptor, names, (nuint)names.Length);
+        long size = list(names);
         if (size < 0)
             throw NativeFailure("list extended attributes");
         Archive.Require(size <= names.Length, "Extended attribute list exceeded its bound");
@@ -120,7 +147,7 @@ internal static partial class RecoveryCopy
             Archive.Require(end > start, "Invalid extended attribute name");
             string name = StrictUtf8.GetString(names, start, end - start);
             start = end + 1;
-            long length = GetAttribute(descriptor, name, null, 0);
+            long length = get(name, null, 0);
             if (length < 0)
                 throw NativeFailure("measure extended attribute");
             total += length;
@@ -129,7 +156,7 @@ internal static partial class RecoveryCopy
                 "Extended attributes exceeded backup limits"
             );
             var value = new byte[Math.Max(1, length)];
-            long actual = GetAttribute(descriptor, name, value, (nuint)value.Length);
+            long actual = get(name, value, (nuint)value.Length);
             if (actual < 0)
                 throw NativeFailure("read extended attribute");
             Archive.Require(

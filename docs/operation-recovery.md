@@ -495,6 +495,43 @@ and the remaining storage-fault/reboot/durability matrix are still required. The
 only recovery actions remain verified preparation discard and completed-operation
 commit; a partial or ambiguous Qt mutation remains blocked.
 
+## Directory and link metadata groundwork
+
+`RecoveryCopy.InspectStructure` reads one directory or link without enumerating
+children or following the link target. It retains actual metadata values for a
+future restore, including process-readable extended attributes and ACLs. Linux
+uses `statx(AT_SYMLINK_NOFOLLOW)` and
+[`llistxattr`/`lgetxattr`](https://man7.org/linux/man-pages/man2/listxattr.2.html),
+including POSIX access and default ACL attributes. macOS uses no-follow
+`getattrlist`, attribute reads and
+[`acl_get_link_np`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/acl_get_link_np.3.html).
+Both retain owner, group, mode and nanosecond modification time; macOS also retains
+its file flags and ACL text. A link retains its target text, including dangling
+and relative targets.
+
+Windows opens with `FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS`,
+then reads attributes, creation/modification times, owner/group/DACL security and
+named stream values from the object. The
+[handle-based stream enumeration](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getfileinformationbyhandleex)
+avoids enumerating streams through a junction or symbolic link. Before reading a
+stream, its volume/file ID must match the original object's handle. Symbolic links
+and junctions retain their native reparse data, including tag and relative-link
+flags; other reparse tags are rejected.
+
+Reads are cancellable and bounded. Attribute limits match the file-copy primitive;
+Windows uses at most 1 MiB each for security and stream enumeration, 1,024 stream
+entries, 16 MiB per stream and 64 MiB of stream values per object. The final encoded
+record is capped at 64 MiB. It captures twice and rejects differences, without
+claiming an atomic snapshot of concurrently modified Unix paths. Access time,
+filesystem identity, Windows SACLs, Windows extended attributes and other
+filesystem-specific features are outside this contract.
+
+Local Linux structure contracts pass. Cross-platform NativeAOT checks are pending.
+This primitive is not yet connected to journal structure records or restore;
+those records still hold directory modes and link targets only. Root-directory
+metadata, applying metadata after child restoration, external Windows registration,
+post-failure user changes and resumable repair remain integration work.
+
 ## Recovery classification
 
 On restart, first establish that no coordinator or Qt worker can still mutate the

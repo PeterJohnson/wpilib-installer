@@ -12,6 +12,7 @@
     <ItemGroup>
         <ProjectReference Include="../core/Core.csproj" />
         <Compile Include="../tests/RecoveryCopyTests.cs" Link="RecoveryCopyTests.cs" />
+        <Compile Include="../tests/RecoveryStructureTests.cs" Link="RecoveryStructureTests.cs" />
         <Compile Include="../tests/RecoverySnapshotTests.cs" Link="RecoverySnapshotTests.cs" />
     </ItemGroup>
 </Project>

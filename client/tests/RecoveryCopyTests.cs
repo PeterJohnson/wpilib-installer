@@ -251,7 +251,7 @@ internal static class RecoveryCopyTests
         throw new IOException("Expected rejection: " + typeof(T).Name);
     }
 
-    static void SetAttribute(string path, string name, byte[] bytes)
+    public static void SetAttribute(string path, string name, byte[] bytes)
     {
         int result = OperatingSystem.IsMacOS()
             ? MacSet(path, name, bytes, (nuint)bytes.Length, 0, 1)
@@ -259,7 +259,7 @@ internal static class RecoveryCopyTests
         Require(result == 0, "set fixture attribute: " + Marshal.GetLastPInvokeError());
     }
 
-    static byte[] GetAttribute(string path, string name)
+    public static byte[] GetAttribute(string path, string name)
     {
         var bytes = new byte[1024];
         long length = OperatingSystem.IsMacOS()
@@ -269,7 +269,7 @@ internal static class RecoveryCopyTests
         return bytes.AsSpan(0, (int)length).ToArray();
     }
 
-    static void SetLinuxAcl(string path)
+    public static void SetLinuxAcl(string path)
     {
         // Linux posix_acl_xattr: version 2 followed by tag/permissions/id entries.
         using var bytes = new MemoryStream();
@@ -323,7 +323,7 @@ internal static class RecoveryCopyTests
         new FileInfo(path).SetAccessControl(security);
     }
 
-    static void RunTool(string tool, params string[] arguments)
+    public static void RunTool(string tool, params string[] arguments)
     {
         var start = new ProcessStartInfo(tool) { UseShellExecute = false };
         foreach (var argument in arguments)

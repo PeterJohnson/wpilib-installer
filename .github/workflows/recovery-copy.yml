@@ -21,6 +21,7 @@ on:
       - 'client/core/Core.csproj'
       - 'client/tests/RecoveryCopyTests.cs'
       - 'client/tests/RecoverySnapshotTests.cs'
+      - 'client/tests/RecoveryStructureTests.cs'
       - 'client/recovery-tests/**'
       - 'client/global.json'
       - '.github/workflows/recovery-copy.yml'
@@ -32,6 +33,7 @@ on:
       - 'client/core/Core.csproj'
       - 'client/tests/RecoveryCopyTests.cs'
       - 'client/tests/RecoverySnapshotTests.cs'
+      - 'client/tests/RecoveryStructureTests.cs'
       - 'client/recovery-tests/**'
       - 'client/global.json'
       - '.github/workflows/recovery-copy.yml'
@@ -61,7 +63,7 @@ jobs:
         working-directory: client
         run: |
           dotnet tool restore
-          dotnet csharpier check core/RecoveryCopy* core/RecoverySnapshot.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs recovery-tests
+          dotnet csharpier check core/RecoveryCopy* core/RecoverySnapshot.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs recovery-tests
       - name: Publish NativeAOT metadata copy probe
         run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
       - name: Exercise actual platform copy APIs
