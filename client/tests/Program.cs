@@ -29,6 +29,12 @@ if (args.FirstOrDefault() == "--coordinator-process-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--recovery-registration-tests")
+{
+    RecoveryRegistrationTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--recovery-structure-tests")
 {
     RecoveryStructureTests.Run();
@@ -49,6 +55,7 @@ if (args.FirstOrDefault() == "--mac-metadata-tests")
 
 if (args.FirstOrDefault() == "--recovery-tests")
 {
+    RecoveryRegistrationTests.Run();
     RecoveryStructureTests.Run();
     RecoverySnapshotTests.Run();
     MacMetadataTests.Run();
@@ -453,6 +460,7 @@ await CoordinatorTests.Run();
 await CoordinatorProcessTests.Run();
 
 MacMetadataTests.Run();
+RecoveryRegistrationTests.Run();
 RecoveryStructureTests.Run();
 RecoverySnapshotTests.Run();
 OperationJournalTests.Run();

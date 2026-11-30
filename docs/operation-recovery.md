@@ -575,6 +575,27 @@ Existing installations need validated identity/scope from their saved configurat
 and a bounded capture of the exact key's values and security. Never infer a key to
 delete from display name alone or snapshot the whole shared Uninstall branch.
 Native acceptance must verify registry state as well as restored files.
+
+A read-only `RecoveryRegistration` primitive now captures the exact GUID-named key
+in the 64-bit HKCU or HKLM view. It preserves native value types and raw bytes,
+including default/empty values, unexpanded strings and non-terminated strings,
+plus the owner, group and DACL security descriptor. Absent and empty keys differ.
+It limits values to 16 MiB each, 1,024 values, a 1 MiB security descriptor and a
+64 MiB encoded record. Unexpected subkeys, key classes, registry links and value
+types outside the supported scalar/string/binary set fail closed. Each capture
+uses read-only handles, checks native last-write information, then reopens and
+compares a second capture. This detects observed changes; it is not a registry
+transaction or a lock against other processes.
+
+This primitive is not yet wired into operation journals and has no restore or
+delete API. The caller still needs a validated Qt identity and scope: Qt 4.11
+stores its variables as a serialized `QVariantHash` in the maintenance INI, not
+plain `ProductUUID=` lines. Extracting that identity, reserving it before fresh
+installation, binding registry preimages/completion records into the journal,
+and restoring only an authorized exact key remain required. SACLs, arbitrary
+registry trees and registry last-write restoration are outside this primitive's
+contract. Native registry contracts run only on Windows using randomly named,
+owned fixture keys; other targets test identity/cancellation/platform guards.
 Preserve user modifications and platform metadata, including macOS extended
 attributes, when designing backup and restore. The completion proof now verifies
 publisher-declared macOS attributes as described above; it does not establish

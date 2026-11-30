@@ -9,6 +9,7 @@ var report = new JsonObject
     ["checks"] = RecoveryCopyTests.Run(),
     ["status"] = "passed",
 };
+report["registration_checks"] = RecoveryRegistrationTests.Run();
 report["structure_checks"] = RecoveryStructureTests.Run();
 RecoverySnapshotTests.Run();
 report["snapshot_contracts"] = "passed";

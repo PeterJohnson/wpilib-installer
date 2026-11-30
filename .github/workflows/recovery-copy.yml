@@ -16,11 +16,13 @@ on:
     branches: [main]
     paths:
       - 'client/core/RecoveryCopy*'
+      - 'client/core/RecoveryRegistration.cs'
       - 'client/core/RecoverySnapshot.cs'
       - 'client/core/DurableFile.cs'
       - 'client/core/Core.csproj'
       - 'client/tests/RecoveryCopyTests.cs'
       - 'client/tests/RecoverySnapshotTests.cs'
+      - 'client/tests/RecoveryRegistrationTests.cs'
       - 'client/tests/RecoveryStructureTests.cs'
       - 'client/recovery-tests/**'
       - 'client/global.json'
@@ -28,11 +30,13 @@ on:
   pull_request:
     paths:
       - 'client/core/RecoveryCopy*'
+      - 'client/core/RecoveryRegistration.cs'
       - 'client/core/RecoverySnapshot.cs'
       - 'client/core/DurableFile.cs'
       - 'client/core/Core.csproj'
       - 'client/tests/RecoveryCopyTests.cs'
       - 'client/tests/RecoverySnapshotTests.cs'
+      - 'client/tests/RecoveryRegistrationTests.cs'
       - 'client/tests/RecoveryStructureTests.cs'
       - 'client/recovery-tests/**'
       - 'client/global.json'
@@ -63,7 +67,7 @@ jobs:
         working-directory: client
         run: |
           dotnet tool restore
-          dotnet csharpier check core/RecoveryCopy* core/RecoverySnapshot.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs recovery-tests
+          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration.cs core/RecoverySnapshot.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
       - name: Publish NativeAOT metadata copy probe
         run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
       - name: Exercise actual platform copy APIs

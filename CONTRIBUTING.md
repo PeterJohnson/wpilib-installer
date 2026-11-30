@@ -155,8 +155,10 @@ gh workflow run client.yml -f recovery_copy=true -f platform=all
 
 On Windows the probe is `RecoveryTests.exe`. This checks the backup-copy and
 non-following directory/link metadata primitives, plus snapshot contracts. The
-structure checks can also run locally with `--recovery-structure-tests`. This
-probe does not establish journal integration, installation rollback or recovery
+structure checks can also run locally with `--recovery-structure-tests`. Windows
+also captures actual typed uninstall-registration values and security with owned
+fixture keys; use `--recovery-registration-tests` for only those contracts. Other
+platforms check its identity/cancellation/platform guards. This probe does not establish journal integration, installation rollback or recovery
 UI acceptance. Use
 `--recovery-tests` and the packaged recovery harness below for journal snapshots;
 the harness also damages payload and Qt preimages and requires recovery to reject
