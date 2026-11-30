@@ -73,6 +73,10 @@ internal static class RecoverySnapshotTests
             "cleanup preserves changed and unknown files"
         );
         Require(
+            File.Exists(Path.Combine(journal, "snapshot.json")),
+            "leftover backup mappings preserved"
+        );
+        Require(
             File.ReadAllText(payload).EndsWith("new user change", StringComparison.Ordinal),
             "cleanup never writes installation"
         );

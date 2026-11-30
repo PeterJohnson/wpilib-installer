@@ -276,6 +276,11 @@ internal static class RecoverySnapshot
 
     static void RemoveManifest(string directory, string digest)
     {
+        // Keep the mapping and expected records whenever a changed, unknown or
+        // undeletable copy remains. An opaque digest filename alone loses useful
+        // diagnostic evidence. A missing data directory means collection finished.
+        if (RecoveryFiles.Attributes(RecoveryFiles.Under(directory, Data)) is not null)
+            return;
         var path = RecoveryFiles.Under(directory, Manifest);
         try
         {

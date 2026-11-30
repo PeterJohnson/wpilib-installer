@@ -9,4 +9,6 @@ var report = new JsonObject
     ["checks"] = RecoveryCopyTests.Run(),
     ["status"] = "passed",
 };
+RecoverySnapshotTests.Run();
+report["snapshot_contracts"] = "passed";
 File.WriteAllText(args[0], report.ToJsonString());
