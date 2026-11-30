@@ -12,24 +12,27 @@ If the manager exits between those steps, Qt and manager state can disagree. The
 current client rejects that mismatch; it cannot yet recover it.
 
 The installation lease is now passed to Qt as its noninteractive standard-input
-handle using the pinned [.NET process API](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessStartInfo.cs). The manager retains its own handle until
-Qt exits. An abrupt manager exit leaves the same open file owned by Qt, excluding
+handle using the pinned [.NET process API](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessStartInfo.cs).
+The manager retains its own handle until Qt exits. An abrupt manager exit leaves the same open file owned by Qt, excluding
 another manager until the worker exits. No PID is used as lock ownership evidence,
 and the manager's standard input is not changed. On Unix, explicitly disposing
 the manager's FileStream unlocks the shared open file description, so the normal
 path must continue waiting for Qt before releasing that stream.
 
-Local Linux subprocess contracts cover normal completion, abrupt parent exit,
+Subprocess contracts on all four native targets cover normal completion, abrupt parent exit,
 concurrent acquisition, startup failure and preserving parent input. A separate
 check uses the actual pinned Qt engine, pauses it at a controlled loopback
 repository, terminates the parent, and verifies exclusion until Qt exits. This
 checks ownership during repository loading; it does not establish recovery from
 interrupted extraction/removal. The four-platform native workflow includes both
-checks and the normal packaged installation/maintenance suites. Cross-platform
-validation of this lease checkpoint is pending. The local Linux NativeAOT build
-also passes 45 offline checks in a network-disabled container and 69 online checks,
-including retained maintenance and uninstall (application SHA-256
-`449ec8ec1db4810e3ab5d9b3059bf6f0278935ccbfc142a0f71edd57f3850b0a`).
+checks and the normal packaged installation/maintenance suites. The
+[four-platform client matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46351469727)
+passes at `606592f` on Windows, Linux and both macOS architectures. Each target
+passes three actual Qt ownership checks, 45 offline checks, 69 online checks,
+11 school TLS-inspection checks, 18/12 offline/online sidecar checks and 39 trust
+checks. The online suite includes same-window retry through 1,030 root rotations.
+The worker ownership fault check uses the managed core with the actual Qt engine;
+the lifecycle suites use the packaged NativeAOT application.
 
 Package versions alone cannot prove that Qt finished. Qt 4.11.0 writes component
 inventory during installation and commits maintenance-tool data separately; its
@@ -90,8 +93,8 @@ Treat output delivery separately from operation success. A closed reader, failed
 progress callback or full logging channel must not stop draining Qt's pipes or
 release the installation lease before Qt exits. Keep progress queues bounded;
 diagnostics may be truncated with an explicit notice, but result/journal writes
-must not silently disappear. The launcher now drains child output after a destination write failure and reports
-output-delivery failure after the child exits. This prevents a full redirected
+must not silently disappear. The launcher now drains child output after a
+destination write failure and reports output-delivery failure after the child exits. This prevents a full redirected
 log file from stalling the child. It returns a nonzero delivery status without
 claiming that package mutation failed. The coordinator still needs its own bounded
 protocol and independent result persistence; launcher output is not that protocol.
@@ -100,16 +103,18 @@ A local diagnostic using the previous launcher completed 4 MiB with both a norma
 reader and a closed reader. Redirecting to Linux `/dev/full` reproduced a stall:
 the child could not complete its output and exited only when the test deadline
 terminated it. Do not generalize the closed-reader success to every output error.
-The fix passes eight focused Linux NativeAOT launcher checks, including real full
-stdout/stderr devices. A packaged Linux offline install with a full log destination
-also completes, verifies its payload, retains the updated manager and successfully
-uninstalls through that retained manager with networking disabled (application
-SHA-256 `26e8e8b657d6612fc9d96d81371d7dbea4f0227bd626cf5d4873654694e1fa84`).
-The focused cross-platform launcher matrix is pending; it is separate from the
-full client matrix for the preceding worker-lease checkpoint.
+A packaged Linux offline install with a full log destination also completes,
+verifies its payload, retains the updated manager and successfully uninstalls
+through that retained manager with networking disabled (application SHA-256
+`26e8e8b657d6612fc9d96d81371d7dbea4f0227bd626cf5d4873654694e1fa84`).
+The [focused launcher matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46353002091)
+passes on Windows, Linux and both macOS architectures at `1708d74`: six checks per
+target, plus two real full-device checks on Linux. It uses the production NativeAOT
+launcher with a synthetic child. It is separate from the full client matrix for
+the preceding worker-lease checkpoint.
 
-These constraints are not implemented coordinator behavior yet. Validate their
-failure cases before connecting a coordinator to the GUI/CLI, and retain the
+The coordinator, apply handshake and operation record are not implemented yet.
+Validate their failure cases before connecting a coordinator to the GUI/CLI, and retain the
 existing cancellation, retry, network-privacy and maintenance acceptance checks.
 
 ## Recovery classification

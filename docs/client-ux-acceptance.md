@@ -29,10 +29,11 @@ class names previously announced by the Linux bridge. Record native and stock
 Desktop results separately from managed development results.
 
 The root-history continuation UI passes focused contracts, managed screenshots,
-and the 69-check Linux native online suite. Its same-window Retry completes a
-1,030-rotation history without changing verification limits or the CLI identifier.
-Cross-platform acceptance of that guidance is still pending the next client
-checkpoint; the school-inspection matrix uses the preceding application code.
+and the 69-check native online suite on all four targets in the
+[client checkpoint at `606592f`](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46351469727).
+Its same-window Retry completes a 1,030-rotation history without changing
+verification limits or the CLI identifier. The same application builds pass
+school-inspection, offline maintenance and trust regression acceptance.
 
 These checks intentionally overlap, but do not replace the acceptance still needed
 below. In particular, an accessibility tree with correct roles does not prove that
@@ -94,6 +95,14 @@ separately from validation against a particular school appliance,
 certificate deployment or administrative policy. PAC discovery and integrated
 proxy authentication remain unvalidated and are outside this selected acceptance
 case. No test may bypass certificate or metadata verification.
+
+The Qt worker now inherits the installation lease, preventing another manager
+from acquiring it after abrupt parent termination while the worker remains active.
+Focused ownership checks pass on all four targets. The later launcher change also
+passes its [focused NativeAOT matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46353002091):
+it keeps draining child output after a destination write failure, so a full log
+device does not stall the child. That matrix uses a synthetic child; a packaged
+Linux install and retained uninstall also pass with failed log delivery.
 
 Preparation cancellation is not interrupted-transaction recovery. Forced exit,
 worker failure, exhausted storage during mutation and reboot/replacement scenarios

@@ -15,6 +15,13 @@ The selected client is one NativeAOT executable (one `.app` on macOS), containin
 
 Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `remove` and `uninstall` use installed records without contacting repositories. Selected removal enforces installed dependencies and keeps unselected packages; `uninstall` removes every package, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
 
+CLI results go to stdout and diagnostics to stderr. If a destination fails (for
+example a full redirected log file), the launcher keeps draining the child so the
+operation can finish. It preserves a failing child exit code, or returns 1 if the
+child succeeded but output delivery failed. This can happen after package changes
+were committed. Correct the output destination and inspect the installation with
+`--command list --root PATH` before repeating a modifying command.
+
 For packages with separately supplied upstream archives, add repeated `--asset PATH`
 arguments or use **Additional upstream downloads** in the GUI. The archive must
 match the signed size and SHA-256; browser-renamed files are accepted by content.
