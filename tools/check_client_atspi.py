@@ -14,8 +14,9 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import tempfile
 import time
+
+from desktop_test_runtime import private_runtime
 
 
 def worker(args):
@@ -230,7 +231,7 @@ def main():
         if not runtime:
             parser.error('Relative WAYLAND_DISPLAY requires XDG_RUNTIME_DIR')
         wayland = str(Path(runtime) / wayland)
-    with tempfile.TemporaryDirectory(prefix='wpilib-atspi-') as runtime:
+    with private_runtime(prefix='wpilib-atspi-') as runtime:
         env['XDG_RUNTIME_DIR'] = runtime
         if wayland:
             env['WAYLAND_DISPLAY'] = wayland
