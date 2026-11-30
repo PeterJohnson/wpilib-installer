@@ -232,6 +232,16 @@ iteration option and does not establish packaged acceptance. The native matrix
 runs the packaged mode on every target. These are process-termination checks;
 reboot, partial Qt rollback and storage-fault acceptance remain separate.
 
+The core contracts also accept `--mac-metadata-tests` for focused signed-attribute
+validation. On macOS they exercise the real native API, including empty, missing
+and changed values, unrelated OS attributes and link rejection. Other targets test
+schema validation and reject nonempty macOS declarations. Native macOS fixtures
+include signed code-signature metadata, Finder information and resource forks;
+the recovery harness changes/removes declared metadata after install and upgrade,
+then restores the fixture and completes retained maintenance. These fixture values
+are synthetic, not valid Apple signatures. Real dashboard acceptance uses upstream
+metadata; code-signing/notarization qualification remains separate.
+
 For launcher output handling, `python tools/check_launcher_output.py --work
 build/launcher-output --report build/launcher-output/report.json` builds the real
 NativeAOT launcher around a bounded synthetic native child. It checks normal

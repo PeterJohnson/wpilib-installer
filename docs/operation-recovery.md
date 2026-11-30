@@ -335,8 +335,8 @@ The C# client validates publisher-declared `xattrs` before accepting a package p
 and includes their sizes and allocation overhead in disk-space estimates. Only
 regular files may declare supported macOS metadata; nonempty declarations are
 rejected on other platforms. Each attribute uses the publisher format's bounded
-size (at most 1 MiB) and SHA-256 record. Missing, malformed, unsupported or
-oversized declarations fail before Qt starts.
+size (at most 1 MiB) and SHA-256 record. Declared attributes with missing fields,
+unsupported names or invalid sizes/hashes are rejected before Qt starts.
 
 After installation and during completion recovery, the client reads declared
 attributes directly through [Darwin's `getxattr` API](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/getxattr.2.html),
@@ -358,8 +358,28 @@ code-signature metadata, Finder information and resource forks on macOS. Focused
 contracts cover malformed declarations, unsupported platforms, missing/changed
 values, empty values, unrelated attributes and links. Recovery acceptance adds
 missing/modified attribute checks after both installation and upgrade, then restores
-the fixture and verifies retained maintenance. Local schema/recovery contracts and
-shared-package generation pass; native macOS and real-package acceptance are pending.
+the fixture and verifies retained maintenance. Local schema/full core contracts,
+shared-package generation and packaged Linux recovery pass.
+
+The [four-platform client matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46380546431)
+passes at `3dfab24`. Both macOS architectures pass native API contracts and four
+additional signed-metadata tamper rejections after installation/upgrade. All four
+targets pass seven recovery scenarios, four Qt-maintenance tamper rejections, 45
+offline, 69 online, eleven school TLS, 18/12 sidecar and 39 trust checks. Downloaded
+reports agree on the application hash within each target, including the trust
+suite. Linux passes all 52 headless checks across the four supported test images.
+
+The [extended macOS ARM workflow](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46380571993)
+also passes at `3dfab24`: 45 fixture checks and 41 real-package lifecycle checks.
+It installs/upgrades pinned Elastic v2026.1.1 to v2026.1.2 and AdvantageScope v26.0.1
+to v26.0.2, then exercises retained maintenance after deleting original application
+and media. Its report includes signed attribute records for 245 distinct upstream
+file paths; both the native manager and independent Python acceptance verifier
+check installed metadata. The real-package application SHA-256 is
+`25843290eaa371592d097f32ba7dfe9f5b40e16bad3b5b259c2b21ee0671eb8a`.
+This is payload integrity and lifecycle evidence, not a new code-signing or
+notarization claim. Partial-mutation restore, arbitrary metadata preservation and
+power-loss acceptance remain open.
 
 ## Recovery classification
 
