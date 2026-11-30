@@ -19,6 +19,7 @@ from installer_tooling.client_isolation import (
 )
 from installer_tooling.common import atomic_json, canonical, digest, sign
 from installer_tooling.offline_acceptance import windows_firewall
+from installer_tooling.windows_ci_firewall import windows_ci_firewall
 from installer_tooling.payload import verify_installed
 from installer_tooling.qt_engine import inventory
 from native_process import run_bounded
@@ -219,13 +220,19 @@ def main():
     elif sys.platform == 'darwin':
         args = ['sandbox-exec', '-p', MACOS_CLIENT_OFFLINE_POLICY, *args, '--isolation', MACOS_CLIENT_ISOLATION]
     elif os.name == 'nt':
-        context = windows_firewall([app_path(a.work / 'download'), app_path(a.work / 'installation'),
-                                   a.work / '.installation.qt-worker/engine.exe', a.work / 'installation/.wpilib-engine.exe'], all_outbound=True)
-        args += ['--isolation', 'all-outbound-firewall']
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            context = windows_ci_firewall(max_seconds=900, diagnostics=a.work / 'firewall')
+            args += ['--isolation', 'test-application-firewall']
+        else:
+            context = windows_firewall([app_path(a.work / 'download'), app_path(a.work / 'installation'),
+                                       a.work / '.installation.qt-worker/engine.exe', a.work / 'installation/.wpilib-engine.exe'], all_outbound=True)
+            args += ['--isolation', 'all-outbound-firewall']
     else:
         raise ValueError('Unsupported platform')
     with context:
-        subprocess.run(args, check=True, timeout=1800)
+        # End a hung worker before the independent firewall watchdog expires.
+        timeout = 840 if os.name == 'nt' and os.environ.get('GITHUB_ACTIONS') == 'true' else 1800
+        subprocess.run(args, check=True, timeout=timeout)
 
 
 if __name__ == '__main__':

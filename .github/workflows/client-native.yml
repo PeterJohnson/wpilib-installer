@@ -168,6 +168,8 @@ jobs:
             build/online-fixture/sidecar-offline/*.json
             build/online-fixture/sidecar-offline/*.png
             build/online-fixture/sidecar-offline/*.log
+            build/online-fixture/sidecar-offline/firewall/**/*.log
+            build/online-fixture/sidecar-offline/firewall/**/aborted
             build/online-fixture/sidecar-online/*.log
             build/online-fixture/school-tls-report.json
             build/online-fixture/school-tls/*.json
@@ -207,6 +209,8 @@ jobs:
             build/online-fixture/wayland-atspi/*.log
             build/online-fixture/offline/*.json
             build/online-fixture/offline/*.log
+            build/online-fixture/offline/firewall/**/*.log
+            build/online-fixture/offline/firewall/**/aborted
             build/online-fixture/offline/*.png
             build/online-fixture/worker-lease-report.json
             build/online-fixture/worker-lease/*.log
