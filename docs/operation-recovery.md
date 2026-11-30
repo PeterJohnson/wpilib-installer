@@ -413,32 +413,26 @@ This is not a complete filesystem snapshot contract. Access time, inode identity
 Linux creation time, Windows SACLs and filesystem-specific features outside these
 records are not established restore guarantees. Extended-attribute reads reject
 lists over 64 KiB, individual values over 16 MiB, or combined values over 64 MiB;
-they never silently omit oversized metadata. Special files, links and Linux
-immutable/append-only files are rejected. Snapshot callers must establish private
+they never silently omit oversized metadata. Regular-file copying rejects special
+files, links and Linux immutable/append-only files. Snapshot callers must establish private
 staging ownership, safe ancestor paths and installation exclusion. Rechecking the
 source detects changes but does not make live Unix files an atomic snapshot.
 
 The focused `recovery-copy.yml` workflow builds a small NativeAOT probe on Windows,
-Linux and both macOS architectures. Local Linux managed and NativeAOT checks pass.
-At `5de69b8`, the Linux, macOS Intel and macOS ARM jobs in
-[run 46392191744](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46392191744)
-each pass 15 checks. That run's Windows job identified the cleared-attribute issue;
-the Windows-only fix at `21421ab` passes all 12 checks in
-[run 46392629824](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46392629824).
-The intervening change is confined to the Windows copy branch. Downloaded reports
-confirm all four target results. The tests cover actual metadata, independent
-copies, cancellation, callback failures, read-only/empty files, existing
-destinations, Unix special-file rejection and source replacement, and Windows
-protected/automatic/legacy ACLs and alternate streams. SDK/editor packages,
-Desktop VMs and GUI acceptance were not rerun for that primitive checkpoint.
+Linux and both macOS architectures. The regular-file contracts pass 15 checks per
+Unix target and 12 on Windows, alongside the structure contracts recorded below.
+They cover actual metadata, independent copies, cancellation, callback failures,
+read-only/empty files, existing destinations, Unix special-file rejection and
+source replacement, and Windows protected/automatic/legacy ACLs and alternate
+streams. SDK/editor packaging and Desktop VMs are separate acceptance scopes.
 
 Journal preparation now captures affected package paths, the complete current Qt
 maintenance tree, manager state, and destinations of staged maintenance assets.
 Regular files receive independent copies named by a digest of their relative path
 inside `snapshot-data`; `snapshot.json` records their verified bytes and metadata.
 It also records absent paths and the directory/link metadata described below,
-without traversing links. It includes ancestor structure and bounds enumeration to 200,000 entries
-and the manifest to 64 MiB, checking growth before final serialization.
+without traversing links. It includes ancestor structure and bounds enumeration to
+200,000 entries and the manifest to 64 MiB, checking growth before final serialization.
 
 The intent binds the manifest digest. Preparation verifies the original paths
 again; starting Qt requires both original-state checks and verified backup copies.
@@ -451,47 +445,38 @@ preserves unknown, modified or undeletable backup files, along with their manife
 when any backup data remains. It never traverses a backup path back into the
 installation. Inert leftovers may remain for diagnosis.
 
-Local managed contracts and the packaged Linux manager pass seven interruption
-scenarios, four maintenance-tamper rejections and two new snapshot-tamper
-rejections (one payload and one Qt settings backup). The
-[integrated lifecycle matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46395478424)
-passes on Windows, Linux and both macOS architectures at `53f34d3`. Each target
-passes the same seven recovery scenarios, four maintenance-tamper and two
-snapshot-tamper rejections; each macOS target also rejects four signed-metadata
-changes. The packaged applications pass 45 offline, 69 online, 11 school TLS
-inspection, 18/12 offline/online sidecar and 39 trust checks per target. Downloaded
-reports confirm the counts and matching application hashes across each target's
-lifecycle suites:
+The [integrated lifecycle matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46406109933)
+passes on Windows, Linux and both macOS architectures at `d71aed2`. Each target
+passes eight recovery scenarios, including prepared-update discard, plus two
+directory-metadata, four maintenance-tamper and two backup-tamper rejections. Each
+macOS target also rejects four signed-payload-metadata changes. The same packaged
+applications pass 45 offline, 69 online, 11 school TLS inspection, 18/12
+offline/online sidecar and 39 trust checks per target. Downloaded reports confirm
+the counts and matching application hashes across each target's lifecycle suites:
 
 | Target | Application SHA-256 |
 | --- | --- |
-| Linux x64 | `d243f93bbfdef2a9b92db797839ebbb05ca3727a9c14a1555684e4596cda8d78` |
-| Windows x64 | `7b737bdbf98af74cf24b2aada8e9a0ee048a14b79ccd223ae585d0c80da1c599` |
-| macOS ARM64 | `43e6658487bea729598a37b05acb4e5750f31be50592db00cf9364bce7c9bc2b` |
-| macOS Intel | `e79fc0433647eafdbf9f3da72589cdd969390a201c0ca209e7b4d30049f1e832` |
+| Linux x64 | `dd632132332772c0351c100cecb53a87de27ebf43c186dfaa376c173038f6766` |
+| Windows x64 | `039ab1f49797167d57ac07a7c5ab604299252dcd4f58bd96dc75ab1df5e342ea` |
+| macOS ARM64 | `90c110f92abe2343bcf2821885dc39ddcf7b8702bf8c0c9c978bb6b82b2a765f` |
+| macOS Intel | `0066328d220174286ede1862b6edbd3deeabca0728498d12dc97466871dd7211` |
 
 The same Linux application passes 52 headless checks across unmodified Ubuntu
 22.04, 24.04 and 26.04 and Debian 12 images without networking, graphics or FUSE.
 This checkpoint does not rerun the separate installed Desktop VM suites.
 
-The [real-package matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46395483546)
-passes on Windows, Linux and both macOS architectures at `53f34d3`: 45 fixture and
-41 real-package checks per target. It installs and upgrades Elastic v2026.1.1 to
-v2026.1.2 and AdvantageScope v26.0.1 to v26.0.2, then completes retained maintenance
-after the original application and media are deleted.
+The [real-package matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46405942276)
+passes on all four targets at `529fcb1`: 45 fixture and 41 real-package checks per
+target. It installs and upgrades Elastic v2026.1.1 to v2026.1.2 and AdvantageScope
+v26.0.1 to v26.0.2, then completes retained maintenance after the original application
+and media are deleted. Its application sources are identical to `d71aed2`; the
+intervening commit only formats test code. The final client run also passes the
+formatting gate. No subsequent application changes are represented by these runs.
 
-The subsequent cleanup-only change at `8f93e6f` retains the manifest whenever
-backup data cannot be collected. Its [focused NativeAOT matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46397412055)
-passes all snapshot contracts on all four targets, alongside 15 regular-file copy
-checks on each Unix target and 12 on Windows. The snapshot contracts cover actual
-user-modified bytes, storage estimates, changed originals and copies, corrupt
-manifests, independent backups, cancellation, and preserving changed or unknown
-cleanup leftovers with their mapping. Those probes test the final cleanup code;
-the packaged lifecycle binaries above are from the preceding revision.
-
-Snapshotting does not enable partial-operation repair. Applying captured directory/link
-metadata, Windows registration, preservation of post-failure user changes, resumable restore,
-and the remaining storage-fault/reboot/durability matrix are still required. The
+Snapshotting does not enable partial-operation repair. Applying captured
+directory/link metadata, Windows registration, preservation of post-failure user
+changes, resumable restore, and the remaining storage-fault/reboot/durability
+matrix are still required. The
 only recovery actions remain verified preparation discard and completed-operation
 commit; a partial or ambiguous Qt mutation remains blocked.
 
@@ -548,7 +533,7 @@ update discard with root/nested-directory metadata tamper rejection, four
 maintenance-tamper and two backup-tamper rejections, and retained maintenance after
 removing original downloads (application SHA-256
 `08b130b64bd61a76550b9dd80d596dd10a93b00963e58a2d3dfe2597392b102c`).
-Cross-platform packaged integration acceptance is pending.
+Cross-platform packaged integration acceptance is recorded above.
 
 This enables metadata capture, not restoration. Applying metadata after child
 restoration, external Windows registration, post-failure user changes and resumable
@@ -580,9 +565,19 @@ configuration, resources and application/data files above, and account for the
 Windows uninstall registration written by
 [Qt's `registerMaintenanceTool`](https://github.com/qtproject/installer-framework/blob/4.11.0/src/libs/installer/packagemanagercore_p.cpp).
 Filesystem restoration alone cannot establish that this external state was restored.
+In the pinned Qt source, `registerPath()` uses `ProductUUID` under the Windows
+Uninstall key, choosing HKCU or HKLM from `AllUsers`. If the UUID is missing, Qt
+generates one and saves it in maintenance configuration. A fresh-install recovery
+journal therefore needs to reserve and persist the registration identity before
+starting Qt, then pass it through Qt's supported
+[internal key/value arguments](https://doc.qt.io/qtinstallerframework/ifw-cli.html).
+Existing installations need validated identity/scope from their saved configuration
+and a bounded capture of the exact key's values and security. Never infer a key to
+delete from display name alone or snapshot the whole shared Uninstall branch.
+Native acceptance must verify registry state as well as restored files.
 Preserve user modifications and platform metadata, including macOS extended
 attributes, when designing backup and restore. The completion proof now verifies
-publisher-declared macOS attributes as described below; it does not establish
+publisher-declared macOS attributes as described above; it does not establish
 rollback of arbitrary filesystem metadata or external OS registration effects.
 
 Expose a short recovery status, the affected installation and operation, useful
