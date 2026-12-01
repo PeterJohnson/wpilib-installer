@@ -33,7 +33,7 @@ from installer_tooling.qt_engine import inventory as installed_packages
 from installer_tooling.registry_updates import publish_registry, refresh
 from installer_tooling.repository import publish
 from installer_tooling.sdk_packages import import_legacy, package_inputs, release_definition, release_tar
-from installer_tooling import native_tool_packages, documentation_packages, cpp_packages, toolchain_packages
+from installer_tooling import native_tool_packages, documentation_packages, static_documentation, cpp_packages, toolchain_packages
 from installer_tooling.release_composition import compose
 from installer_tooling.dashboard_packages import verify_app, binary_architectures
 from installer_tooling.windows_dependencies import verify_private_runtime
@@ -63,7 +63,14 @@ def prepare(args):
     _, definition = release_definition(args.lock, releases[0], target)
     tool_definition = native_tool_packages.release_definition(args.tools_lock, releases[0], target)[1] if args.tools_lock else None
     docs_definition = documentation_packages.release_definition(args.docs_lock, releases[0]) if args.docs_lock else None
+    if args.static_docs_lock and not docs_definition:
+        raise ValueError('Static documentation acceptance requires the API documentation lock')
+    # These independently versioned sites use the released alpha-8 snapshot in
+    # both bundles. The SDK/API packages still exercise alpha-7 to alpha-8.
+    static_docs = {kind: static_documentation.release_definition(args.static_docs_lock, releases[-1], kind)[1]
+                   for kind in static_documentation.KINDS} if args.static_docs_lock else {}
     catalog = definition['packages'] + (tool_definition['packages'] if tool_definition else []) + (docs_definition['packages'] if docs_definition else [])
+    catalog += list(static_docs.values())
     compiler_release = 'v2027-1-gdb2' if target == 'linux-x64' else 'v2027-1'
     cpp_definition = cpp_packages.release_definition(args.cpp_lock, releases[0], target)[1] if args.cpp_lock else None
     compiler_definition = None
@@ -89,6 +96,7 @@ def prepare(args):
         atomic_json(work / 'cpp-lock.json', json.loads(args.cpp_lock.read_text()))
         atomic_json(work / 'toolchain-lock.json', json.loads(args.toolchain_lock.read_text()))
         atomic_json(work / 'compiler-recipe.json', {'release':compiler_release})
+    registry['repository_order'].extend(package['publisher'] for package in static_docs.values())
     for publisher in registry['repository_order']:
         url = (store / target / publisher).as_uri()
         registry['repositories'][publisher] = {
@@ -100,8 +108,10 @@ def prepare(args):
         registry['profiles']['java-and-tools'] = ['org.wpilib.java', *registry['profiles']['tools']]
         atomic_json(work / 'tools-lock.json', json.loads(args.tools_lock.read_text()))
     if docs_definition:
-        registry['profiles']['documentation'] = [p['id'] for p in docs_definition['packages']]
+        registry['profiles']['documentation'] = [p['id'] for p in docs_definition['packages'] + list(static_docs.values())]
         atomic_json(work / 'docs-lock.json', json.loads(args.docs_lock.read_text()))
+    if static_docs:
+        atomic_json(work / 'static-docs-lock.json', json.loads(args.static_docs_lock.read_text()))
     source = {'kind': 'registry-source', 'schema': 1, 'registry_id': f'sdk-{target}-acceptance',
               'target': target, 'season': '2027', 'channel': 'sdk-development', 'minimum_revision': 1,
               'archive_policy': dict(INDEFINITE_POLICY), 'public_key': keygen(keys / 'registry.pem'),
@@ -124,6 +134,9 @@ def prepare(args):
         handoff.unlink()
 
     bundles = {}
+    static_inputs = {kind: static_documentation.import_legacy(args.static_docs_lock, releases[-1], kind,
+                         work / ('static-docs-' + kind), args.cache, offline=args.offline) for kind in static_docs}
+    static_publishers = {package['publisher']: kind for kind, package in static_docs.items()}
     compiler_inputs = None
     registry_revision = 1
     if cpp_definition:
@@ -182,7 +195,11 @@ def prepare(args):
             (args.cache / imported['archive']['sha256']).unlink(missing_ok=True)
         for publisher in registry['repository_order']:
             out = work / f'release-{revision}' / publisher
-            if publisher == 'toolchains':
+            if publisher in static_publishers:
+                kind = static_publishers[publisher]
+                spec = static_documentation.package_inputs(args.static_docs_lock, releases[-1], kind, target,
+                         static_inputs[kind], out, revision=publication_revision, channel=registry['channel'])
+            elif publisher == 'toolchains':
                 spec = toolchain_packages.package_inputs(args.toolchain_lock, compiler_release, target,
                                                          compiler_inputs, out, revision=publication_revision)
             else:
@@ -204,6 +221,8 @@ def prepare(args):
         bundles['baseline' if revision == 1 else 'candidate'] = str(bundle)
     if compiler_inputs:
         shutil.rmtree(compiler_inputs)
+    for inputs in static_inputs.values():
+        shutil.rmtree(inputs)
     atomic_json(work / 'bundles.json', bundles)
     # These are publisher-side download/verification copies. Client acceptance
     # starts with the bundle and its own empty cache, never this assembly cache.
@@ -344,6 +363,11 @@ def worker(args):
 
     docs_lock = work / 'docs-lock.json'
     docs_definitions = [documentation_packages.release_definition(docs_lock, tag) for tag in releases] if docs_lock.exists() else []
+    static_docs_lock = work / 'static-docs-lock.json'
+    static_kinds = list(static_documentation.KINDS) if static_docs_lock.exists() else []
+    for docs in docs_definitions:
+        docs['packages'].extend(static_documentation.release_definition(static_docs_lock, releases[-1], kind)[1]
+                                for kind in static_kinds)
     for index, docs in enumerate(docs_definitions):
         definitions[index]['packages'].extend(docs['packages'])
 
@@ -414,6 +438,17 @@ def worker(args):
         report = json.loads((state / name / 'documentation-report.json').read_text())
         assert len(report['browser']) == 3 and report['browser'][-1]['math_typeset'], report
         checks.append({'name': name, 'passed': True, 'documentation': report})
+        for kind in static_kinds:
+            evidence = state / name / kind
+            result = run([*prefix, REPO / 'tools/check_static_documentation.py', '--root', root,
+                          '--kind', kind, '--browser', browser, '--work', evidence,
+                          '--report', evidence / 'report.json'], image='wpilib-documentation-acceptance:12', timeout=900)
+            (state / (name + '-' + kind + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
+            if result.returncode:
+                raise AssertionError(f'{name}/{kind}: offline documentation failed: {(result.stdout + result.stderr)[-4000:]}')
+            static_report = json.loads((evidence / 'report.json').read_text())
+            assert static_report['status'] == 'passed' and static_report['checks'], static_report
+            checks.append({'name': name + '-' + kind, 'passed': True, 'documentation': static_report})
         print('Passed ' + name, flush=True)
 
     def compile_project(name, tag):
@@ -603,6 +638,7 @@ def main():
     parser.add_argument('--lock', type=Path, default=REPO / 'packaging/wpilib-sdk-lock.json')
     parser.add_argument('--tools-lock', type=Path, help='Compose all five native tools into the same core publisher and test their lifecycle')
     parser.add_argument('--docs-lock', type=Path, help='Compose the two API documentation packages and test offline rendering through maintenance')
+    parser.add_argument('--static-docs-lock', type=Path, help='Include alpha-8 user guide and Python API documentation as independent publishers')
     parser.add_argument('--cpp-lock', type=Path, help='Include C++ libraries and the Systemcore compiler in native acceptance')
     parser.add_argument('--toolchain-lock', type=Path, default=REPO / 'packaging/wpilib-toolchain-lock.json')
     parser.add_argument('--debugger-inputs', type=Path, help='Locked Linux debugger payload from the source build')

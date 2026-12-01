@@ -116,3 +116,5 @@ offline. Production bundle publication continues to require its exact candidate
 checks and configured storage/signing workflows.
 
 The [clean Desktop real-package workflow](../.github/workflows/desktop-real.yml) also exercises the NativeAOT C#/Avalonia manager with both pinned upgrades on freshly installed Ubuntu 24.04 and 26.04. It removes the original installer and all bundle copies before cached removal/reinstallation of each dashboard, under both Wayland and X11. See [the client acceptance guide](../docs/client.md). Dashboard application startup remains outside this installer gate.
+
+The [static documentation recipe](static-documentation.md) packages the alpha-8 user guide and Python API documentation as independent publishers, with local search and equation resources. It installs no Python runtime.

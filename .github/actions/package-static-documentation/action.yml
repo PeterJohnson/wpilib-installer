@@ -1,0 +1,64 @@
+name: Package WPILib guide or Python API documentation
+description: Package a locked independent static documentation publisher release
+inputs:
+  kind:
+    description: Component kind (guide or python)
+    required: true
+  lock:
+    description: Reviewed static documentation input and installed-layout lock
+    required: true
+  inputs:
+    description: Normalized producer output directory
+    required: true
+  release:
+    description: Release key in the lock
+    required: true
+  revision:
+    description: Documentation publisher repository revision
+    required: true
+  target:
+    description: Accepted native target
+    required: true
+  source-revision:
+    description: Immutable producer source revision
+    required: true
+  output:
+    description: New output directory
+    default: build/static-documentation-release
+  season:
+    description: Registry season
+    default: '2027'
+  channel:
+    description: Registry channel
+    default: release-development
+outputs:
+  spec:
+    description: Complete independent documentation publisher release
+    value: ${{ steps.package.outputs.spec }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install packaging tooling
+      shell: bash
+      env:
+        TOOLING: ${{ github.action_path }}/../../..
+      run: python -m pip install "$TOOLING"
+    - id: package
+      shell: bash
+      env:
+        DOCS_KIND: ${{ inputs.kind }}
+        DOCS_LOCK: ${{ inputs.lock }}
+        DOCS_INPUTS: ${{ inputs.inputs }}
+        DOCS_RELEASE: ${{ inputs.release }}
+        DOCS_REVISION: ${{ inputs.revision }}
+        DOCS_TARGET: ${{ inputs.target }}
+        DOCS_SOURCE: ${{ inputs.source-revision }}
+        DOCS_OUTPUT: ${{ inputs.output }}
+        DOCS_SEASON: ${{ inputs.season }}
+        DOCS_CHANNEL: ${{ inputs.channel }}
+      run: |
+        python -m installer_tooling.static_documentation package --kind "$DOCS_KIND" --lock "$DOCS_LOCK" --inputs "$DOCS_INPUTS" --release "$DOCS_RELEASE" --revision "$DOCS_REVISION" --target "$DOCS_TARGET" --source-revision "$DOCS_SOURCE" --output "$DOCS_OUTPUT" --season "$DOCS_SEASON" --channel "$DOCS_CHANNEL"
+        echo "spec=$DOCS_OUTPUT/spec.json" >> "$GITHUB_OUTPUT"
