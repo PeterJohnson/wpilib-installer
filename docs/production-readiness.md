@@ -119,7 +119,12 @@ the tool picker in the WPILib editor extension. The adapter keeps
 writable user settings, extension registration and Gradle wrapper cache in a
 separate user profile, preserves existing JSONC settings and user extensions,
 and verifies the package-owned launch inputs. Final platform/accessibility
-acceptance, OS shortcuts and application-running update checks remain open.
+acceptance remains open. Per-user Linux/Windows application entries and a macOS
+manager alias are implemented with ownership receipts and independent retry;
+focused ownership/interruption and real Linux desktop-launch contracts pass.
+Running-application preflight refuses replacement/removal of affected executables
+without stopping them; unchanged dependencies do not block unrelated operations.
+The final native/platform checks for these additions remain pending.
 
 ### Combined catalog acceptance
 

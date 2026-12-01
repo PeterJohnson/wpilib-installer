@@ -42,6 +42,7 @@ def publish(assets, work, mac_signing=None):
                 args.append('-p:UseLdClassicXCodeLinker=false')
         subprocess.run(args, cwd=REPO / 'client', env=env, check=True)
     project('app/App.csproj', work / 'private', f'-p:ManagerAssets={assets}')
+    shutil.copy2(REPO / 'LICENSE.md', work / 'private/WPILib-LICENSE.txt')
     notices = work / 'private/avalonia-notices'
     notices.mkdir(exist_ok=True)
     shutil.copy2(source.parent / 'source.json', notices / 'build-source.json')
@@ -120,6 +121,7 @@ def build(source, ifw, output, assets, *, mac_signing=None, require_release_evid
     else:
         exe=output / ('WPILibManager.exe' if os.name=='nt' else 'wpilib-manager');exe.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(work / 'launcher' / ('WPILibManager.exe' if os.name=='nt' else 'WPILibManager'),exe)
+    shutil.copy2(REPO / 'LICENSE.md', output / 'WPILib-LICENSE.txt')
     if mac_signing:
         mac_signing.bundle(app, 'manager')
         mac_signing.report(assets / 'macos-signing.json')

@@ -238,3 +238,29 @@ changes automatically. Empty installations remain in the local inventory view.
 Removing packages preserves the maintenance application, private worker and the OS
 entry. Registration publication is journaled; see
 [operation recovery](operation-recovery.md#public-windows-maintenance-publication).
+
+### Per-user application entries
+
+After a release-configured installation or package change commits, the manager
+refreshes the current user's Linux application entries or Windows Start menu
+folder. Entries cover the retained manager and installed editor/tools and launch
+through the manager, preserving verified paths and per-user profiles. macOS gets
+an alias in `~/Applications` to the retained, sealed manager app; its editor/tool
+picker supplies the application actions without modifying signed app bundles.
+The existing WPILib icon is used. No global entries or elevation are required.
+
+A separate bounded receipt under `~/.wpilib-manager/shortcuts/` records the exact
+owned entry bytes or link target. Changed or foreign entries are preserved and
+reported. Package removal deletes only matching owned application entries; the
+manager entry remains for maintenance. An interrupted publication can resume
+from its saved old/new identities. On a shared Windows installation, these are
+per-user entries; another user's entries are refreshed when that user runs the
+command, and the retained manager rejects launches of removed packages.
+
+A shortcut conflict or OS error does not undo a completed package operation.
+Retry independently with `--command refresh-shortcuts --root INSTALLATION_ROOT`.
+Linux entries follow the [Desktop Entry argument rules](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html);
+Windows entries use the OS [Shell Link API](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ishelllinkw).
+Focused local contracts cover ownership, interrupted publication, removal and
+actual Linux desktop parsing/launch with special characters. Final NativeAOT and
+platform entry acceptance remains required.

@@ -127,6 +127,30 @@ def exercise(args):
     for package in state['packages'].values():
         verify_installed(root, package)
     record('all-24-owned-payloads-at-fixed-root', state_bytes=(root / '.wpilib-manager.json').stat().st_size)
+    shortcuts = cli('refresh-user-shortcuts', 'refresh-shortcuts')['shortcuts']
+    assert shortcuts['status'] == 'ok', shortcuts
+    shortcut_directory = Path(shortcuts['directory'])
+    shortcut_identity = hashlib.sha256(str(root).encode()).hexdigest()[:24]
+    if sys.platform == 'darwin':
+        entry = shortcut_directory / ('WPILib Manager 2027_alpha7 ' + shortcut_identity + '.app')
+        assert entry.is_symlink() and entry.resolve() == manager(root).parents[2]
+    elif os.name == 'nt':
+        entries = list(shortcut_directory.glob('*.lnk'))
+        assert len(entries) == 9
+        script = work / 'inspect-shortcut.ps1'
+        script.write_text('param([string]$Path)\n$s=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)\n'
+                          '@{target=$s.TargetPath; arguments=$s.Arguments}|ConvertTo-Json -Compress\n')
+        details = run_bounded(['powershell.exe', '-NoProfile', '-File', script, shortcut_directory / 'Glass.lnk'], timeout=30)
+        assert details.returncode == 0, details.stderr
+        link = json.loads(details.stdout)
+        assert Path(link['target']) == manager(root) and '"launch-glass"' in link['arguments'] and str(root) in link['arguments']
+    else:
+        entries = list(shortcut_directory.glob('org.wpilib.manager-' + shortcut_identity + '-*.desktop'))
+        assert len(entries) == 9
+        for entry in entries:
+            text = entry.read_text()
+            assert str(manager(root)) in text and 'Icon=' in text and '--bundle' not in text
+    record('owned-user-shortcuts-from-committed-inventory')
     if sys.platform != 'win32':
         alias = Path.home() / ('.wpilib' if sys.platform == 'darwin' else 'wpilib') / '2027_alpha7'
         assert alias.is_symlink() and alias.resolve() == root.resolve()
@@ -211,6 +235,13 @@ def exercise(args):
     record('retained-extension-removal-and-reinstall-preserves-projects')
     cli('uninstall-full', 'uninstall', '--accept-licenses')
     assert cli('installed-empty', 'list')['inventory'] == {}
+    shortcuts = cli('refresh-empty-shortcuts', 'refresh-shortcuts')['shortcuts']
+    assert shortcuts['status'] == 'ok'
+    if os.name == 'nt':
+        assert [p.name for p in shortcut_directory.glob('*.lnk')] == ['WPILib Manager.lnk']
+    elif sys.platform != 'darwin':
+        assert [p.name for p in shortcut_directory.glob('org.wpilib.manager-' + shortcut_identity + '-*.desktop')] == [
+            'org.wpilib.manager-' + shortcut_identity + '-manager.desktop']
     assert digest(projects / 'java/build.gradle') == project_hash and (profile / 'user-data/User/settings.json').is_file()
     record('full-uninstall-preserves-user-profile-and-projects')
     evidence['status'] = 'passed'; atomic_json(report, evidence)

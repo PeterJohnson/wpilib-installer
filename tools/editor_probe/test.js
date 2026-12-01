@@ -83,6 +83,22 @@ exports.run = async () => {
   } catch (error) {
     report.status = 'failed'; report.error = String(error.stack || error); throw error;
   } finally {
-    fs.writeFileSync(process.env.WPILIB_PROBE_REPORT, JSON.stringify(report, null, 2));
+    try {
+      // The test runner exits its extension host without waiting for ordinary
+      // editor shutdown. Stop the pinned Java extension's two owned language
+      // clients explicitly so they cannot outlive this disposable editor probe.
+      const java = vscode.extensions.getExtension('redhat.java');
+      if (java && java.isActive) {
+        await bounded(java.exports.serverReady(), 'Java startup did not settle before shutdown');
+        const implementation = require(path.join(java.extensionPath, java.packageJSON.main));
+        if (typeof implementation.deactivate !== 'function') throw new Error('Missing pinned Java shutdown hook');
+        await bounded(implementation.deactivate(), 'Java language-server shutdown timed out');
+        report.javaStopped = true;
+      }
+    } catch (error) {
+      report.status = 'failed'; report.error = String(error.stack || error); throw error;
+    } finally {
+      fs.writeFileSync(process.env.WPILIB_PROBE_REPORT, JSON.stringify(report, null, 2));
+    }
   }
 };

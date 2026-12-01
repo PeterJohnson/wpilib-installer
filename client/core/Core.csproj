@@ -4,10 +4,12 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsAotCompatible>true</IsAotCompatible>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Tuf" Version="1.1.1" />
+        <EmbeddedResource Include="../branding/wpilib.png" LogicalName="shortcut-icon.png" />
         <InternalsVisibleTo Include="Tests" />
         <InternalsVisibleTo Include="RecoveryTests" />
     </ItemGroup>

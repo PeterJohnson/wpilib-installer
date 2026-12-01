@@ -298,13 +298,25 @@ public static class Installation
         if (command == "recovery-status")
             return OperationJournal.Inspect(root, Binding(source));
         if (command == "recover")
-            return OperationJournal.Recover(
+        {
+            var recovered = OperationJournal.Recover(
                 root,
                 Binding(source),
                 request.ExpectedPlan,
                 request.ConfirmRecovery,
                 control
             );
+            string recoveredState = Path.Combine(root, ".wpilib-manager.json");
+            if (File.Exists(recoveredState))
+            {
+                recovered["shortcuts"] = ShortcutIntegration.TryRefresh(
+                    root,
+                    InstallationState.Read(recoveredState)["packages"]!.AsObject(),
+                    log
+                );
+            }
+            return recovered;
+        }
         OperationJournal.Guard(root);
         var statePath = Path.Combine(root, ".wpilib-manager.json");
         var state = File.Exists(statePath) ? InstallationState.Read(statePath) : null;
@@ -326,6 +338,27 @@ public static class Installation
             installed.Count == 0 || state is not null,
             "Remove the unmanaged Qt installation from this folder before installing"
         );
+        if (command == "refresh-shortcuts")
+        {
+            Archive.Require(state is not null, "No managed installation");
+            Archive.Require(
+                request.Packages.Count == 0
+                    && request.Profile is null
+                    && request.Bundle is null
+                    && !request.Online
+                    && !request.Cached,
+                "Shortcut refresh uses only committed local inventory"
+            );
+            return new JsonObject
+            {
+                ["status"] = "ok",
+                ["shortcuts"] = ShortcutIntegration.TryRefresh(
+                    root,
+                    InstalledRecords(state, installed),
+                    log
+                ),
+            };
+        }
         if (command == "list")
         {
             return new JsonObject
@@ -499,7 +532,7 @@ public static class Installation
                 null,
                 cancellationToken
             );
-            return await RemoveInstalled(
+            var removed = await RemoveInstalled(
                 gate,
                 root,
                 command,
@@ -509,6 +542,8 @@ public static class Installation
                 log,
                 control
             );
+            removed["shortcuts"] = ShortcutIntegration.TryRefresh(root, remaining, log);
+            return removed;
         }
         bool online =
             request.Online
@@ -932,6 +967,11 @@ public static class Installation
             var completed = CatalogResult(root, bundle, after, hash);
             completed["changed"] = true;
             completed["manager"] = AppPath(root);
+            completed["shortcuts"] = ShortcutIntegration.TryRefresh(
+                root,
+                next["packages"]!.AsObject(),
+                log
+            );
             return completed;
         }
     }
