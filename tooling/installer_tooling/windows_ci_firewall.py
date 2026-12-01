@@ -1,7 +1,7 @@
 """Default-deny networking for test applications on disposable GitHub runners.
 
 The CI agent must retain its control connection during long offline operations.
-Only the runner, scoped Azure guest-agent control traffic and OS DNS get rules;
+Only the runner, scoped Azure guest-agent control traffic and OS DNS/DHCP get rules;
 installer, worker, JVM, browser and newly spawned test programs remain denied.
 """
 from contextlib import contextmanager
@@ -56,6 +56,16 @@ foreach ($program in $guests) {
     $i += 1
 }
 Write-Output ('Preserved WireServer agent executables: ' + ($guests -join ', '))
+# Disabling the default outbound rules also disables DHCP renewal. Preserve only
+# the OS DHCP service and its client/server UDP ports so long tests cannot expire
+# the VM's lease. Test applications still have no outbound exception.
+# https://learn.microsoft.com/troubleshoot/windows-server/networking/troubleshoot-problems-dhcp-client
+foreach ($ports in @(@(68, 67), @(546, 547))) {
+    $name = $group + '-dhcp-' + $ports[0]
+    New-NetFirewallRule -Name $name -DisplayName $name -Group $group `
+        -Direction Outbound -Action Allow -Program ($env:SystemRoot + '\System32\svchost.exe') `
+        -Service Dhcp -Protocol UDP -LocalPort $ports[0] -RemotePort $ports[1] -Profile Any | Out-Null
+}
 # DNS is performed by the OS service, not by an unrestricted application rule.
 # Keeping this service reachable lets the agent renew its own connections.
 $servers = @(Get-DnsClientServerAddress | ForEach-Object { $_.ServerAddresses } |

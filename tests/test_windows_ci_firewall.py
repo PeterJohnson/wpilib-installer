@@ -35,6 +35,21 @@ class WindowsCiFirewallTests(unittest.TestCase):
             pass
         with self.assertRaises(ExpectedFailure):
             with windows_ci_firewall():
+                # Exercise the long-run lease boundary immediately rather than
+                # waiting for Azure's current lease to expire. No release or
+                # adapter reset is performed on the disposable runner.
+                renew = """
+$ErrorActionPreference = 'Stop'
+$adapters = @(Get-CimInstance Win32_NetworkAdapterConfiguration |
+    Where-Object { $_.IPEnabled -and $_.DHCPEnabled })
+if ($adapters.Count -eq 0) { throw 'No active DHCP adapter to verify' }
+foreach ($adapter in $adapters) {
+    $result = Invoke-CimMethod -InputObject $adapter -MethodName RenewDHCPLease
+    if ($result.ReturnValue -ne 0) { throw ('DHCP renewal failed: ' + $result.ReturnValue) }
+}
+Write-Output 'DHCP renewed with offline application policy active'
+"""
+                subprocess.run(['pwsh', '-NoProfile', '-Command', renew], check=True, timeout=90)
                 child = """import socket
 for address, port in [('1.1.1.1', 443), ('168.63.129.16', 80), ('168.63.129.16', 32526)]:
     try:
