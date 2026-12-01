@@ -327,8 +327,12 @@ def check(a):
             shutil.copy2(a.baseline if operation != 'update' else a.candidate, bundle)
             before = None
             if operation != 'install':
+                # Language workloads no longer implicitly select desktop tools.
+                # The candidate fixture upgrades Elastic, so update interruption
+                # scenarios must explicitly install that component first.
+                upgrade_component = ['--package', 'org.wpilib.elastic'] if operation == 'update' else []
                 invoke(local_app, root, ['--command', 'install', '--bundle', str(a.baseline.resolve()),
-                                       '--profile', 'cpp', '--accept-licenses'], label + '-baseline')
+                                       '--profile', 'cpp', *upgrade_component, '--accept-licenses'], label + '-baseline')
                 before = verify_payloads(root)
             arguments = ['--command', operation, '--accept-licenses']
             if operation in ('install', 'update'):
