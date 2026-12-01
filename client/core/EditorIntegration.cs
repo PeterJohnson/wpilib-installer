@@ -36,7 +36,7 @@ internal static class EditorIntegration
         return value;
     }
 
-    static string Owned(string root, JsonObject package, string name)
+    internal static string Owned(string root, JsonObject package, string name)
     {
         var record = package["file_records"]?[name]
             ?? throw new IOException("Missing installed editor integration file: " + name);

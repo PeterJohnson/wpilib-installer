@@ -50,7 +50,10 @@ def stop_editor(pid):
         subprocess.run([str(Path(os.environ['SystemRoot']) / 'System32/taskkill.exe'), '/PID', str(pid), '/T', '/F'],
                        check=True, capture_output=True, timeout=30)
     else:
-        os.killpg(pid, signal.SIGTERM)
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
         deadline = time.monotonic() + 15
         while True:
             try:
@@ -128,22 +131,27 @@ def exercise(args):
         alias = Path.home() / ('.wpilib' if sys.platform == 'darwin' else 'wpilib') / '2027_alpha7'
         assert alias.is_symlink() and alias.resolve() == root.resolve()
         record('fixed-root-compatibility-alias')
-    launch = cli('managed-editor-launch', 'launch-editor')
-    pid = launch['process_id']; probe = windows if os.name == 'nt' else macos if sys.platform == 'darwin' else linux
-    try:
-        deadline = time.monotonic() + 60
-        while True:
-            visible = [p for p in probe(pid) if p['width'] >= 200 and p['height'] >= 150]
-            if visible:
-                time.sleep(2)
-                assert probe(pid)
-                if sys.platform == 'linux': linux_screenshot(visible[0], report.parent / 'managed-editor.png')
-                record('manager-launched-native-editor', windows=visible)
-                break
-            if time.monotonic() > deadline: raise AssertionError('No managed editor window')
-            time.sleep(.1)
-    finally:
-        stop_editor(pid)
+    def launch_window(name, command):
+        launch = cli('managed-' + name + '-launch', command)
+        pid = launch['process_id']; probe = windows if os.name == 'nt' else macos if sys.platform == 'darwin' else linux
+        try:
+            deadline = time.monotonic() + 60
+            while True:
+                visible = [p for p in probe(pid) if p['width'] >= 200 and p['height'] >= 150]
+                if visible:
+                    time.sleep(2)
+                    assert probe(pid)
+                    if sys.platform == 'linux': linux_screenshot(visible[0], report.parent / ('managed-' + name + '.png'))
+                    record('manager-launched-native-' + name, windows=visible)
+                    break
+                if time.monotonic() > deadline: raise AssertionError('No managed application window: ' + name)
+                time.sleep(.1)
+        finally:
+            stop_editor(pid)
+    for name in ('glass', 'outlineviewer', 'sysid', 'datalogtool', 'wpical', 'elastic', 'advantagescope'):
+        launch_window(name, 'launch-' + name)
+        verify_installed(root, state['packages']['org.wpilib.' + name])
+    launch_window('editor', 'launch-editor')
     profile = Path.home() / '.wpilib-manager/editor' / hashlib.sha256(str(root).encode()).hexdigest()[:24]
     projects = work / 'projects with spaces'; projects.mkdir()
     executable = root / ('vscode/Code.exe' if os.name == 'nt' else

@@ -156,8 +156,12 @@ internal sealed class ManagerWindow : Window
     {
         Content = T("Open Visual Studio Code"),
         IsVisible = false,
+        Margin = new Thickness(0, 0, 8, 0),
     };
     bool editorInstalled;
+    readonly Button launchTools = new() { Content = T("Open a tool"), IsVisible = false };
+    readonly Dictionary<string, MenuItem> toolLaunchItems = new(StringComparer.Ordinal);
+    bool toolsInstalled;
     readonly TextBlock wizardHeading = new() { FontSize = 20, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock wizardMessage = new() { TextWrapping = TextWrapping.Wrap };
     readonly Expander advancedSelection = new()
@@ -262,6 +266,26 @@ internal sealed class ManagerWindow : Window
         UiAccessibility.Text(selectionSummary, T("Package selection"), announce: true);
         UiAccessibility.Text(wizardHeading, T("Installation step"), announce: true);
         launchEditor.Click += async (_, _) => await Launch("launch-editor");
+        var toolMenu = new MenuFlyout();
+        foreach (
+            var (id, name) in new[]
+            {
+                ("glass", T("Glass")),
+                ("outlineviewer", T("OutlineViewer")),
+                ("sysid", T("SysId")),
+                ("datalogtool", T("Data Log Tool")),
+                ("wpical", T("WPIcal")),
+                ("elastic", T("Elastic")),
+                ("advantagescope", T("AdvantageScope")),
+            }
+        )
+        {
+            var item = new MenuItem { Header = name, IsVisible = false };
+            item.Click += async (_, _) => await Launch("launch-" + id);
+            toolLaunchItems.Add(id, item);
+            toolMenu.Items.Add(item);
+        }
+        launchTools.Flyout = toolMenu;
         Avalonia.Automation.AutomationProperties.SetName(
             progress,
             T("Package operation in progress")
@@ -580,7 +604,7 @@ internal sealed class ManagerWindow : Window
                     copyProgress,
                     cancelOperation,
                     retryOperation,
-                    launchEditor,
+                    new WrapPanel { Children = { launchEditor, launchTools } },
                     wizard ? wizardNavigation : actions,
                     new Expander
                     {
@@ -837,15 +861,52 @@ internal sealed class ManagerWindow : Window
             await Task.Delay(150);
             Capture("wizard-advanced-compact");
             bool priorEditor = editorInstalled;
+            bool priorTools = toolsInstalled;
+            var priorToolVisibility = toolLaunchItems.ToDictionary(
+                p => p.Key,
+                p => p.Value.IsVisible
+            );
             editorInstalled = true;
+            toolsInstalled = true;
+            foreach (var item in toolLaunchItems.Values)
+                item.IsVisible = true;
             ShowWizardStep(3);
             await Task.Delay(150);
             Capture("wizard-complete-compact");
+            launchTools.Flyout!.ShowAt(launchTools);
+            await Task.Delay(150);
+            Capture("wizard-tools-compact");
+            var toolPopup = TopLevel.GetTopLevel(toolLaunchItems.Values.First());
+            Archive.Require(
+                toolPopup is not null
+                    && toolPopup != this
+                    && toolLaunchItems.Values.All(item =>
+                        item.IsEffectivelyVisible && item.Bounds.Height > 0
+                    ),
+                "Tool menu did not expose every installed application"
+            );
+            using (
+                var bitmap = new RenderTargetBitmap(
+                    new PixelSize((int)toolPopup!.Bounds.Width, (int)toolPopup.Bounds.Height),
+                    new Vector(96, 96)
+                )
+            )
+            {
+                bitmap.Render(toolPopup);
+                bitmap.Save(
+                    Path.ChangeExtension(initial.UiReport!, "wizard-tools-menu.png"),
+                    PngBitmapEncoderOptions.Default
+                );
+            }
+            launchTools.Flyout.Hide();
             Width = normalWidth;
             Height = normalHeight;
             await Task.Delay(150);
             Capture("wizard-complete");
             editorInstalled = priorEditor;
+            toolsInstalled = priorTools;
+            foreach (var (id, item) in toolLaunchItems)
+                item.IsVisible = priorToolVisibility[id];
             ShowWizardStep(0);
             advancedSelection.IsExpanded = false;
             result = new JsonObject
@@ -894,6 +955,7 @@ internal sealed class ManagerWindow : Window
         inputs.IsEnabled = false;
         actions.IsEnabled = false;
         launchEditor.IsEnabled = false;
+        launchTools.IsEnabled = false;
         wizardNavigation.IsEnabled = false;
         cancelOperation.Focus();
         progress.IsVisible = true;
@@ -933,7 +995,7 @@ internal sealed class ManagerWindow : Window
                         ? (initial.UiReport is not null ? initial.Profile : null)
                         : null,
             };
-        if (command == "launch-editor")
+        if (command.StartsWith("launch-", StringComparison.Ordinal))
             req = new Request { Command = command, Root = req.Root };
         try
         {
@@ -1129,10 +1191,17 @@ internal sealed class ManagerWindow : Window
             {
                 editorInstalled = installedResult.ContainsKey("org.wpilib.vscode");
                 launchEditor.IsVisible = editorInstalled && (!wizard || wizardStep == 3);
+                foreach (var (id, item) in toolLaunchItems)
+                    item.IsVisible = installedResult.ContainsKey("org.wpilib." + id);
+                toolsInstalled = toolLaunchItems.Values.Any(item => item.IsVisible);
+                launchTools.IsVisible = toolsInstalled && (!wizard || wizardStep == 3);
             }
-            if (command == "launch-editor")
+            if (command.StartsWith("launch-", StringComparison.Ordinal))
             {
-                status.Text = T("Opened Visual Studio Code.");
+                status.Text =
+                    command == "launch-editor"
+                        ? T("Opened Visual Studio Code.")
+                        : F("Opened {0}.", toolLaunchItems[command[7..]].Header);
                 return;
             }
             status.Text =
@@ -1306,6 +1375,7 @@ internal sealed class ManagerWindow : Window
             inputs.IsEnabled = true;
             actions.IsEnabled = true;
             launchEditor.IsEnabled = true;
+            launchTools.IsEnabled = true;
             wizardNavigation.IsEnabled = true;
             progress.IsVisible = false;
             copyProgress.IsVisible = false;
@@ -1523,6 +1593,7 @@ internal sealed class ManagerWindow : Window
         bool changed = wizardStep != step;
         wizardStep = step;
         launchEditor.IsVisible = editorInstalled && step == 3;
+        launchTools.IsVisible = toolsInstalled && step == 3;
         wizardHeading.Text = step switch
         {
             0 => T("1. Choose workloads"),

@@ -100,6 +100,12 @@ if (args.FirstOrDefault() == "--mirror-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--tool-integration-tests")
+{
+    ToolIntegrationTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--editor-integration-tests")
 {
     EditorIntegrationTests.Run();
@@ -531,6 +537,7 @@ CacheCleanupTests.Run();
 PackageRemovalTests.Run();
 await InstallationDestinationTests.Run();
 EditorIntegrationTests.Run();
+ToolIntegrationTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();

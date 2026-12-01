@@ -339,7 +339,10 @@ public static class Installation
                 ["updates"] = new JsonArray(),
             };
         }
-        if (command == "launch-editor")
+        if (
+            command == "launch-editor"
+            || ToolIntegration.Names.Any(name => command == "launch-" + name)
+        )
         {
             Archive.Require(
                 request.Bundle is null
@@ -348,10 +351,10 @@ public static class Installation
                     && request.Profile is null
                     && !request.Online
                     && !request.Cached,
-                "Launch uses the installed editor and does not accept package or source options"
+                "Launch uses the installed application and does not accept package or source options"
             );
             var records = InstalledRecords(state, installed);
-            if (records["org.wpilib.vscode.wpilib"] is not null)
+            if (command == "launch-editor" && records["org.wpilib.vscode.wpilib"] is not null)
                 Archive.Require(
                     ReleaseYearFolder() is { } year
                         && root
@@ -368,19 +371,24 @@ public static class Installation
                             ),
                     "The WPILib editor requires the release's fixed installation root"
                 );
+            string identity = Storage.Hash(System.Text.Encoding.UTF8.GetBytes(root))[..24];
             string profile = RecoveryFiles.Under(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".wpilib-manager/editor/"
-                    + Storage.Hash(System.Text.Encoding.UTF8.GetBytes(root))[..24]
+                command == "launch-editor"
+                    ? ".wpilib-manager/editor/" + identity
+                    : ".wpilib-manager/tools/" + identity + "/" + command[7..]
             );
-            var start = EditorIntegration.Prepare(root, records, profile);
+            var start =
+                command == "launch-editor"
+                    ? EditorIntegration.Prepare(root, records, profile)
+                    : ToolIntegration.Prepare(root, records, command[7..], profile);
             cancellationToken.ThrowIfCancellationRequested();
             using var process = Process.Start(start)
-                ?? throw new IOException("Could not start Visual Studio Code");
+                ?? throw new IOException("Could not start the installed application");
             return new JsonObject
             {
                 ["status"] = "ok",
-                ["application"] = "Visual Studio Code",
+                ["application"] = command == "launch-editor" ? "Visual Studio Code" : command[7..],
                 ["process_id"] = process.Id,
             };
         }

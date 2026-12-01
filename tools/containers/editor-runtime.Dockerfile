@@ -1,8 +1,8 @@
 # Acceptance-only Linux desktop libraries. No compiler, Node or .NET SDK.
 FROM ubuntu:26.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    python3 python3-venv xvfb xauth fontconfig fonts-dejavu-core \
-    libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libegl1 libgl1 libgl1-mesa-dri \
+    python3 python3-venv xvfb xauth fontconfig fonts-dejavu-core gsettings-desktop-schemas \
+    libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libegl1 libgles2 libgl1 libgl1-mesa-dri \
     libxss1 libxkbcommon0 libx11-xcb1 libxcb-shape0 libxcb-xfixes0 \
     && rm -rf /var/lib/apt/lists/*
 
