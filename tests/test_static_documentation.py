@@ -119,8 +119,9 @@ class StaticDocumentationTests(unittest.TestCase):
         (modules / 'index.html').write_text('<a href="missing.html">Native</a><a href="present.html">Python</a>')
         (modules / 'present.html').write_text('<html>Source</html>')
         self.definition['normalization']['python']['unavailable_source_links'] = 1
-        output = self.root / 'repaired-python'
+        output = self.root / 'unresolved-parent' / '..' / 'repaired-python'
         _normalize(self.definition, 'python', modules.parent, output, self.runtimes)
+        output = output.resolve()
         page = (output / 'documentation/python/_modules/index.html').read_text()
         self.assertNotIn('href="missing.html"', page)
         self.assertIn('snapshot">Native</span>', page)

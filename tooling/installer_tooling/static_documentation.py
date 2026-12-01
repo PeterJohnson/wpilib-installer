@@ -63,6 +63,9 @@ def _normalize(definition, kind, inputs, output, runtimes):
     inputs, output = Path(inputs), Path(output)
     if inputs.is_symlink():
         raise ValueError('Documentation source is a link')
+    # Compare resolved link destinations to the same canonical site root. macOS
+    # temporary paths commonly arrive through /var -> /private/var aliases.
+    inputs, output = inputs.resolve(), output.resolve()
     records = inventory(inputs)
     if any(record['type'] != 'file' for record in records.values()) or 'index.html' not in records:
         raise ValueError('Documentation requires regular files and an index page')
