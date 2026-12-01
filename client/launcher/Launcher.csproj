@@ -9,6 +9,8 @@
         <InvariantGlobalization>true</InvariantGlobalization>
         <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
         <AssemblyName>WPILibManager</AssemblyName>
+        <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+            >../branding/wpilib.ico</ApplicationIcon>
     </PropertyGroup>
     <ItemGroup>
         <EmbeddedResource Include="$(Payload)" LogicalName="application.zip" />

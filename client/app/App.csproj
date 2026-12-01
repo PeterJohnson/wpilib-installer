@@ -9,6 +9,8 @@
         <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
         <AssemblyName>wpilib-client</AssemblyName>
         <InvariantGlobalization>true</InvariantGlobalization>
+        <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+            >../branding/wpilib.ico</ApplicationIcon>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../core/Core.csproj" />
@@ -41,6 +43,7 @@
         />
     </ItemGroup>
     <ItemGroup>
+        <EmbeddedResource Include="../branding/wpilib.png" LogicalName="wpilib-icon.png" />
         <EmbeddedResource Include="translations/*.json" LogicalName="wpilib.ui.%(Filename).json" />
     </ItemGroup>
     <Target Name="RequirePatchedAvalonia" BeforeTargets="PrepareForBuild">

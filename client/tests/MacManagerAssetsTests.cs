@@ -15,10 +15,17 @@ static class MacManagerAssetsTests
             var root = Path.Combine(temporary, "installed");
             Directory.CreateDirectory(root);
             foreach (var (_, path) in MacManagerAssets.Paths)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(contents, path))!);
                 File.WriteAllText(Path.Combine(contents, path), path);
+            }
             var collected = MacManagerAssets.Collect(executable, root);
-            if (collected.Count != 3 || !collected.ContainsKey("mac-ticket"))
-                throw new Exception("Missing macOS signature or notarization asset");
+            if (
+                collected.Count != 4
+                || !collected.ContainsKey("mac-ticket")
+                || !collected.ContainsKey("mac-icon")
+            )
+                throw new Exception("Missing macOS icon, signature or notarization asset");
             foreach (var (name, source) in collected)
             {
                 var destination = Path.Combine(root, MacManagerAssets.Relative(name));
@@ -34,6 +41,17 @@ static class MacManagerAssetsTests
             catch (IOException) { }
             if (!File.Exists(Path.Combine(root, MacManagerAssets.Relative("mac-ticket"))))
                 throw new Exception("Retained ticket was changed during validation");
+            File.Copy(
+                Path.Combine(root, MacManagerAssets.Relative("mac-ticket")),
+                collected["mac-ticket"]
+            );
+            File.Delete(collected["mac-icon"]);
+            try
+            {
+                MacManagerAssets.Collect(executable, root);
+                throw new Exception("Replacement silently dropped the retained app icon");
+            }
+            catch (IOException) { }
         }
         finally
         {

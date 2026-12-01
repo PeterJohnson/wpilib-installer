@@ -97,6 +97,8 @@ class MacSigningTests(unittest.TestCase):
             signing.private(inputs, stage)
         app = stage / 'WPILib Client.app'
         self.assertEqual((app / 'Contents/Resources/avalonia-notices/LICENSE').read_text(), 'test notice')
+        self.assertTrue((app / 'Contents/Resources/wpilib.icns').is_file())
+        self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleIconFile'], 'wpilib.icns')
         self.assertFalse(list(app.rglob('*.pdb')))
         self.assertFalse(list(app.rglob('*.xml')))
         archive = self.root / 'application.zip'

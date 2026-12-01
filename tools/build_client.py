@@ -113,6 +113,8 @@ def build(source, ifw, output, assets, *, mac_signing=None, require_release_evid
     if sys.platform=='darwin':
         app=output / 'WPILib Manager.app';exe=app / 'Contents/MacOS/wpilib-manager';exe.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(REPO / 'client/Info.plist',app / 'Contents/Info.plist')
+        (app / 'Contents/Resources').mkdir(exist_ok=True)
+        shutil.copy2(REPO / 'client/branding/wpilib.icns', app / 'Contents/Resources/wpilib.icns')
         if mac_signing:
             (app / 'Contents/Info.plist').write_bytes(mac_signing.info('wpilib-manager', 'org.wpilib.manager'))
     else:

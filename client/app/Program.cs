@@ -241,6 +241,12 @@ internal sealed class ManagerWindow : Window
 
     public ManagerWindow(Request request)
     {
+        using (
+            var icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("wpilib-icon.png")!
+        )
+        {
+            Icon = new WindowIcon(icon);
+        }
         initial = request;
         wizard =
             Installation.ReleaseYearFolder() is not null

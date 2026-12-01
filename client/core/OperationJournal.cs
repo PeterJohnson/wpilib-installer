@@ -468,6 +468,7 @@ internal sealed class OperationJournal : IDisposable
                 "completed.json",
                 "application",
                 "plist",
+                "mac-icon",
                 "mac-signature",
                 "mac-ticket",
                 "bundle",

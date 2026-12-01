@@ -10,6 +10,7 @@ internal static class MacManagerAssets
     >
     {
         ["plist"] = "Info.plist",
+        ["mac-icon"] = "Resources/wpilib.icns",
         ["mac-signature"] = "_CodeSignature/CodeResources",
         ["mac-ticket"] = "CodeResources",
     };

@@ -116,6 +116,7 @@ class MacSigning:
         resources = app / 'Contents/Resources'
         binaries.mkdir(parents=True)
         resources.mkdir()
+        shutil.copy2(REPO / 'client/branding/wpilib.icns', resources / 'wpilib.icns')
         for source in sorted(path.iterdir()):
             if source.suffix in ('.pdb', '.dbg', '.dSYM'):
                 continue

@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/wpilibsuite/WPILibInstaller-Avalonia",
+  "commit": "a752f62048802c9e466e11d9d1fbe41f7c5b74d3",
+  "license": "../../LICENSE.md",
+  "files": {
+    "wpilib.ico": {
+      "path": "WPILibInstaller.GUI/Assets/wpilib-256.ico",
+      "sha256": "09aeaa8f6993b43b46f1ead65edf208c9a933b2fe5a726a856a0ed9c81677f48"
+    },
+    "wpilib.icns": {
+      "path": "WPILibInstaller.GUI/wpilib.icns",
+      "sha256": "95f5b7b44c19a00d391209cd80c6f071a00c5fb8b8141b46f2d70595f9ea6161"
+    },
+    "wpilib.png": {
+      "path": "icons/wpilib-icon-256.png",
+      "sha256": "c452cb843c84cc8076e96c6b8d4a87c2a1348aa5dc7fbbf61a2323210b6cf51e"
+    }
+  }
+}
