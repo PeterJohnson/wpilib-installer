@@ -2,6 +2,7 @@
 
 Run only in the disposable offline environment prepared by the orchestrator.
 Reports describe automated native checks, not manual hardware acceptance.
+The explicit Windows network diagnostic is never reported as release acceptance.
 """
 import argparse
 import hashlib
@@ -45,6 +46,26 @@ def fixed_root():
     return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'wpilib/2027_alpha7'
 
 
+def windows_resources():
+    if os.name != 'nt':
+        return {}
+    import ctypes as C
+    # https://learn.microsoft.com/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex
+    class Memory(C.Structure):
+        _fields_ = [('length', C.c_uint32), ('load', C.c_uint32),
+                    *[(name, C.c_uint64) for name in ('total_physical', 'available_physical',
+                        'commit_limit', 'available_commit', 'total_virtual', 'available_virtual', 'reserved')]]
+    memory = Memory(); memory.length = C.sizeof(memory)
+    kernel = C.WinDLL('kernel32', use_last_error=True)
+    kernel.GlobalMemoryStatusEx.argtypes = [C.POINTER(Memory)]
+    kernel.GlobalMemoryStatusEx.restype = C.c_int
+    if not kernel.GlobalMemoryStatusEx(C.byref(memory)):
+        raise C.WinError(C.get_last_error())
+    return {'memory_load_percent': memory.load, 'physical_bytes': memory.total_physical,
+            'available_physical_bytes': memory.available_physical, 'available_commit_bytes': memory.available_commit,
+            'installation_volume_free_bytes': shutil.disk_usage(fixed_root().anchor).free}
+
+
 def stop_editor(pid):
     if os.name == 'nt':
         subprocess.run([str(Path(os.environ['SystemRoot']) / 'System32/taskkill.exe'), '/PID', str(pid), '/T', '/F'],
@@ -78,7 +99,11 @@ def stop_editor(pid):
 
 
 def exercise(args):
-    verify_network_isolation(macos_sandbox=False)
+    diagnostic = args.network_diagnostic
+    if not diagnostic:
+        verify_network_isolation(macos_sandbox=False)
+    if os.name == 'nt':
+        print('Initial Windows resources: ' + json.dumps(windows_resources()), flush=True)
     work, fixture, report = args.work.resolve(), args.fixture.resolve(), args.report.resolve()
     work.mkdir(parents=True, exist_ok=False)
     report.parent.mkdir(parents=True, exist_ok=True)
@@ -101,8 +126,10 @@ def exercise(args):
     application = manager(download)
     application_hash = digest(application)
     evidence = {'schema': 1, 'status': 'running', 'target': host_target(), 'application_sha256': application_hash,
-                'bundle_sha256': config['bundle_sha256'], 'checks': []}
+                'bundle_sha256': config['bundle_sha256'], 'network': 'enabled-diagnostic' if diagnostic else 'verified-offline', 'checks': []}
     def record(name, **details):
+        if os.name == 'nt':
+            details['resources'] = windows_resources()
         evidence['checks'].append({'name': name, 'passed': True, **details})
         atomic_json(report, evidence)
         print('Passed', name, flush=True)
@@ -265,7 +292,7 @@ def exercise(args):
             'org.wpilib.manager-' + shortcut_identity + '-manager.desktop']
     assert digest(projects / 'java/build.gradle') == project_hash and (profile / 'user-data/User/settings.json').is_file()
     record('full-uninstall-preserves-user-profile-and-projects')
-    evidence['status'] = 'passed'; atomic_json(report, evidence)
+    evidence['status'] = 'diagnostic' if diagnostic else 'passed'; atomic_json(report, evidence)
 
 
 def checked_exercise(args):
@@ -274,7 +301,7 @@ def checked_exercise(args):
         exercise(args)
     except Exception as error:
         result = json.loads(args.report.read_text()) if args.report.exists() else {'schema': 1, 'checks': []}
-        result.update(status='failed', error=str(error))
+        result.update(status='diagnostic-failed' if args.network_diagnostic else 'failed', error=str(error))
         if sys.platform == 'linux':
             running = []
             for entry in Path('/proc').iterdir():
@@ -330,7 +357,10 @@ if __name__ == '__main__':
     for name in ('work', 'fixture', 'app', 'report'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--worker', action='store_true')
+    parser.add_argument('--network-diagnostic', action='store_true', help='Windows GitHub runner diagnosis only; excludes this report from release acceptance')
     args = parser.parse_args()
+    if args.network_diagnostic and (os.name != 'nt' or os.environ.get('GITHUB_ACTIONS') != 'true'):
+        parser.error('Network diagnostics require a disposable Windows GitHub runner')
     for name in ('work', 'fixture', 'app', 'report'):
         setattr(args, name, getattr(args, name).resolve())
     if args.worker:
@@ -341,9 +371,12 @@ if __name__ == '__main__':
         with macos_ci_firewall() as prefix:
             subprocess.run([*prefix, sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
     elif os.name == 'nt':
-        with windows_ci_firewall(max_seconds=1800, diagnostics=args.report.parent / 'firewall'):
-            subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'],
-                           check=True, timeout=1740)
+        if args.network_diagnostic:
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
+        else:
+            with windows_ci_firewall(max_seconds=1800, diagnostics=args.report.parent / 'firewall'):
+                subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'],
+                               check=True, timeout=1740)
     elif sys.platform == 'linux':
         linux_container(args)
     else:

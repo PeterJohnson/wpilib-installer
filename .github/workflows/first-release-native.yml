@@ -8,6 +8,9 @@ on:
       debugger_run:
         type: string
         default: ''
+      network_diagnostic:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -17,6 +20,10 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+      - name: Validate diagnostic scope
+        if: inputs.network_diagnostic
+        shell: bash
+        run: test "$RUNNER_OS" = Windows
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -107,11 +114,15 @@ jobs:
             build/first-release-client/assets/dependency-audit.json
       - name: Require fixed-root installation, offline projects and retained maintenance
         shell: bash
+        env:
+          NETWORK_DIAGNOSTIC: ${{ inputs.network_diagnostic }}
         run: |
           app=build/first-release-client/download/wpilib-manager
           if [ "$RUNNER_OS" = Windows ]; then app=build/first-release-client/download/WPILibManager.exe; fi
           if [ "$RUNNER_OS" = macOS ]; then app='build/first-release-client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
-          python -u tools/check_first_release.py --app "$app" --fixture "$RUNNER_TEMP/first-release-input" --work "$RUNNER_TEMP/first-release-native" --report build/first-release-results/report.json 2>&1 | tee build/first-release-results/check.log
+          diagnostic=()
+          if [ "$NETWORK_DIAGNOSTIC" = true ]; then diagnostic=(--network-diagnostic); fi
+          python -u tools/check_first_release.py --app "$app" --fixture "$RUNNER_TEMP/first-release-input" --work "$RUNNER_TEMP/first-release-native" --report build/first-release-results/report.json "${diagnostic[@]}" 2>&1 | tee build/first-release-results/check.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

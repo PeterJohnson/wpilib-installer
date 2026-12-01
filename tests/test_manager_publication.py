@@ -127,7 +127,7 @@ class ManagerPublicationTests(unittest.TestCase):
         self.assertEqual(writes, store.writes)
 
     def test_changed_archive_or_unsigned_acceptance_cannot_publish(self):
-        for field, value in [('status', 'failed'), ('target', 'windows-x64'), ('application_sha256', '0' * 64), ('checks', [])]:
+        for field, value in [('status', 'failed'), ('status', 'diagnostic'), ('status', 'diagnostic-failed'), ('target', 'windows-x64'), ('application_sha256', '0' * 64), ('checks', [])]:
             old = copy.deepcopy(self.acceptance)
             self.acceptance[field] = value
             with self.assertRaises(ValueError): self.prepare()

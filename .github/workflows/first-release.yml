@@ -1,4 +1,5 @@
 name: Full first-release catalog acceptance
+run-name: ${{ inputs.network_diagnostic && 'Windows full-catalog diagnostics (network enabled)' || 'Full first-release catalog acceptance' }}
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,10 @@ on:
         description: Optional successful SDK/debugger run containing linux-gdb-candidate
         type: string
         default: ''
+      network_diagnostic:
+        description: Windows-only diagnosis with networking enabled; never release acceptance
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -38,3 +43,4 @@ jobs:
     uses: ./.github/workflows/first-release-native.yml
     with:
       runner: ${{ matrix.runner }}
+      network_diagnostic: ${{ inputs.network_diagnostic == true }}
