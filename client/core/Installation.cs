@@ -985,7 +985,11 @@ public static class Installation
         {
             recoveryAssets.Add(Path.GetRelativePath(root, AppPath(root)).Replace('\\', '/'));
             if (OperatingSystem.IsMacOS())
-                recoveryAssets.Add("WPILib Manager.app/Contents/Info.plist");
+                foreach (var (name, source) in MacManagerAssets.Collect(PublicApplication, root))
+                {
+                    recoveryAssets.Add(MacManagerAssets.Relative(name));
+                    manager = checked(manager + new FileInfo(source).Length);
+                }
             if (snapshot is not null && retainBundle)
                 recoveryAssets.Add(".wpilib-manager/" + hash + ".zip");
         }

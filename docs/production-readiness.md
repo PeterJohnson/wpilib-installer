@@ -152,6 +152,11 @@ uploads the same build outputs to Artifactory and Cloudflare R2; adapt that
 established publication and credential setup for this repository's signed metadata,
 replication and automatic fallback requirements. The [deployment guide](../deployment/ci-signing.md#platform-signing-policy)
 records the exact secret names and [existing upload workflow](../deployment/ci-signing.md#existing-release-infrastructure-reference).
+The protected macOS manager workflow and inside-out signing/stapling build path
+are implemented, including recovery-safe retention of bundle seals and tickets.
+Ordinary macOS CI exercises that layout with ad-hoc signing. Final native CI and
+real Developer ID/notarization/quarantine acceptance remain open; local contract
+tests do not establish those outcomes.
 
 ## Established capabilities
 

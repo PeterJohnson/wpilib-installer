@@ -156,10 +156,8 @@ internal sealed class OperationJournal : IDisposable
                 root,
                 Path.GetRelativePath(root, Installation.AppPath(root)).Replace('\\', '/')
             ),
-            "plist" when OperatingSystem.IsMacOS() => RecoveryFiles.Under(
-                root,
-                "WPILib Manager.app/Contents/Info.plist"
-            ),
+            _ when OperatingSystem.IsMacOS() && MacManagerAssets.Paths.ContainsKey(asset) =>
+                RecoveryFiles.Under(root, MacManagerAssets.Relative(asset)),
             "bundle" => RecoveryFiles.Under(root, ".wpilib-manager/" + BundleHash() + ".zip"),
             _ => throw new IOException("Unsupported staged maintenance asset"),
         };
@@ -258,15 +256,13 @@ internal sealed class OperationJournal : IDisposable
             {
                 Stage("application", Installation.PublicApplication);
                 if (OperatingSystem.IsMacOS())
-                    Stage(
-                        "plist",
-                        Path.Combine(
-                            Path.GetDirectoryName(
-                                Path.GetDirectoryName(Installation.PublicApplication)!
-                            )!,
-                            "Info.plist"
+                    foreach (
+                        var (name, source) in MacManagerAssets.Collect(
+                            Installation.PublicApplication,
+                            root
                         )
-                    );
+                    )
+                        Stage(name, source);
                 if (bundle is not null)
                 {
                     Stage("bundle", bundle);
@@ -470,6 +466,8 @@ internal sealed class OperationJournal : IDisposable
                 "completed.json",
                 "application",
                 "plist",
+                "mac-signature",
+                "mac-ticket",
                 "bundle",
             }
         )

@@ -12,6 +12,8 @@ try
         .GetExecutingAssembly()
         .GetManifestResourceStream("application.zip")!;
     using var archive = new ZipArchive(stream);
+    const string privateMacPath = "WPILib Client.app/Contents/MacOS/wpilib-client";
+    bool macBundle = OperatingSystem.IsMacOS() && archive.GetEntry(privateMacPath) is not null;
     bool cli =
         args.Contains("--command")
         || args.Contains("--private-coordinator")
@@ -22,6 +24,7 @@ try
         // private application (including worker resources) are still extracted.
         if (
             cli
+            && !macBundle
             && (
                 entry.FullName.StartsWith("x11-compat/", StringComparison.Ordinal)
                 || Path.GetFileNameWithoutExtension(entry.FullName)
@@ -46,6 +49,12 @@ try
         }
     }
     var exe = Path.Combine(root, "wpilib-client" + (OperatingSystem.IsWindows() ? ".exe" : ""));
+    if (macBundle)
+    {
+        // A signed private bundle carries its own offline notarization ticket.
+        // Extract the complete bundle even for CLI commands to preserve its seal.
+        exe = Path.Combine(root, privateMacPath);
+    }
     var command = new ProcessStartInfo(exe)
     {
         UseShellExecute = false,

@@ -67,6 +67,7 @@ internal static class OperationJournalTests
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(Application, (UnixFileMode)448);
             if (OperatingSystem.IsMacOS())
+            {
                 File.WriteAllText(
                     Path.Combine(
                         Path.GetDirectoryName(Path.GetDirectoryName(Application)!)!,
@@ -74,6 +75,14 @@ internal static class OperationJournalTests
                     ),
                     "fixture plist"
                 );
+                var contents = Path.GetDirectoryName(Path.GetDirectoryName(Application)!)!;
+                Directory.CreateDirectory(Path.Combine(contents, "_CodeSignature"));
+                File.WriteAllText(
+                    Path.Combine(contents, "_CodeSignature/CodeResources"),
+                    "fixture seal"
+                );
+                File.WriteAllText(Path.Combine(contents, "CodeResources"), "fixture ticket");
+            }
             Environment.SetEnvironmentVariable("WPILIB_MANAGER_APPLICATION", Application);
             var packages = new JsonObject
             {
@@ -258,6 +267,17 @@ internal static class OperationJournalTests
                 !Inspect()["pending"]!.GetValue<bool>(),
                 "Successful recovery left a pending operation"
             );
+            if (OperatingSystem.IsMacOS())
+                foreach (var (name, source) in MacManagerAssets.Collect(Application, Root))
+                    Require(
+                        File.ReadAllBytes(source)
+                            .SequenceEqual(
+                                File.ReadAllBytes(
+                                    Path.Combine(Root, MacManagerAssets.Relative(name))
+                                )
+                            ),
+                        "Recovery did not retain the macOS bundle signature and ticket"
+                    );
             Require(
                 JsonNode.DeepEquals(
                     InstallationState.Read(Path.Combine(Root, ".wpilib-manager.json")),

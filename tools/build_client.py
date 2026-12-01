@@ -25,7 +25,7 @@ def build_image(dockerfile, tag):
         subprocess.run(['docker', 'build', '-f', str(REPO / dockerfile), '-t', tag, str(REPO)], check=True)
 
 
-def publish(assets, work):
+def publish(assets, work, mac_signing=None):
     rid = 'win-x64' if os.name == 'nt' else ('osx-arm64' if platform.machine() == 'arm64' else 'osx-x64') if sys.platform == 'darwin' else 'linux-x64'
     env = {**os.environ, 'MACOSX_DEPLOYMENT_TARGET':'14.0', 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'AVALONIA_TELEMETRY_OPTOUT':'1'}
     env = build_environment(work, env)
@@ -60,10 +60,16 @@ def publish(assets, work):
             for name in ('libxcb-xkb.so.1','libxkbcommon.so.0','libxkbcommon-x11.so.0'):
                 (compat / name).write_bytes(z.read('lib/'+name))
 
-    zip_tree(work / 'private', work / 'application.zip')
+    payload = work / 'private'
+    if mac_signing:
+        payload = work / 'macos-payload'
+        mac_signing.private(work / 'private', payload)
+    zip_tree(payload, work / 'application.zip')
+    if mac_signing:
+        mac_signing.verify_archive(work / 'application.zip')
     project('launcher/Launcher.csproj', work / 'launcher', f'-p:Payload={work / "application.zip"}')
 
-def build(source, ifw, output, assets):
+def build(source, ifw, output, assets, *, mac_signing=None):
     from installer_tooling.qt_engine import build_installer
     from installer_tooling.offline_acceptance import host_target
     from installer_tooling.registry_updates import validate_source
@@ -74,9 +80,13 @@ def build(source, ifw, output, assets):
     assets.mkdir(parents=True, exist_ok=True);shutil.copy2(source, assets / 'bootstrap.json')
     suffix='.exe' if os.name=='nt' else '.app' if sys.platform=='darwin' else ''
     engine=build_installer(ifw,assets / ('engine'+suffix),maintenance_name='.wpilib-engine')
+    if mac_signing:
+        mac_signing.bundle(engine, 'qt-worker', jit=True)
     with zipfile.ZipFile(assets / 'engine.zip','w',zipfile.ZIP_DEFLATED,compresslevel=1) as z:
         for f in sorted(engine.rglob('*')) if engine.is_dir() else [engine]:
             if f.is_file():z.write(f,f.relative_to(assets))
+    if mac_signing:
+        mac_signing.verify_archive(assets / 'engine.zip')
     work=assets.parent / 'aot';work.mkdir(parents=True,exist_ok=True)
     if sys.platform=='linux':
         (work / 'runtime-dir').mkdir(mode=0o700,exist_ok=True)
@@ -89,13 +99,18 @@ def build(source, ifw, output, assets):
         nuget = Path(os.environ.get('NUGET_PACKAGES', str(work / 'nuget'))).resolve()
         nuget.mkdir(parents=True, exist_ok=True)
         subprocess.run(['docker','run','--rm','--user',f'{os.getuid()}:{os.getgid()}', '-v',f'{REPO}:/work','-v',f'{assets}:/assets','-v',f'{work}:/aot', '-v',f'{nuget}:/nuget', '-v','/etc/passwd:/etc/passwd:ro','-v','/etc/group:/etc/group:ro','-e','DOTNET_CLI_HOME=/aot/home','-e','NUGET_PACKAGES=/nuget','-e','XDG_RUNTIME_DIR=/aot/runtime-dir',image,'python3','-c','import sys; sys.path.insert(0,"tools"); from build_client import publish; from pathlib import Path; publish(Path("/assets"),Path("/aot"))'],check=True)
-    else: publish(assets,work)
+    else: publish(assets,work,mac_signing)
     if sys.platform=='darwin':
         app=output / 'WPILib Manager.app';exe=app / 'Contents/MacOS/wpilib-manager';exe.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(REPO / 'client/Info.plist',app / 'Contents/Info.plist')
+        if mac_signing:
+            (app / 'Contents/Info.plist').write_bytes(mac_signing.info('wpilib-manager', 'org.wpilib.manager'))
     else:
         exe=output / ('WPILibManager.exe' if os.name=='nt' else 'wpilib-manager');exe.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(work / 'launcher' / ('WPILibManager.exe' if os.name=='nt' else 'WPILibManager'),exe)
+    if mac_signing:
+        mac_signing.bundle(app, 'manager')
+        mac_signing.report(assets / 'macos-signing.json')
     from audit_client_dependencies import check, pe_imports, WINDOWS_SYSTEM
     check(exe,engine,assets / 'dependency-audit.json',assets / 'runtime.json' if sys.platform=='linux' else None)
     if os.name=='nt':
@@ -105,11 +120,25 @@ def build(source, ifw, output, assets):
         (assets / 'windows-imports.json').write_text(json.dumps({'imports':imports,'unresolved':unresolved},indent=2)+'\n')
         if any(unresolved.values()):raise ValueError(unresolved)
     zip_tree(output,output.parent / 'manager-application.zip')
-    (assets / 'sizes.json').write_text(json.dumps({'application_bytes':exe.stat().st_size,'download_zip_bytes':(output.parent / 'manager-application.zip').stat().st_size,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'private_files':{f.name:f.stat().st_size for f in (work / 'private').iterdir() if f.is_file() and f.suffix not in ('.pdb','.dbg')}},indent=2)+'\n')
+    if mac_signing:
+        mac_signing.verify_archive(output.parent / 'manager-application.zip')
+    with (output.parent / 'manager-application.zip').open('rb') as archive:
+        download_hash = hashlib.file_digest(archive, 'sha256').hexdigest()
+    (assets / 'sizes.json').write_text(json.dumps({'application_bytes':exe.stat().st_size,'download_zip_bytes':(output.parent / 'manager-application.zip').stat().st_size,'download_zip_sha256':download_hash,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'private_files':{f.name:f.stat().st_size for f in (work / 'private').iterdir() if f.is_file() and f.suffix not in ('.pdb','.dbg')}},indent=2)+'\n')
     print(exe,flush=True);return exe
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source',type=Path,required=True);p.add_argument('--ifw',type=Path,required=True)
     p.add_argument('--output',type=Path,default=Path('build/client/download'));p.add_argument('--assets',type=Path,default=Path('build/client/assets'))
-    a=p.parse_args();build(a.source,a.ifw,a.output,a.assets)
+    p.add_argument('--macos-signing-identity')
+    p.add_argument('--macos-notarization-profile')
+    p.add_argument('--macos-bundle-version')
+    p.add_argument('--macos-adhoc-signing', action='store_true')
+    a=p.parse_args()
+    signing=None
+    if a.macos_signing_identity or a.macos_notarization_profile or a.macos_adhoc_signing or a.macos_bundle_version:
+        from macos_signing import MacSigning
+        signing=MacSigning(a.macos_signing_identity, a.macos_notarization_profile,
+                           adhoc=a.macos_adhoc_signing, bundle_version=a.macos_bundle_version)
+    build(a.source,a.ifw,a.output,a.assets,mac_signing=signing)

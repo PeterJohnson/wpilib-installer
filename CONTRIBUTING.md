@@ -201,6 +201,14 @@ The selected client lives in `client/`. `tools/build_client.py` publishes both t
 
 The executable is `build/client/download/wpilib-manager` on Linux, `WPILibManager.exe` on Windows, or `WPILib Manager.app/Contents/MacOS/wpilib-manager` on macOS. Build output includes a ZIP preserving Unix modes and a dependency audit. The bootstrap supplied to the build fixes public trust, target, season, and channel. Fixture bootstraps authorize disposable test repositories only.
 
+On macOS, `--macos-adhoc-signing` exercises the signed worker/private-app/launcher
+layout without credentials; the native client matrix uses this mode. It preserves
+complete private bundles during extraction and verifies signatures after ZIP
+round trips and retained maintenance. This is not Developer ID or notarization
+acceptance. The protected `client-macos-release.yml` workflow uses the established
+`APPLE_*` secrets, requires an explicit bundle version, and notarizes/staples each
+app before embedding it. See [the signing handoff](deployment/ci-signing.md#platform-signing-policy).
+
 For the offline client lifecycle on Linux:
 
 ```sh
@@ -402,6 +410,7 @@ for client-only edits or prose-only root documentation changes.
 | `dashboard-releases.yml` | Native exact-package publication checks for real dashboard recipes on all four targets. |
 | `client-offline.yml`, `client-online.yml` | Explicit extended native suites retained for fixture and real-package regression work. |
 | Publisher/registry renewal and offline-bundle workflows | Deployment automation, requiring reviewed configuration and appropriate signing/storage secrets. |
+| `client-macos-release.yml` | Protected reusable Developer ID/notarization build using the existing Apple secrets; emits final signed ZIPs and evidence for later authenticated replication. |
 
 Example dispatches:
 

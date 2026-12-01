@@ -55,6 +55,7 @@ if (args.FirstOrDefault() == "--recovery-copy-tests")
 
 if (args.FirstOrDefault() == "--mac-metadata-tests")
 {
+    MacManagerAssetsTests.Run();
     MacMetadataTests.Run();
     return;
 }
@@ -66,6 +67,7 @@ if (args.FirstOrDefault() == "--recovery-tests")
     RecoveryRegistrationTests.Run();
     RecoveryStructureTests.Run();
     RecoverySnapshotTests.Run();
+    MacManagerAssetsTests.Run();
     MacMetadataTests.Run();
     OperationJournalTests.Run();
     return;
@@ -520,6 +522,7 @@ await CoordinatorTests.Run();
 await CoordinatorProcessTests.Run();
 
 MacMetadataTests.Run();
+MacManagerAssetsTests.Run();
 QtSavedVariablesTests.Run();
 RecoveryRegistrationTests.Run();
 RecoveryStructureTests.Run();

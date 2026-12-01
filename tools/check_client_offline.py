@@ -57,6 +57,8 @@ def worker(a):
     shutil.copyfile(a.baseline, baseline)
     shutil.copyfile(a.candidate, candidate)
     application = app_path(download)
+    signed_mac = sys.platform == 'darwin' and (download / 'WPILib Manager.app/Contents/_CodeSignature/CodeResources').is_file()
+    notarized_mac = signed_mac and (download / 'WPILib Manager.app/Contents/CodeResources').is_file()
     # Reject accidental calls to python, cargo, binarycreator, repogen, etc.
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'CARGO', 'RUSTUP', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
     if sys.platform == 'linux':
@@ -64,6 +66,14 @@ def worker(a):
     env['PATH'] = str(work / 'no-external-runtimes')
     env['QT_QPA_PLATFORM'] = 'offscreen'  # affects private Qt only; Avalonia uses native windowing
     checks = []
+
+    def retained_signature(name):
+        if signed_mac:
+            bundle = root / 'WPILib Manager.app'
+            subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '--deep', str(bundle)], check=True, timeout=60)
+            if notarized_mac:
+                subprocess.run(['/usr/bin/xcrun', 'stapler', 'validate', str(bundle)], check=True, timeout=60)
+            checks.append({'name': name, 'passed': True, 'notarized': notarized_mac})
 
     def cli(name, command, *extra, ok=True):
         result = subprocess.run([str(application), '--command', command, '--root', str(root), *map(str, extra)],
@@ -221,6 +231,7 @@ def worker(a):
     for p in inventory(root):
         verify_installed(root, initial[p])
     assert primary in inventory(root) and secondary not in inventory(root)
+    retained_signature('installed-manager-signature')
     # Delete both original application and baseline media. Maintenance must be self-contained.
     shutil.rmtree(download)
     baseline.unlink()
@@ -248,6 +259,7 @@ def worker(a):
     upgraded = inventory(root)
     assert upgraded[primary] == current[primary]['version'] != initial[primary]['version']
     candidate.unlink()
+    retained_signature('upgraded-manager-signature')
     verify_installed(root, current[secondary])
     # Remove a leaf and put it back using retained media, no original application or ZIPs.
     removed_view = gui('cached-remove', 'verify,remove', '--package', secondary, '--accept-licenses')
@@ -387,6 +399,7 @@ def worker(a):
     cli('uninstall-after-cache-cleanup', 'uninstall', '--accept-licenses')
     assert not inventory(root) and sentinel.is_file()
     cli('reinstall-with-new-media-after-cleanup', 'install', '--bundle', a.candidate, '--package', primary, '--accept-licenses')
+    retained_signature('retained-manager-signature-after-maintenance')
     verify_installed(root, current[primary])
     result = {'schema': 1, 'target': sys.platform, 'isolation': a.isolation, 'payload_kind': 'upstream-releases' if real else 'prototype-fixtures',
               'application_sha256': digest(application), 'checks': checks, 'inventory': inventory(root),

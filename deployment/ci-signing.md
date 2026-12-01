@@ -236,7 +236,32 @@ ordinary fixture/PR jobs do not acquire release credentials. Validate the delive
 Intel/ARM applications, embedded runtime and retained maintenance under code-signing
 and download-quarantine checks. Final artifact hashes and replicated bytes must be
 captured after signing, notarization/stapling and final packaging. The supplied
-secret convention is settled; the new workflow and acceptance remain to be built.
+secret convention is settled. The reusable
+[`client-macos-release.yml`](../.github/workflows/client-macos-release.yml) now
+implements that handoff under the `client-release` environment, requiring a pinned
+tooling SHA, a reviewed target-specific production bootstrap, and an explicit
+numeric bundle version. It produces a signed ZIP and public evidence; it does not
+publish a new client or authorize self-update. Feed its final ZIP unchanged into
+the reviewed replicated release generation once client-delivery authorization is
+configured.
+
+The build signs the private Qt worker (with its JIT entitlement), wraps the native
+private application and libraries in their own app bundle, and signs the outer
+launcher. Each app is notarized and stapled before embedding or final packaging.
+Every ZIP is extracted using ordinary files and Unix modes, as the launcher does,
+then its signature and ticket are checked again. Retained maintenance includes
+the outer app's resource seal and ticket in its recovery journal and preflight;
+an unsigned replacement cannot silently drop them. No production credentials are
+loaded in normal acceptance jobs: the macOS native client matrix uses explicit
+`--macos-adhoc-signing`, exercises the same bundle layout, and verifies retained
+signatures after installation, upgrade and maintenance. Ad-hoc reports never claim
+Developer ID or notarization acceptance.
+
+Focused signing/order/failure and recovery contracts are local checks. The new
+native macOS path still needs final-code CI, and the protected release workflow
+needs real secrets, notarization, download-quarantine and offline Gatekeeper
+acceptance. The complete first-release package set also requires its own upstream
+signature/notarization qualification; signing the manager does not sign packages.
 
 ## Keys and trust bootstrap
 

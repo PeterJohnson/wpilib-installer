@@ -1,0 +1,142 @@
+name: Sign and notarize a macOS manager release
+on:
+  workflow_call:
+    inputs:
+      tooling_repository:
+        type: string
+        required: true
+      tooling_ref:
+        description: Full reviewed commit SHA matching this reusable workflow
+        type: string
+        required: true
+      bootstrap:
+        description: Reviewed production bootstrap path in the caller repository
+        type: string
+        required: true
+      runner:
+        description: macos-15 or macos-15-intel
+        type: string
+        required: true
+      bundle_version:
+        description: Approved three-part numeric CFBundleVersion
+        type: string
+        required: true
+    secrets:
+      APPLE_CERTIFICATE_DATA:
+        required: true
+      APPLE_CERTIFICATE_PASSWORD:
+        required: true
+      APPLE_KEYCHAIN_PASSWORD:
+        required: true
+      APPLE_DEVELOPER_ID:
+        required: true
+      APPLE_NOTARIZATION_API_KEY_BASE64:
+        required: true
+      APPLE_NOTARIZATION_API_KEY_ID:
+        required: true
+      APPLE_NOTARIZATION_API_ISSUER_ID:
+        required: true
+permissions:
+  contents: read
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch') &&
+      (inputs.runner == 'macos-15' || inputs.runner == 'macos-15-intel')
+    runs-on: ${{ inputs.runner }}
+    environment: client-release
+    timeout-minutes: 150
+    steps:
+      - name: Require immutable tooling and an explicit version
+        env:
+          TOOLING_REF: ${{ inputs.tooling_ref }}
+          BUNDLE_VERSION: ${{ inputs.bundle_version }}
+        run: |
+          [[ "$TOOLING_REF" =~ ^[0-9a-fA-F]{40}$ ]]
+          [[ "$BUNDLE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@v4
+        with:
+          path: caller
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tooling_repository }}
+          ref: ${{ inputs.tooling_ref }}
+          path: tooling
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - run: python -m pip install ./tooling
+      - run: brew install sevenzip
+      - name: Validate the reviewed release bootstrap
+        env:
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from installer_tooling.registry_updates import validate_source
+          from installer_tooling.offline_acceptance import host_target
+          caller = Path('caller').resolve()
+          source = (caller / os.environ['BOOTSTRAP']).resolve()
+          if not source.is_relative_to(caller):
+              raise ValueError('Bootstrap must be in the reviewed caller checkout')
+          value = json.loads(source.read_text())
+          validate_source(value)
+          if value['target'] != host_target() or not value.get('wpilib_year_folder'):
+              raise ValueError('Release bootstrap must select this target and the approved installation folder')
+          mirrors = [{'primary': 'https://packages.wpilib.org/installer/',
+                      'backup': 'https://frcmaven.wpi.edu/installer/'}]
+          if value.get('transport_mirrors') != mirrors:
+              raise ValueError('Release bootstrap must use the approved production replica mapping')
+          Path('tooling/build').mkdir()
+          Path('tooling/build/release-bootstrap.json').write_text(source.read_text())
+          PY
+      - name: Import Developer ID certificate
+        uses: wpilibsuite/import-signing-certificate@v3
+        with:
+          certificate-data: ${{ secrets.APPLE_CERTIFICATE_DATA }}
+          certificate-passphrase: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          keychain-password: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+      - run: security set-keychain-settings -lut 9000
+      - name: Store notarization credentials
+        env:
+          APPLE_NOTARIZATION_API_KEY_BASE64: ${{ secrets.APPLE_NOTARIZATION_API_KEY_BASE64 }}
+          APPLE_NOTARIZATION_API_KEY_ID: ${{ secrets.APPLE_NOTARIZATION_API_KEY_ID }}
+          APPLE_NOTARIZATION_API_ISSUER_ID: ${{ secrets.APPLE_NOTARIZATION_API_ISSUER_ID }}
+        run: |
+          for name in APPLE_NOTARIZATION_API_KEY_BASE64 APPLE_NOTARIZATION_API_KEY_ID APPLE_NOTARIZATION_API_ISSUER_ID; do
+            [[ -n "${!name}" ]] || { echo "::error::$name secret is not set"; exit 1; }
+          done
+          key_path="$RUNNER_TEMP/wpilib-notarization.p8"
+          trap 'rm -f "$key_path"' EXIT
+          (umask 077 && printf '%s' "$APPLE_NOTARIZATION_API_KEY_BASE64" | base64 --decode > "$key_path")
+          xcrun notarytool store-credentials wpilib-notarization --key "$key_path" \
+            --key-id "$APPLE_NOTARIZATION_API_KEY_ID" --issuer "$APPLE_NOTARIZATION_API_ISSUER_ID"
+      - run: python tools/bootstrap_ifw.py
+        working-directory: tooling
+      - name: Build, sign, notarize and verify final archives
+        working-directory: tooling
+        env:
+          APPLE_DEVELOPER_ID: ${{ secrets.APPLE_DEVELOPER_ID }}
+          BUNDLE_VERSION: ${{ inputs.bundle_version }}
+        run: |
+          [[ -n "$APPLE_DEVELOPER_ID" && "$APPLE_DEVELOPER_ID" != '-' ]]
+          python tools/build_client.py --source build/release-bootstrap.json --ifw .tools/ifw \
+            --assets build/client/assets --output build/client/download \
+            --macos-signing-identity "$APPLE_DEVELOPER_ID" \
+            --macos-notarization-profile wpilib-notarization --macos-bundle-version "$BUNDLE_VERSION"
+          spctl --assess --type execute --verbose=2 'build/client/download/WPILib Manager.app'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-manager-${{ inputs.runner }}
+          if-no-files-found: error
+          path: |
+            tooling/build/client/manager-application.zip
+            tooling/build/client/assets/macos-signing.json
+            tooling/build/client/assets/dependency-audit.json
+            tooling/build/client/assets/sizes.json
