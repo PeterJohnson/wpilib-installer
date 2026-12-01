@@ -161,13 +161,12 @@ It does not expose an SDK-root preference in its extension configuration. The
 installer's arbitrary-root CLI build checks therefore do not establish editor
 compatibility. The production decision is now to preserve the current legacy
 installer's [fixed roots](production-readiness.md#fixed-installation-roots), including
-`$HOME/wpilib/<year-folder>` on macOS. Lock a matching extension/release and validate
-its discovery, launch wrappers and settings at those roots. The old alpha-8 VSIX's
-`.wpilib/2027_alpha7` expectation is historical evidence, not permission to change
-the selected production root. If the selected extension needs a compatibility fix,
-make it in an explicitly versioned integration. Do not redirect the user's home,
-modify a bundled VSIX without a new package identity, or silently create a second
-SDK installation to hide this mismatch.
+`$HOME/wpilib/<year-folder>` on macOS. The [locked extension recipe](../packaging/editor/extensions.md)
+now supplies the explicitly versioned `2027.0.0-alpha-8.installer.1` expanded
+WPILib extension, with corrected SDK discovery and generated Gradle settings.
+The original VSIX remains unchanged. Alpha-8 GradleRIO uses the manager's checked
+historical-path alias to reach that same SDK; neither home redirection nor a
+second installation is used. Native editor/profile qualification remains required.
 
 Editor acceptance must activate the installed extensions and exercise project
 creation and offline builds from the selected SDK, including a path with spaces,

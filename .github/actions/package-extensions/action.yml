@@ -1,0 +1,64 @@
+name: Package WPILib editor extensions
+description: Package locked editor extension outputs into distribution and vscode-wpilib publisher fragments
+inputs:
+  lock:
+    description: Reviewed editor extension input and installed-layout lock
+    required: true
+  inputs:
+    description: Normalized producer output directory
+    required: true
+  release:
+    description: Release key in the lock
+    required: true
+  revision:
+    description: Publisher repository revision shared by all recipe fragments
+    required: true
+  target:
+    description: Accepted native target
+    required: true
+  source-revision:
+    description: Immutable producer source revision
+    required: true
+  output:
+    description: New output directory
+    default: build/extensions-release
+  season:
+    description: Registry season
+    default: '2027'
+  channel:
+    description: Registry channel
+    default: sdk-development
+outputs:
+  distribution-spec:
+    description: Compose with all other distribution components before publication
+    value: ${{ steps.package.outputs.distribution-spec }}
+  wpilib-spec:
+    description: Complete vscode-wpilib publisher fragment
+    value: ${{ steps.package.outputs.wpilib-spec }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install packaging tooling
+      shell: bash
+      env:
+        TOOLING: ${{ github.action_path }}/../../..
+      run: python -m pip install "$TOOLING"
+    - id: package
+      shell: bash
+      env:
+        EXTENSIONS_LOCK: ${{ inputs.lock }}
+        EXTENSIONS_INPUTS: ${{ inputs.inputs }}
+        EXTENSIONS_RELEASE: ${{ inputs.release }}
+        EXTENSIONS_REVISION: ${{ inputs.revision }}
+        EXTENSIONS_TARGET: ${{ inputs.target }}
+        EXTENSIONS_SOURCE: ${{ inputs.source-revision }}
+        EXTENSIONS_OUTPUT: ${{ inputs.output }}
+        EXTENSIONS_SEASON: ${{ inputs.season }}
+        EXTENSIONS_CHANNEL: ${{ inputs.channel }}
+      run: |
+        python -m installer_tooling.extension_packages package --lock "$EXTENSIONS_LOCK" --inputs "$EXTENSIONS_INPUTS" --release "$EXTENSIONS_RELEASE" --revision "$EXTENSIONS_REVISION" --target "$EXTENSIONS_TARGET" --source-revision "$EXTENSIONS_SOURCE" --output "$EXTENSIONS_OUTPUT" --season "$EXTENSIONS_SEASON" --channel "$EXTENSIONS_CHANNEL"
+        echo "distribution-spec=$EXTENSIONS_OUTPUT/distribution/spec.json" >> "$GITHUB_OUTPUT"
+        echo "wpilib-spec=$EXTENSIONS_OUTPUT/vscode-wpilib/spec.json" >> "$GITHUB_OUTPUT"
