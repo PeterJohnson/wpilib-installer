@@ -233,6 +233,15 @@ retained offline maintenance. It runs on every native CI target and publishes
 reports/screenshots without the generated CA keys. This is representative
 interception acceptance, not certification of a school's particular appliance.
 
+For mirror acceptance, prepare the HTTPS fixture with `--mirrors` before building
+its matching application, then run `tools/check_client_mirrors.py --app APP
+--fixture FIXTURE --work FRESH_WORK --report REPORT.json`. This uses two local
+HTTPS endpoints with identical signed public objects and process-local fixture
+trust. It checks availability fallback, interrupted-payload resume, shared
+rollback history, verification failures, cache behavior and offline operation.
+The native CI matrix includes it. Do not use fixture CA keys or bootstraps in a
+release, and do not treat these local endpoints as production replication evidence.
+
 On macOS, the client offline harness denies IPv4/IPv6 TCP/UDP networking while
 allowing only the private coordinator's Unix socket paths. It probes both permitted
 IPC and forbidden socket operations before installation. Run
@@ -418,4 +427,15 @@ for release acceptance.
 
 ## Installation compatibility
 
-Package IDs, `.wpilib-manager.json`, verified cache locations, Qt inventory and trust formats are compatibility contracts. Changing source layout does not change them. Development installs default to `~/wpilib-packages`; the installed manager discovers its existing root, and `--root` selects an installation explicitly. No existing installation is moved automatically. Final season-based paths and OS integration remain release work.
+Package IDs, `.wpilib-manager.json`, verified cache locations, Qt inventory and trust formats are compatibility contracts. Changing source layout does not change them. Development installs default to `~/wpilib-packages`; the installed manager discovers its existing root, and `--root` selects an installation explicitly. No existing installation is moved automatically. Production must preserve the [approved fixed roots](docs/production-readiness.md#fixed-installation-roots) of the current WPILibInstaller-Avalonia installer. The first release requires removal of an existing same-root legacy installation before a fresh install; in-place legacy migration is outside the milestone. Implementing those roots, conflict detection and OS integration remains release work; arbitrary fixture roots do not establish that acceptance. Use released alpha-8 artifacts as the test baseline, retaining alpha-7 for existing new-manager upgrade coverage.
+
+The bootstrap's optional `wpilib_year_folder` now selects those release defaults
+and the guided fresh-install UI. It is required for production configuration;
+omitting it retains the development interface. The fixture preparation tool sets
+it to alpha-8's actual `2027_alpha7` folder, while acceptance still passes an
+explicit disposable `--root`. Use `--ui-command verify,wizard-check,install` with
+the managed UI runner and a matching release-configured fixture to capture all
+workload combinations, preserved customization, source/ready/advanced screens and
+a canceled change review. Run `--destination-tests` on the core contract executable
+for root derivation and same-root legacy rejection; Linux compatibility-link and
+real editor discovery acceptance are separate requirements.

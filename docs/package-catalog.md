@@ -1,12 +1,12 @@
 # Package catalog development and producer CI
 
-Review the [full proposed component catalog, dependencies, and profiles](package-catalog-review.md) before implementing this plan. Its [JSON companion](package-catalog-draft.json) is non-deployable review data; package boundaries and symbolic compatibility constraints are not yet approved.
+Implement the [approved component catalog, dependencies, and profiles](package-catalog-review.md) within the [first-release scope and fixed roots](production-readiness.md#first-release-milestone), agreed on 2026-11-30. Its [JSON companion](package-catalog-draft.json) is non-deployable design data. Component boundaries, publisher ownership and workload defaults are approved; symbolic constraints still require concrete release-specific versions and ABI acceptance. The first release covers the current WPILibInstaller-Avalonia Java/C++ workloads, editor, tools, training support and documentation, including existing Python API docs. RobotPy workloads and Python editor support are deferred.
 
 Build the catalog in parallel with the eventual producer integrations. During development, create real packages from the last released legacy installer and/or its published Maven and upstream artifacts. Do not require every producer to change its CI, or rebuild every project from source, before testing the new installer. In parallel, develop the shared packaging scripts and GitHub Actions interfaces that the respective repositories will invoke after their normal release builds.
 
-Systemcore is the only robot-controller target for this catalog; roboRIO support is out of scope. Legacy releases are sources for compatible inputs, not a requirement to preserve every retired controller payload. Exclude roboRIO-specific toolchains, libraries and deployment runtimes, and obtain missing Systemcore artifacts from locked Maven/upstream or producer outputs. Optional Romi/XRP training packages remain separately selectable.
+Systemcore is the only robot-controller target for this catalog; roboRIO support is out of scope. Legacy releases are sources for compatible inputs, not a requirement to preserve every retired controller payload. Exclude roboRIO-specific toolchains, libraries and deployment runtimes, and obtain missing Systemcore artifacts from locked Maven/upstream or producer outputs. Romi/XRP training packages remain separately selectable and are included in the first-release component scope.
 
-The first implemented SDK slice is the [real Java/Systemcore package set](../packaging/sdk/README.md), with a pinned legacy importer, shared producer-output recipe, packaging action, and offline functional/lifecycle checks. The [five native WPILib tools](../packaging/native-tools/README.md) now have locked legacy/producer recipes and explicit complete-core publisher composition. The [Systemcore compiler recipe](../packaging/toolchains/README.md) now shares a portable normalization path across pinned OpenSDK and legacy archives on all four targets. Its versioned Linux debugger repair and the C++ library recipe are integrated into the native SDK acceptance workflow; production activation requires that expanded matrix to pass. Dashboard importers and the reusable publisher workflow also exist. The broader catalog, direct Maven download adapter, additional SDK recipes, and RobotPy remain implementation work; synthetic demo fixtures are not production packages.
+The first implemented SDK slice is the [real Java/Systemcore package set](../packaging/sdk/README.md), with a pinned legacy importer, shared producer-output recipe, packaging action, and offline functional/lifecycle checks. The [five native WPILib tools](../packaging/native-tools/README.md) now have locked legacy/producer recipes and explicit complete-core publisher composition. The [Systemcore compiler recipe](../packaging/toolchains/README.md) now shares a portable normalization path across pinned OpenSDK and legacy archives on all four targets. Its versioned Linux debugger repair and the C++ library recipe are integrated into the native SDK acceptance workflow; production activation requires that expanded matrix to pass. Dashboard importers and the reusable publisher workflow also exist. The remaining first-release catalog, direct Maven download adapter and integration remain implementation work; RobotPy workloads are deferred; synthetic demo fixtures are not production packages.
 
 ## One package definition, multiple input sources
 
@@ -24,11 +24,11 @@ Producer CI build outputs ──────┘                            └�
 
 The common output is the existing publisher input contract: `spec.json`, relative payload directories, and a tar handoff preserving executable modes and contained links. Recipes also record source provenance and any transformations. The same package validation, publication tooling, client, and offline assembler consume either source. Maven remains a packaging input; users download larger combined installer packages, not individual Maven artifacts.
 
-Do not create temporary public component IDs for imported packages. Development repositories use separate trust and publication destinations; the component IDs are the intended final ones. Existing synthetic fixture IDs do not, by themselves, settle the production package boundaries. Decide the real catalog boundaries before making a migration promise for installed development builds.
+Do not create temporary public component IDs for imported packages. Development repositories use separate trust and publication destinations; the approved component IDs are the intended final ones. Existing synthetic fixture IDs do not, by themselves, establish compatibility or a migration promise for installed development builds.
 
 ## Development inputs
 
-Select the last released legacy installer when implementing the first import and commit the exact release tag, source revision, platform asset URLs, lengths, and SHA-256 digests to a reviewed input lock. “Last release” describes how that baseline is selected, not a floating URL resolved every build. Refresh it through explicit lock updates. Where possible, also pin a preceding compatible release for actual upgrade coverage.
+The selected test baseline is the released **`v2027.0.0-alpha-8`**, not the unreleased `2027_beta1` configuration in the current source checkout. Reuse the existing alpha-8 locks and extend them for remaining first-release components, recording exact source revisions, platform asset URLs, lengths and SHA-256 digests. Preserve alpha-7 as the older input for existing alpha-7 → alpha-8 package-upgrade coverage through the new manager. Baseline updates must be explicit lock changes, not floating “latest” downloads. Audit differences between alpha-8 inputs and the approved current component inventory without silently switching to unreleased payloads.
 
 Extract the released resource and artifact archives, without running the old installer to populate the packaging host. Audit the configuration and setup code at that exact legacy release tag; the current legacy checkout is useful for discovery but is not proof of a release's contents. Preserve upstream executable bytes, modes, contained symlinks, app signature metadata, licenses, and notices. Keep old installer executables and maintenance state out of the new payloads.
 
@@ -148,7 +148,7 @@ this recipe in the catalog. Both reference-adapter and installed-client tests co
 these sidecar flows with synthetic upstream archives; they do not establish real
 editor compatibility or redistribution rights.
 
-The alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
+The historical alpha-8 WPILib VSIX (`21f0f21418ffad867c763d6b3bf2ac299f9a4b7a8d41c18a9cafe324fdedeac4`),
 from the locked [legacy SDK input](../packaging/wpilib-sdk-lock.json), computes a
 fixed `2027_alpha7` SDK location in its bundled `extension/out/extension.js`:
 
@@ -159,10 +159,15 @@ fixed `2027_alpha7` SDK location in its bundled `extension/out/extension.js`:
 
 It does not expose an SDK-root preference in its extension configuration. The
 installer's arbitrary-root CLI build checks therefore do not establish editor
-compatibility. Before enabling this component, either use an explicitly supported
-seasonal layout or implement and test SDK discovery in a versioned extension
-integration. Do not redirect the user's home, modify a bundled VSIX without a new
-package identity, or silently create a second SDK installation to hide this mismatch.
+compatibility. The production decision is now to preserve the current legacy
+installer's [fixed roots](production-readiness.md#fixed-installation-roots), including
+`$HOME/wpilib/<year-folder>` on macOS. Lock a matching extension/release and validate
+its discovery, launch wrappers and settings at those roots. The old alpha-8 VSIX's
+`.wpilib/2027_alpha7` expectation is historical evidence, not permission to change
+the selected production root. If the selected extension needs a compatibility fix,
+make it in an explicitly versioned integration. Do not redirect the user's home,
+modify a bundled VSIX without a new package identity, or silently create a second
+SDK installation to hide this mismatch.
 
 Editor acceptance must activate the installed extensions and exercise project
 creation and offline builds from the selected SDK, including a path with spaces,
@@ -212,10 +217,10 @@ SDK acceptance must also compile representative Java and C++ projects with netwo
 
 ## Implementation order
 
-1. Lock the chosen legacy release and inventory its package contents and setup behavior per supported platform. Record missing externally downloaded inputs explicitly.
+1. Complete the released alpha-8 input locks and inventory its package contents and setup behavior per supported platform. Record missing externally downloaded inputs and differences from the approved current component scope explicitly.
 2. Implement one real SDK recipe end to end with both a release-import adapter and a local producer-output adapter. Emit the current publisher handoff and establish offline functional acceptance.
 3. Wrap that recipe in a producer-facing action/example workflow while expanding the rest of the catalog through the same pattern. Keep existing dashboards on their working real-package path.
 4. Validate upgrades from imported packages to packages built from producer outputs in development feeds. Coordinate version allocation and activate each producer's publication independently when ready.
 5. Retain the pinned import path for reproducible historical baselines and regression tests after routine publication moves into producer CI.
 
-Importing payloads from an old release does not migrate an existing legacy installation in place. That installation migration, final seasonal paths, OS integration, and full uninstall remain separate lifecycle work in the [production-readiness plan](production-readiness.md).
+Importing legacy release payloads is separate from adopting an existing legacy installation. The first release requires the old installation at the same root to be removed first; detect it and stop without mutation, then allow fresh installation after removal. In-place legacy migration is outside the milestone. Normal new-manager upgrades, the approved fixed roots, OS integration and full uninstall remain lifecycle work in the [production-readiness plan](production-readiness.md#existing-same-root-installations).

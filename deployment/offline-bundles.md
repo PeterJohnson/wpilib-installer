@@ -43,7 +43,7 @@ There is no independently mutable public `latest.json`: separate page and pointe
 | `BUNDLE_S3_SESSION_TOKEN` | Optional temporary AWS session token |
 | `BUNDLE_ARTIFACTORY_ACCESS_TOKEN` | Artifactory publication credentials |
 
-No production destinations or secrets are supplied. An existing manually uploaded HTML page is not adopted automatically: use a new prefix or plan a deliberate migration. Initialization permits an absent page; it does not bypass verification of an existing one.
+The [production public bases](ci-signing.md#approved-production-endpoints) are selected: R2 primary at `https://packages.wpilib.org/installer/` and Artifactory backup at `https://frcmaven.wpi.edu/installer/`. Exact download paths, backend mappings, production configurations and secrets still need provisioning. Production requires the same signed bundle bytes at both endpoints. Generate and accept one candidate, then replicate that frozen output and publish its discovery pages after verification; separately rebuilding/signing a bundle per destination is not equivalent. Current workflows publish to a single destination, so this coordinated delivery and the client's automatic fallback still require implementation and acceptance. See the [replication contract](ci-signing.md#identical-publication-and-automatic-fallback). An existing manually uploaded HTML page is not adopted automatically: use a new prefix or plan a deliberate migration. Initialization permits an absent page; it does not bypass verification of an existing one.
 
 The workflow uses three separate commands/jobs. The native command runs on the candidate's target platform, with Qt IFW bootstrapped beforehand:
 

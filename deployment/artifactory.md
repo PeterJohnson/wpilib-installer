@@ -1,6 +1,15 @@
 # Artifactory staging and promotion
 
-The publisher and registry-renewal workflows support Artifactory alongside Cloudflare R2. Select `storage.type: artifactory` in a publication configuration. Existing S3/R2 configurations keep working; omitting `type` still selects S3. Each publication selects one destination backend; automatically mirroring the same release to both services is not implemented.
+The publisher and registry-renewal workflows support Artifactory alongside Cloudflare R2. Select `storage.type: artifactory` in a publication configuration. Existing S3/R2 configurations keep working; omitting `type` still selects S3. Each current publication selects one destination backend. Production requires publishing the same signed generation to both backends and automatic client fallback to Artifactory when R2 is unavailable; that coordinated workflow and transport remain to be implemented.
+
+Production assigns Artifactory the backup public base
+`https://frcmaven.wpi.edu/installer/`, with Cloudflare R2 at
+`https://packages.wpilib.org/installer/` as primary. See the [approved endpoint
+contract](ci-signing.md#approved-production-endpoints). The public backup base does
+not identify the direct Artifactory API or staging/release repositories; those
+mappings remain to be configured. See the [identical publication and automatic
+fallback contract](ci-signing.md#identical-publication-and-automatic-fallback) for
+the decided behavior and required acceptance.
 
 ## Repositories and credentials
 

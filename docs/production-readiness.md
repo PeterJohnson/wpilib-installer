@@ -2,6 +2,153 @@
 
 The selected implementation is the NativeAOT C#/Avalonia client in `client/` with a private Qt installation engine. Python is publishing/build/acceptance tooling. This repository has moved beyond choosing an implementation, but **there is no production release readiness claim**. Test artifacts embed disposable public trust and must not be distributed as the production installer.
 
+## First release milestone
+
+Scope and catalog design were approved on **2026-11-30**. The first release must
+cover the components of the current **WPILibInstaller-Avalonia** installer: complete
+Java/C++ workloads and tools, preserving its fixed installation-root rules. This
+is the first production milestone, not a reduced preview. The catalog's component
+boundaries, publisher ownership and profile defaults are accepted, subject to the
+workload-selection behavior below; exact artifact locks and native acceptance
+remain required.
+
+The source inventory/root-convention reference is the tracked local
+WPILibInstaller-Avalonia checkout at `a752f62048802c9e466e11d9d1fbe41f7c5b74d3`.
+Its `2027_beta1` configuration is unreleased and is not the test artifact baseline.
+**Use the released `v2027.0.0-alpha-8` artifacts as the basis for first-release
+testing**, reusing the existing hash-pinned SDK/C++/editor inputs and extending
+their locked inventory for remaining components. Keep alpha-7 as the older fixture
+for the existing alpha-7 → alpha-8 upgrade tests through the new manager. This is
+package upgrade coverage, not migration of an installation owned by the old
+installer. Preserve the approved current component scope and fixed-root rules;
+audit any differences from alpha-8 explicitly rather than silently importing
+unreleased beta-1 payloads.
+
+| Included component family | First-release coverage |
+| --- | --- |
+| Java/C++ development | Shared SDK, Java and C++ SDKs, JDK, Gradle, GradleRIO, Systemcore compiler/debugger/sysroot, complete offline build/deployment dependencies, simulation assets and bundled vendor descriptors, including Romi/XRP support. |
+| Editor | Managed VS Code and WPILib, C++ and Java extension sets, with working SDK discovery, project creation and offline builds. Preserve direct acquisition/import of the separately downloaded editor archive. |
+| Tools | Glass, OutlineViewer, SysId, Data Log Tool, WPIcal, Elastic and AdvantageScope, including their private runtime dependencies. |
+| Documentation | WPILib user guide and Java, C++ **and Python API documentation**. Existing Python documentation is explicitly retained without a Python runtime dependency. |
+| Integration | Environment/launch wrappers, tool discovery, icons/shortcuts and editor setup supporting those workloads at the existing fixed roots. Shared generated state needs explicit ownership and safe removal. |
+
+RobotPy's standalone runtime, host SDK/wheels, controller deployment assets and
+Python editor workload are deferred. Their catalog entries remain future design
+work, not first-release blockers. The first-release subset has **24 components and
+7 catalog profiles across 9 publishers**; the `robotpy` publisher supplies only the
+Python API documentation in this milestone. Systemcore remains the only robot
+controller target. Host acceptance remains Windows x64, Linux x64 and macOS
+Intel/ARM64; this component-scope decision does not enable Windows/Linux ARM.
+
+### Fixed installation roots
+
+Use the current installer's `InstallerResources.GetDefaultInstallDirectory`
+contract, with `<year-folder>` taken from the selected release's `wpilibYearFolder`:
+
+| Host | Installation root |
+| --- | --- |
+| Windows | `%PUBLIC%\wpilib\<year-folder>`; use `C:\Users\Public` when `PUBLIC` is blank or unset. |
+| Linux | `$XDG_DATA_HOME/wpilib/<year-folder>` when configured; otherwise `$HOME/.local/share/wpilib/<year-folder>`. |
+| macOS | `$HOME/wpilib/<year-folder>`. |
+
+Use the selected release's actual folder configuration for tests, not the
+unreleased current checkout's `2027_beta1` value or a name inferred from its tag.
+The `v2027.0.0-alpha-8:scripts/versions.gradle` configuration explicitly sets
+`wpilibYearFolder = '2027_alpha7'`, despite its displayed `2027_alpha8` year.
+The client now accepts this exact value through the bootstrap's
+`wpilib_year_folder` field and derives the platform default above. Focused
+contracts cover the root rules and the same-root removal guard; fixed-root native
+integration, Linux compatibility links and editor discovery still need acceptance.
+Preserve the Linux compatibility access through
+`$HOME/wpilib/<year-folder>` when it can be established without replacing existing
+user data. Validate environment handling, links, permissions and editor discovery
+against these roots. The older alpha VSIX's macOS `.wpilib` path is not the chosen
+production root. Developer `--root` overrides and disposable fixture roots remain
+test facilities.
+
+### Existing same-root installations
+
+**The first release may require removal of an existing legacy installation at the
+same root before proceeding. In-place legacy migration is outside this milestone.**
+Detect the conflicting installation and explain the required removal before any
+package mutation. Do not adopt its inventory, automatically remove it, or overwrite
+its files. Recheck the destination after removal and preserve unrelated user data
+and installations in other seasonal roots. Root/link aliases must not evade the
+conflict check. Normal upgrades and retained maintenance of installations created
+by the new manager remain supported; those are not legacy migration.
+
+Acceptance must cover a blocked same-root legacy installation with unchanged files,
+clear removal guidance, a fresh install after removal, other roots left untouched,
+and successful maintenance of an existing new-manager installation.
+The fresh-install empty-directory rule remains in force. Users must preserve any
+remaining personal projects outside the destination before installing; the client
+does not delete or adopt them. Local Linux NativeAOT acceptance now covers the
+guard, alias rejection, unchanged legacy files, fresh installation after manual
+removal, and normal upgrade/retained-maintenance behavior. That 55-check run used
+local development mode without network isolation and is not four-platform release
+acceptance.
+
+### Guided workload selection
+
+The first release requires a guided wizard. Its initial selection step shows
+**Java**, **C++** and **Tools** as independent, multi-select workloads, with **all
+three selected by default**. Package details are hidden behind **Advanced
+selection**. Combining workloads forms one dependency-resolved selection; shared
+packages appear once. Java/C++ select their SDK, editor support and documentation;
+Tools selects the seven applications independently. Language selections do not
+silently reselect tools when Tools is unchecked. These refinements are reflected
+in the approved catalog profile defaults.
+Advanced customization must remain visible as a customized selection when returning
+to the workload step, without silently resetting choices. The remaining flow
+covers source/media prerequisites, the fixed destination, change/license review,
+installation progress and completion. See the [wizard acceptance
+requirements](client-ux-acceptance.md#first-release-guided-wizard).
+Release-configured bootstraps now enable this initial workflow; the development
+bootstrap and retained maintenance keep their package-oriented controls. Managed
+UI checks exercise all eight selection combinations and preserved customization,
+with populated, minimum-size and expanded-text screenshots. Completion launch
+actions, full catalog integration and final platform/accessibility acceptance
+remain open.
+
+### Production HTTPS endpoints
+
+The production public bases are approved:
+
+| Role | Endpoint | Backend |
+| --- | --- | --- |
+| Primary | [https://packages.wpilib.org/installer/](https://packages.wpilib.org/installer/) | Cloudflare R2 |
+| Backup | [https://frcmaven.wpi.edu/installer/](https://frcmaven.wpi.edu/installer/) | Artifactory |
+
+Provision matching registry, publisher and download paths beneath these bases.
+**Publish identical signed artifacts to both endpoints, and automatically fall
+back from R2 to Artifactory when the primary is unavailable.** Build/sign once and
+replicate the same release generation, preserving logical feed identity and trust
+history across hosts. Verification failures must not become availability fallback.
+Endpoint roles, identical publication and automatic client fallback are settled
+requirements. Storage/API mappings, trust/signing ownership, protected publication
+configuration and final acceptance remain release work. Client transport fallback
+is implemented and has passed 18 Linux NativeAOT HTTPS fixture checks, including
+payload resume and shared rollback history; the native CI matrix now includes
+these checks. Current publication workflows still publish to one backend at a
+time. Coordinated replication and final-code cross-platform/production-endpoint
+acceptance remain open. See the [deployment contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
+
+### Platform signing and existing release infrastructure
+
+**Windows Authenticode signing is deferred beyond this first milestone** because
+no Windows signing setup has been established. It is not a first-release closure
+gate. Windows still requires authenticated metadata, package/client hashes and
+normal download/launch acceptance; existing upstream signatures remain intact.
+
+**macOS signing/notarization remains required**, using the same GitHub Actions
+`APPLE_*` secrets and Developer ID/notarytool credential flow as
+WPILibInstaller-Avalonia. Identity/certificate and notarization inputs will be
+provided through those secrets. The existing installer's release job already
+uploads the same build outputs to Artifactory and Cloudflare R2; adapt that
+established publication and credential setup for this repository's signed metadata,
+replication and automatic fallback requirements. The [deployment guide](../deployment/ci-signing.md#platform-signing-policy)
+records the exact secret names and [existing upload workflow](../deployment/ci-signing.md#existing-release-infrastructure-reference).
+
 ## Established capabilities
 
 - One GUI/CLI application, with retained private worker and verified caches for maintenance after original downloads are removed.
@@ -16,20 +163,20 @@ The selected implementation is the NativeAOT C#/Avalonia client in `client/` wit
 
 All unchecked gates below remain required before calling an installer production-ready. A successful fixture build is necessary evidence, not release approval.
 
-- [ ] **Package catalog:** package real WPILib C++/Java toolchains, libraries, VS Code integration, and tools; implement RobotPy's standalone Python and wheel/runtime closure. Define supported versions, dependencies, owned paths, licenses, and compatibility across releases. Develop pinned legacy-release/Maven importers alongside producer-output adapters and packaging actions, sharing recipes and equivalence/offline-build tests; see the [catalog migration plan](package-catalog.md). The first real Java/Systemcore SDK slice has locked Linux/Windows/macOS recipes and a four-target native offline build/lifecycle workflow. The five native WPILib tools have locked recipes with private Windows runtimes and complete-core publisher composition; native-window startup gates cover their installation, upgrade and retained-cache lifecycle, while application feature/device acceptance remains incomplete. Java/C++ API documentation has a locked shared recipe integrated into the four-target SDK workflow, including independent installation, offline browser/equation rendering, upgrades and retained-cache reinstallation. The managed VS Code recipe now emits metadata-only external-archive packages from locked legacy/producer inputs; the native-client acceptance workflow now covers real editor startup and retained-cache removal/reinstallation/uninstall. Extension activation, SDK-layout integration, editor version upgrades and pristine-host Linux sandbox authorization remain incomplete. Additional catalog components and RobotPy remain incomplete; the general demo fixtures are still markers.
-- [ ] **Installation behavior:** settle seasonal/per-user/system-wide roots, upgrade migration from the existing installer, launchers/shortcuts, file associations, permissions/elevation, and applications running during updates. Test interrupted extraction, failed operations, rollback/recovery, disk-full behavior, and Windows reboot/replacement scenarios.
-- [ ] **Client UX:** use the [requirement and acceptance checklist](client-ux-acceptance.md); finish profile/component selection, license review, understandable progress/errors, cancellation, accessibility/localization, disk-space checks, school TLS-inspection acceptance, retry/resume, and cache cleanup. Editable registry-driven profiles with visible required dependencies, refreshed installed-package status after operations, verified operation previews, a bound GUI review, signed inline license text, per-filesystem disk-space previews and preflight checks, authenticated payload resume, retries with new verification and consent, actionable error summaries, structured operation phases with bounded copy progress and concurrent download counters, reviewed download-cache cleanup that preserves installed files and TUF history, a local installed-package view and dependency-safe removal without repositories, routed keyboard reviews and focus restoration with dynamic accessible status text, native Linux X11 AT-SPI, Windows UI Automation and macOS AX registration/dialog-action/protected-password-role and value-privacy checks, embedded English UI resources with validated format arguments and expanded-text layout checks, shared proxy/TLS configuration with session-only credentials and explicit additional public roots, and cancellation during preparation/downloads before the atomic apply boundary are implemented. The GUI disables cancellation during Qt package mutation and explains why it must finish. GUI/CLI package mutations now use a private coordinator with an explicit apply acknowledgment: frontend loss cancels preparation but does not stop an acknowledged operation. Public Windows maintenance entries now open local inventory or a removal review, with native checks after deleting original media. A staged operation journal and explicit recovery review now bind filesystem and Windows registration state for untouched preparation, verified intact preimages after start, proven completed Qt commits and resumable entry publication; partial mutation repair and power-loss acceptance remain incomplete. Native Wayland bridge integration and external probes pass native and clean Ubuntu Desktop acceptance. High-contrast palette rendering passes the four-platform native matrix, with live Windows system-scheme and Linux portal transitions also verified. Focused Linux Orca probes verify generated field/password announcements and reject layout class names; these are not complete keyboard/reader journeys. Representative school TLS inspection with an explicitly configured public CA passes all four native targets, including rejection of modified metadata and package bytes. Full screen-reader acceptance, actual macOS contrast preference changes, the transient private Windows OS entry before fresh-install commit, interrupted-transaction recovery and the other listed UX items remain incomplete; the current GUI and download behavior are development interfaces.
-- [ ] **Trust and deployment:** provision reviewed HTTPS registries and publisher allowlists; conduct root/archival key ceremonies, define custody/thresholds and recovery drills, configure protected CI environments and least-privilege secrets, and validate real Artifactory/R2 publication end to end. Keep fixture trust and loopback exceptions out of release bootstraps.
-- [ ] **Client delivery:** implement reviewed release builds, Windows signing, macOS signing/notarization/quarantine validation, authenticated manager self-update and recovery, provenance/SBOM, dependency update policy, and complete Qt/upstream source/relinking/license obligations. A production client release workflow remains to be implemented.
+- [ ] **Package catalog:** complete the approved current-installer component scope: WPILib C++/Java toolchains, libraries, VS Code integration, tools, Romi/XRP support and existing documentation, including Python API docs. RobotPy workloads are deferred. Define supported versions, dependencies, owned paths, licenses, and compatibility across releases. Develop pinned legacy-release/Maven importers alongside producer-output adapters and packaging actions, sharing recipes and equivalence/offline-build tests; see the [catalog migration plan](package-catalog.md). The first real Java/Systemcore SDK slice has locked Linux/Windows/macOS recipes and a four-target native offline build/lifecycle workflow. The five native WPILib tools have locked recipes with private Windows runtimes and complete-core publisher composition; native-window startup gates cover their installation, upgrade and retained-cache lifecycle, while application feature/device acceptance remains incomplete. Java/C++ API documentation has a locked shared recipe integrated into the four-target SDK workflow, including independent installation, offline browser/equation rendering, upgrades and retained-cache reinstallation. The managed VS Code recipe now emits metadata-only external-archive packages from locked legacy/producer inputs; the native-client acceptance workflow now covers real editor startup and retained-cache removal/reinstallation/uninstall. Extension activation, SDK-layout integration, editor version upgrades and pristine-host Linux sandbox authorization remain incomplete. Additional first-release components and their integration remain incomplete; the general demo fixtures are still markers.
+- [ ] **Installation behavior:** implement and validate the approved fixed roots and same-root legacy detection/removal prerequisite; in-place legacy migration is not required for this milestone. Finish launchers/shortcuts, file associations, permissions/elevation, and applications running during updates. Test interrupted extraction, failed operations, rollback/recovery, disk-full behavior, and Windows reboot/replacement scenarios.
+- [ ] **Client UX:** use the [requirement and acceptance checklist](client-ux-acceptance.md); implement the guided workload wizard specified above and finish its selection, review, progress/error, cancellation, accessibility/localization, disk-space, network, retry/resume and cache-cleanup acceptance. Editable registry-driven profiles with visible required dependencies, refreshed installed-package status after operations, verified operation previews, a bound GUI review, signed inline license text, per-filesystem disk-space previews and preflight checks, authenticated payload resume, retries with new verification and consent, actionable error summaries, structured operation phases with bounded copy progress and concurrent download counters, reviewed download-cache cleanup that preserves installed files and TUF history, a local installed-package view and dependency-safe removal without repositories, routed keyboard reviews and focus restoration with dynamic accessible status text, native Linux X11 AT-SPI, Windows UI Automation and macOS AX registration/dialog-action/protected-password-role and value-privacy checks, embedded English UI resources with validated format arguments and expanded-text layout checks, shared proxy/TLS configuration with session-only credentials and explicit additional public roots, and cancellation during preparation/downloads before the atomic apply boundary are implemented. The GUI disables cancellation during Qt package mutation and explains why it must finish. GUI/CLI package mutations now use a private coordinator with an explicit apply acknowledgment: frontend loss cancels preparation but does not stop an acknowledged operation. Public Windows maintenance entries now open local inventory or a removal review, with native checks after deleting original media. A staged operation journal and explicit recovery review now bind filesystem and Windows registration state for untouched preparation, verified intact preimages after start, proven completed Qt commits and resumable entry publication; partial mutation repair and power-loss acceptance remain incomplete. Native Wayland bridge integration and external probes pass native and clean Ubuntu Desktop acceptance. High-contrast palette rendering passes the four-platform native matrix, with live Windows system-scheme and Linux portal transitions also verified. Focused Linux Orca probes verify generated field/password announcements and reject layout class names; these are not complete keyboard/reader journeys. Representative school TLS inspection with an explicitly configured public CA passes all four native targets, including rejection of modified metadata and package bytes. Full screen-reader acceptance, actual macOS contrast preference changes, the transient private Windows OS entry before fresh-install commit, interrupted-transaction recovery and the other listed UX items remain incomplete; the current GUI and download behavior are development interfaces.
+- [ ] **Trust and deployment:** provision the approved primary R2 and backup Artifactory HTTPS endpoints above, with reviewed registry/publisher paths and allowlists; conduct root/archival key ceremonies, define custody/thresholds and recovery drills, configure protected CI environments and least-privilege secrets, and validate real publication, replication and backup selection end to end. Keep fixture trust and loopback exceptions out of release bootstraps.
+- [ ] **Client delivery:** implement reviewed release builds, macOS signing/notarization/quarantine validation using the established GitHub Actions secret convention, authenticated manager self-update and recovery, provenance/SBOM, dependency update policy, and complete Qt/upstream source/relinking/license obligations. Windows Authenticode signing is deferred and is not a first-release gate. Adapt the existing installer's macOS signing and dual-upload workflow; this repository's production client release workflow remains to be implemented.
 - [ ] **Acceptance matrix:** run pristine supported Windows/macOS installations, macOS 14, representative Intel/AMD/NVIDIA Linux GPUs, international keyboards/compose input, supported filesystem/USB behavior, and installation interruption scenarios. Linux/Windows ARM remain blocked until native tooling and acceptance runners exist. Virtual graphics do not establish physical-GPU coverage.
 - [ ] **Integrations and operations:** implement VS Code update discovery/launch behavior, supported diagnostics/log collection and support procedures, release retention/revocation communication, and monitoring of metadata renewal and last-successful offline bundle age.
-- [ ] **Release governance:** configure required CI status checks for the current workflow names, define release owners and rollback decisions, and bind approval to the exact signed client, package set, trust roots, and acceptance reports. Publisher publication gates must continue to verify the exact candidate and upgrade baseline.
+- [ ] **Release governance:** configure required CI status checks for the current workflow names, define release owners and rollback decisions, and bind approval to the exact delivered client hashes, platform-signing status, package set, trust roots, and acceptance reports. Record the Windows Authenticode deferral explicitly. Publisher publication gates must continue to verify the exact candidate and upgrade baseline.
 
 ## Next implementation sequence
 
-1. Review and approve the [full catalog draft](package-catalog-review.md), including dependency/version semantics, publisher ownership and profile defaults, before implementing its real packages. Build real core packages from a pinned last legacy release and/or Maven artifacts while developing equivalent producer CI recipes/actions in parallel; add RobotPy from its own runtime/wheel sources. Settle installation/layout contracts and validate offline development functionality as described in the [catalog plan](package-catalog.md).
-2. Harden lifecycle recovery and complete normal-user GUI flows and VS Code integration.
-3. Provision deployment trust/endpoints and implement signed client release/self-update delivery.
+1. Complete the approved [first-release catalog](package-catalog-review.md), using released `v2027.0.0-alpha-8` artifacts as the testing baseline and alpha-7 for existing new-manager upgrade fixtures. Lock remaining inputs and concrete dependency/ABI constraints against that baseline and the approved current component inventory. Build real packages from pinned legacy/Maven/upstream inputs and equivalent producer CI recipes/actions. Implement the approved fixed roots and same-root legacy removal prerequisite, then validate offline development functionality as described in the [catalog plan](package-catalog.md). RobotPy workloads are deferred; the existing Python API documentation remains in scope.
+2. Implement the guided, multi-select workload wizard with Java, C++ and Tools selected by default and package details under Advanced selection; harden lifecycle recovery and complete VS Code integration at the fixed roots.
+3. Provision the approved R2 primary and Artifactory backup endpoints and deployment trust; implement publication of identical signed artifacts to both, automatic client fallback on primary unavailability, and authenticated client release/self-update delivery with macOS signing/notarization.
 4. Complete the expanded clean-machine/hardware matrix and release approval process.
 
 Development instructions are in [CONTRIBUTING.md](../CONTRIBUTING.md).

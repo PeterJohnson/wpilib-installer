@@ -13,7 +13,7 @@ End users do not install Python, Qt, .NET, or FUSE. Linux uses host graphics and
 | `client/` | Installed C#/Avalonia application: GUI, CLI, TUF verification, caches, package planning, and private Qt worker orchestration. |
 | `tooling/installer_tooling/` | Python publishing, registry renewal, offline assembly, package recipes, and publication acceptance tooling. Never shipped as the installed manager. |
 | `tools/` | Build, bootstrap, fixture preparation, and acceptance entry points. |
-| `packaging/` | Pinned real upstream release recipes and upgrade pairs. Core SDK and RobotPy recipes remain to be implemented. |
+| `packaging/` | Pinned real upstream SDK, tools, documentation, editor and dashboard recipes and upgrade pairs. Complete first-release integration remains in progress; RobotPy workloads are deferred. |
 | `deployment/` | Signing roles, registry configuration, Artifactory staging/promotion, R2/S3, and offline download hosting. |
 | `tests/` | Publishing/tooling regression tests. Native client acceptance lives under `tools/`. |
 | `docs/` | Current architecture, client/runtime contracts, package catalog and release-readiness plan. |

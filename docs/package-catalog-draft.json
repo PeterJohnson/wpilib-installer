@@ -1,8 +1,8 @@
 {
   "kind": "package-catalog-review",
   "schema": 1,
-  "status": "draft-not-approved-not-deployable",
-  "date": "2026-11-27",
+  "status": "approved-design-not-deployable",
+  "date": "2026-11-30",
   "legacy_reference": {
     "repository": "PeterJohnson/WPILibInstaller-Avalonia",
     "commit": "66733df2c2953821a29b43ee8e5b90db4331ac16",
@@ -26,7 +26,7 @@
     "toolchains": "Systemcore toolchain release CI (e.g. opensdk); season feed selects a tested Systemcore OS/architecture and SDK ABI combination.",
     "vscode-wpilib": "WPILib extension release CI.",
     "frc-docs": "WPILib documentation release/snapshot CI.",
-    "robotpy": "RobotPy coordinated release assembly: standalone runtime, host closure, target closure and API documentation.",
+    "robotpy": "Python API documentation for the first release; standalone runtime, host closure and target closure are deferred to a later RobotPy milestone.",
     "elastic": "Elastic release CI, independent repository.",
     "advantagescope": "AdvantageScope release CI, independent repository."
   },
@@ -44,7 +44,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.gradle",
@@ -64,7 +65,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.build",
@@ -84,7 +86,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.sdk.common",
@@ -104,7 +107,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.java",
@@ -124,7 +128,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.cpp",
@@ -148,7 +153,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.toolchain.systemcore",
@@ -163,7 +169,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.support.romi",
@@ -183,7 +190,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.support.xrp",
@@ -203,7 +211,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.vscode",
@@ -218,7 +227,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.vscode.wpilib",
@@ -238,7 +248,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.vscode.cpp",
@@ -258,7 +269,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.vscode.java",
@@ -282,7 +294,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.vscode.python",
@@ -302,7 +315,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "deferred"
     },
     {
       "id": "org.wpilib.glass",
@@ -317,7 +331,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.outlineviewer",
@@ -332,7 +347,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.sysid",
@@ -347,7 +363,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.datalogtool",
@@ -362,7 +379,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.wpical",
@@ -377,7 +395,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.elastic",
@@ -392,7 +411,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.advantagescope",
@@ -407,7 +427,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.robotpy.python",
@@ -422,7 +443,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "deferred"
     },
     {
       "id": "org.robotpy.sdk",
@@ -442,7 +464,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "deferred"
     },
     {
       "id": "org.robotpy.deploy",
@@ -462,7 +485,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "deferred"
     },
     {
       "id": "org.wpilib.docs.guide",
@@ -477,7 +501,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.docs.java",
@@ -492,7 +517,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.docs.cpp",
@@ -507,7 +533,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     },
     {
       "id": "org.wpilib.docs.python",
@@ -522,7 +549,8 @@
       "controllers": [
         "systemcore"
       ],
-      "availability": "proposed; native payload and offline functionality acceptance required"
+      "availability": "proposed; native payload and offline functionality acceptance required",
+      "release_scope": "first-release"
     }
   ],
   "profiles": {
@@ -533,15 +561,9 @@
         "org.wpilib.vscode.wpilib",
         "org.wpilib.vscode.cpp",
         "org.wpilib.docs.guide",
-        "org.wpilib.docs.cpp",
-        "org.wpilib.glass",
-        "org.wpilib.outlineviewer",
-        "org.wpilib.sysid",
-        "org.wpilib.datalogtool",
-        "org.wpilib.wpical",
-        "org.wpilib.elastic",
-        "org.wpilib.advantagescope"
-      ]
+        "org.wpilib.docs.cpp"
+      ],
+      "release_scope": "first-release"
     },
     "java": {
       "name": "Java development",
@@ -550,15 +572,9 @@
         "org.wpilib.vscode.wpilib",
         "org.wpilib.vscode.java",
         "org.wpilib.docs.guide",
-        "org.wpilib.docs.java",
-        "org.wpilib.glass",
-        "org.wpilib.outlineviewer",
-        "org.wpilib.sysid",
-        "org.wpilib.datalogtool",
-        "org.wpilib.wpical",
-        "org.wpilib.elastic",
-        "org.wpilib.advantagescope"
-      ]
+        "org.wpilib.docs.java"
+      ],
+      "release_scope": "first-release"
     },
     "python": {
       "name": "Python development",
@@ -575,7 +591,8 @@
         "org.wpilib.wpical",
         "org.wpilib.elastic",
         "org.wpilib.advantagescope"
-      ]
+      ],
+      "release_scope": "deferred"
     },
     "tools": {
       "name": "Tools only",
@@ -587,25 +604,29 @@
         "org.wpilib.wpical",
         "org.wpilib.elastic",
         "org.wpilib.advantagescope"
-      ]
+      ],
+      "release_scope": "first-release"
     },
     "cpp-cli": {
       "name": "C++ SDK without editor",
       "roots": [
         "org.wpilib.cpp"
-      ]
+      ],
+      "release_scope": "first-release"
     },
     "java-cli": {
       "name": "Java SDK without editor",
       "roots": [
         "org.wpilib.java"
-      ]
+      ],
+      "release_scope": "first-release"
     },
     "python-cli": {
       "name": "Python SDK without editor",
       "roots": [
         "org.robotpy.deploy"
-      ]
+      ],
+      "release_scope": "deferred"
     },
     "documentation": {
       "name": "Offline documentation only",
@@ -614,10 +635,11 @@
         "org.wpilib.docs.java",
         "org.wpilib.docs.cpp",
         "org.wpilib.docs.python"
-      ]
+      ],
+      "release_scope": "first-release"
     },
     "full": {
-      "name": "All supported components (advanced)",
+      "name": "All first-release components (advanced)",
       "roots": [
         "org.wpilib.jdk",
         "org.wpilib.gradle",
@@ -632,7 +654,6 @@
         "org.wpilib.vscode.wpilib",
         "org.wpilib.vscode.cpp",
         "org.wpilib.vscode.java",
-        "org.wpilib.vscode.python",
         "org.wpilib.glass",
         "org.wpilib.outlineviewer",
         "org.wpilib.sysid",
@@ -640,14 +661,78 @@
         "org.wpilib.wpical",
         "org.wpilib.elastic",
         "org.wpilib.advantagescope",
-        "org.robotpy.python",
-        "org.robotpy.sdk",
-        "org.robotpy.deploy",
         "org.wpilib.docs.guide",
         "org.wpilib.docs.java",
         "org.wpilib.docs.cpp",
         "org.wpilib.docs.python"
-      ]
+      ],
+      "release_scope": "first-release"
+    }
+  },
+  "first_release": {
+    "scope": "All current WPILibInstaller-Avalonia components, including Java/C++ workloads, seven tools, Romi/XRP support, editor integration and all four documentation components; RobotPy workloads and Python editor support are deferred.",
+    "source_reference": {
+      "repository": "PeterJohnson/WPILibInstaller-Avalonia",
+      "commit": "a752f62048802c9e466e11d9d1fbe41f7c5b74d3",
+      "wpilib_year_folder": "2027_beta1",
+      "note": "Tracked current local component inventory and root conventions only; its 2027_beta1 configuration is unreleased and is not the test artifact baseline."
+    },
+    "excluded_packages": [
+      "org.robotpy.python",
+      "org.robotpy.sdk",
+      "org.robotpy.deploy",
+      "org.wpilib.vscode.python"
+    ],
+    "profiles": [
+      "cpp",
+      "java",
+      "tools",
+      "cpp-cli",
+      "java-cli",
+      "documentation",
+      "full"
+    ],
+    "installation_roots": {
+      "windows": "%PUBLIC%\\wpilib\\<wpilibYearFolder>; PUBLIC falls back to C:\\Users\\Public when blank or unset",
+      "linux": "$XDG_DATA_HOME/wpilib/<wpilibYearFolder> when configured; otherwise $HOME/.local/share/wpilib/<wpilibYearFolder>",
+      "macos": "$HOME/wpilib/<wpilibYearFolder>",
+      "compatibility": "Preserve Linux $HOME/wpilib/<wpilibYearFolder> compatibility access without replacing user data; root aliases must not evade same-root legacy conflict detection.",
+      "season_policy": "Use the selected released artifact configuration wpilibYearFolder for testing, not the unreleased source reference value or a folder name inferred from the release tag."
+    },
+    "ux": {
+      "flow": "guided-wizard",
+      "initial_workloads": [
+        "java",
+        "cpp",
+        "tools"
+      ],
+      "selection_mode": "independent-multi-select",
+      "default_selected_workloads": [
+        "java",
+        "cpp",
+        "tools"
+      ],
+      "package_details": "advanced-selection",
+      "selection_policy": "Workload profiles form a dependency-resolved union. Java/C++ include their editor/docs; Tools independently selects all seven applications. Preserve advanced customization and show it on returning to workloads.",
+      "acceptance": "docs/client-ux-acceptance.md#first-release-guided-wizard"
+    },
+    "testing_baseline": {
+      "release": "v2027.0.0-alpha-8",
+      "status": "released-artifacts",
+      "existing_locks": [
+        "packaging/wpilib-sdk-lock.json",
+        "packaging/wpilib-cpp-lock.json",
+        "packaging/wpilib-editor-lock.json"
+      ],
+      "older_upgrade_fixture": "v2027.0.0-alpha-7",
+      "upgrade_scope": "Package upgrades through the new manager, not migration of an existing legacy installation.",
+      "inventory_policy": "Extend alpha-8 locks for remaining approved components; audit differences from current source scope without silently importing unreleased beta-1 payloads."
+    },
+    "legacy_installation_policy": {
+      "same_root": "require-removal-before-fresh-install",
+      "in_place_migration": "outside-first-release-milestone",
+      "behavior": "Detect legacy ownership and stop before package mutation with removal guidance; do not adopt, automatically delete or overwrite. Recheck after removal and preserve unrelated user data and other installation roots.",
+      "new_manager_maintenance": "Normal upgrades and retained maintenance remain supported."
     }
   }
 }

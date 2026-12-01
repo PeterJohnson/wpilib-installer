@@ -1,31 +1,44 @@
-# Package catalog — review draft
+# Package catalog — approved design and release scope
 
-Implementation has begun with the [Java/Systemcore SDK slice](../packaging/sdk/README.md). The five native WPILib tools also have [locked recipes and publisher composition](../packaging/native-tools/README.md). Platform-neutral Java/C++ API documentation now has a [shared recipe](../packaging/documentation/README.md), integrated into the native SDK installation, upgrade and retained-maintenance workflow. The [C++ SDK recipe](../packaging/cpp/README.md) has locked producer/legacy paths and a native installed-client build/lifecycle gate, including the corrected Linux debugger. It remains outside the production registry until the complete acceptance matrix passes. The broader catalog remains review data; that implementation does not activate this draft as a production registry.
+Implementation has begun with the [Java/Systemcore SDK slice](../packaging/sdk/README.md). The five native WPILib tools also have [locked recipes and publisher composition](../packaging/native-tools/README.md). Platform-neutral Java/C++ API documentation now has a [shared recipe](../packaging/documentation/README.md), integrated into the native SDK installation, upgrade and retained-maintenance workflow. The [C++ SDK recipe](../packaging/cpp/README.md) has locked producer/legacy paths and a native installed-client build/lifecycle gate, including the corrected Linux debugger. It remains outside the production registry until the complete acceptance matrix passes. The broader catalog remains design data; that implementation does not activate it as a production registry.
 
-**Status: proposed, awaiting review. No registry, package recipe, client, or publication configuration is changed by this draft.** This defines the intended catalog, not a claim that the payloads, compatibility ranges, or publisher integrations already exist. The [machine-readable companion](package-catalog-draft.json) is review data, deliberately not a deployable registry or publisher specification.
+**Status: catalog design approved on 2026-11-30; not deployable or release-accepted.** Component boundaries, publisher ownership and profile defaults are accepted with the first-release workload refinements below. This defines the intended catalog, not a claim that the payloads, concrete compatibility ranges, or publisher integrations already exist. The [machine-readable companion](package-catalog-draft.json) retains its historical filename and remains design data, not a deployable registry or publisher specification.
 
-The proposal has **28 component IDs across 9 publishers**, and 9 profiles. The starting scope is the current WPILib distribution plus RobotPy: complete development environments, tools, documentation, and optional training-platform support. It does not enumerate every Maven artifact, wheel, shared library or VSIX as an installer component. Those belong in each recipe's locked dependency closure.
+The full design has **28 component IDs across 9 publishers**, and 9 profiles. The [first release milestone](production-readiness.md#first-release-milestone) covers the current WPILibInstaller-Avalonia components: Java/C++ development, editor support, seven tools, bundled Romi/XRP support and all four existing documentation components, including Python API docs. It defers `org.robotpy.python`, `org.robotpy.sdk`, `org.robotpy.deploy` and `org.wpilib.vscode.python`, plus the `python` and `python-cli` profiles. This leaves **24 first-release components and 7 profiles across 9 publishers**; `robotpy` supplies documentation only. Individual Maven artifacts, wheels, shared libraries and VSIX dependencies belong in each recipe's locked closure.
 
-Controller scope is decided: **Systemcore only; roboRIO support is out of scope.** Optional Romi/XRP training support remains in the draft. Systemcore package availability, including RobotPy deployment assets, still requires release-specific validation.
+Controller scope is decided: **Systemcore only; roboRIO support is out of scope.** Romi/XRP support remains optional for users but is part of first-release component coverage. Systemcore package availability still requires release-specific validation; RobotPy deployment is a later milestone.
 
-## Decisions to review first
+## Accepted catalog decisions
 
-| Decision | Proposed default | Tradeoff / review point |
+| Decision | Accepted design | Implementation / acceptance follow-up |
 | --- | --- | --- |
 | SDK granularity | Shared SDK data, Java SDK and C++ SDK; separate GradleRIO, Gradle and JDK | Enables language selection without turning Maven into an installer package registry. Exact shared-coordinate ownership still needs release inventory. |
 | Editor granularity | VS Code, WPILib extension, and C++/Java/Python extension sets | Supports command-line-only installations and different editor release schedules. A language extension set is a tested group, not every VSIX separately. |
 | Tools | Seven individually selectable desktop applications, with private app runtime dependencies | Tools-only does not automatically install a JDK, SDK, editor or compiler. Verify actual upstream linkage before claiming that independence for every tool/version. |
-| Default language profiles | Selected language, editor support, all seven tools, user guide and that language's API docs | Familiar complete setup; advanced selection can omit tools/docs/editor. Review whether both dashboards should be defaults or one should be optional. |
-| RobotPy | Standalone Python, one host SDK/tool closure, and one controller deployment asset closure | Avoids exposing pip-level choices and duplicate ownership in a managed environment. Arbitrary project/vendor extras remain outside the baseline. |
+| Default workloads | Independent Java, C++ and Tools selections, all enabled initially; language selections include their editor support, guide and language API docs, while Tools selects all seven applications | The guided wizard hides package details under Advanced selection. Language profiles no longer implicitly select tools, so deselecting Tools has a clear effect. Shared dependencies are included once. |
+| RobotPy | Standalone Python, one host SDK/tool closure, and one controller deployment asset closure, deferred beyond the first release | Existing Python API documentation remains in the first release without any Python workload dependency. |
 | Controller scope (decided) | Systemcore only, with one Systemcore cross-toolchain component | Compiler/sysroot, deployment runtimes and SDK artifacts must match the selected Systemcore release and ABI. |
 | Documentation | Four independent optional components | Can be read without installing SDKs; full offline platform bundles still contain them. |
-| Publishers | Producer-aligned feeds plus one distribution-maintenance feed for curated third-party runtimes/editor assets | Independent publication; more feeds increase renewal and compatibility-search work. Review the nine-feed topology before provisioning. |
+| Publishers | Producer-aligned feeds plus one distribution-maintenance feed for curated third-party runtimes/editor assets | Nine-feed topology accepted; publication/renewal ownership and compatibility-search capacity still need operational validation. |
 
-Review package boundaries, profile defaults, publisher ownership and season/ABI policy before implementing the importers or producer actions. Concrete versions, sizes and artifact locks follow the approved boundaries; they are intentionally not guessed here.
+Implement importers and producer actions against these approved boundaries. Concrete versions, sizes, monotonic version mapping and release-specific ABI constraints still require locked inputs and acceptance; they are not implied by catalog approval.
 
 ## Scope and evidence
 
-The inspected legacy source is [`WPILibInstaller-Avalonia` at `66733df`](https://github.com/PeterJohnson/WPILibInstaller-Avalonia/tree/66733df2c2953821a29b43ee8e5b90db4331ac16). Its `scripts/versions.gradle` and `gradleriobase/build.gradle` describe a 2027 alpha/Systemcore setup. It is a source inventory reference, **not the last released installer baseline**. The first import must choose and lock the actual release and audit differences. Import only artifacts compatible with the selected Systemcore release. Exclude roboRIO-specific toolchains, libraries and deployment assets; obtain missing Systemcore inputs from locked Maven/upstream or producer outputs.
+The first-release component and fixed-root reference is the tracked current local
+WPILibInstaller-Avalonia source at `a752f62048802c9e466e11d9d1fbe41f7c5b74d3`
+(`2027_beta1`). `scripts/maven.gradle` includes the five native tools, Romi/XRP and
+the four documentation sets; `scripts/vscode.gradle` includes WPILib, C++ and Java
+extensions; the dashboard, JDK, Gradle, toolchain and wrapper recipes complete the
+inventory. `WPILibInstaller.Common/Utils/InstallerResources.cs` defines the approved
+root rules. See the [milestone contract](production-readiness.md#first-release-milestone)
+for exact scope and roots. The `2027_beta1` source configuration is unreleased.
+The selected testing baseline is **released `v2027.0.0-alpha-8`** using existing
+hash-pinned inputs, with alpha-7 retained for the existing new-manager package
+upgrade fixtures. Audit baseline/current-scope differences and lock any additional
+inputs; this does not claim beta-1 artifact availability or equivalence.
+
+The earlier inspected legacy source is [`WPILibInstaller-Avalonia` at `66733df`](https://github.com/PeterJohnson/WPILibInstaller-Avalonia/tree/66733df2c2953821a29b43ee8e5b90db4331ac16). Its `scripts/versions.gradle` and `gradleriobase/build.gradle` describe a 2027 alpha/Systemcore setup. It is historical source-inventory evidence; the selected released artifact baseline is alpha-8. Import only artifacts compatible with that Systemcore release. Exclude roboRIO-specific toolchains, libraries and deployment assets; obtain missing Systemcore inputs from locked Maven/upstream or producer outputs.
 
 Relevant source inventory includes [`scripts/maven.gradle`](https://github.com/PeterJohnson/WPILibInstaller-Avalonia/blob/66733df2c2953821a29b43ee8e5b90db4331ac16/scripts/maven.gradle), [`scripts/vscode.gradle`](https://github.com/PeterJohnson/WPILibInstaller-Avalonia/blob/66733df2c2953821a29b43ee8e5b90db4331ac16/scripts/vscode.gradle), `scripts/{jdk,toolchain,gradlew,tools,vars}.gradle`, `gradleriobase/build.gradle`, and the archive/tool/editor/shortcut services. This identifies the five native WPILib tools, two independent dashboards, build closure, editor extensions and setup operations; final release locks remain authoritative for exact contents.
 
@@ -47,9 +60,13 @@ Every dependency in the tables is a **direct required component** for the System
 
 Intended host targets are Windows x64, Linux x64, macOS x64 and macOS ARM64. Every package needs a validated host/Systemcore availability matrix before entering a real registry. Windows/Linux ARM are future targets, not implied by legacy download URLs. Platform-independent material can have identical payloads across host feeds. The default browser bundle contains the complete latest-compatible catalog for one host, season and Systemcore release context, not all hosts or old releases; install profiles select a subset from it.
 
-Paths below are proposed ownership boundaries relative to the installation root, not a finalized seasonal layout. `maven/<...>/` denotes disjoint explicit coordinate/file sets, never ownership of the entire shared directory. Existing real dashboard IDs and `tools/elastic` / `tools/advantagescope` paths are retained. New layouts require compatibility adapters where existing tools expect legacy locations.
+Paths below describe ownership boundaries within the [approved fixed seasonal roots](production-readiness.md#fixed-installation-roots). Relative payload layouts still require integration with existing consumers. `maven/<...>/` denotes disjoint explicit coordinate/file sets, never ownership of the entire shared directory. Existing real dashboard IDs and `tools/elastic` / `tools/advantagescope` paths are retained. New layouts require compatibility adapters where existing tools expect legacy locations; catalog approval does not establish editor, launcher or tool-discovery compatibility.
 
 ## Component catalog
+
+All entries are first-release components except the explicitly deferred Python
+editor support and three RobotPy workload packages. Python API documentation is
+included. The JSON companion records each entry's `release_scope`.
 
 ### Build and SDK
 
@@ -78,7 +95,7 @@ Paths below are proposed ownership boundaries relative to the installation root,
 | `org.wpilib.vscode.wpilib`<br>WPILib VS Code extension | WPILib VSIX and its embedded templates/examples/resources; future update discovery and language-aware integration.<br>**Paths:** `extensions/wpilibsuite.vscode-wpilib/; vsCodeExtensions/<WPILib VSIX>` | `org.wpilib.vscode` (tested-compatible) | `vscode-wpilib`<br>Pinned release VSIX or signed/tested producer output |
 | `org.wpilib.vscode.cpp`<br>C++ editor support | Pinned C/C++ extension and its offline language/debugger dependencies.<br>**Paths:** `extensions/<C++ extension IDs>/; vsCodeExtensions/<C++ VSIXs>` | `org.wpilib.vscode` (tested-compatible) | `distribution`<br>Locked legacy VSIX or upstream VSIX closure |
 | `org.wpilib.vscode.java`<br>Java editor support | Pinned Java language, debugger and dependency-view extensions with complete offline dependencies.<br>**Paths:** `extensions/<Java extension IDs>/; vsCodeExtensions/<Java VSIXs>` | `org.wpilib.vscode` (tested-compatible)<br>`org.wpilib.jdk` (tested-compatible) | `distribution`<br>Locked legacy VSIX set or upstream closure |
-| `org.wpilib.vscode.python`<br>Python editor support | Pinned Python editing/debugging extension closure. Exact extension set and offline language-server redistribution need review.<br>**Paths:** `extensions/<Python extension IDs>/; vsCodeExtensions/<Python VSIXs>` | `org.wpilib.vscode` (tested-compatible) | `distribution`<br>Locked upstream VSIX closure; new recipe |
+| `org.wpilib.vscode.python`<br>Python editor support (deferred) | Pinned Python editing/debugging extension closure. Exact extension set and offline language-server redistribution need review.<br>**Paths:** `extensions/<Python extension IDs>/; vsCodeExtensions/<Python VSIXs>` | `org.wpilib.vscode` (tested-compatible) | `distribution`<br>Locked upstream VSIX closure; new recipe |
 
 ### Desktop tools
 
@@ -92,7 +109,7 @@ Paths below are proposed ownership boundaries relative to the installation root,
 | `org.wpilib.elastic`<br>Elastic | Complete official WPILib application distribution and its bundled runtime, resources and licenses.<br>**Paths:** `tools/elastic/; licenses/elastic/` | None | `elastic`<br>Existing pinned upstream adapter, then producer release output |
 | `org.wpilib.advantagescope`<br>AdvantageScope | Complete official WPILib application distribution and its bundled runtime, resources and licenses.<br>**Paths:** `tools/advantagescope/; licenses/advantagescope/` | None | `advantagescope`<br>Existing pinned upstream adapter, then producer release output |
 
-### RobotPy
+### RobotPy (deferred beyond the first release)
 
 | Package ID / name | Contents and proposed ownership | Direct dependencies | Publisher / development input |
 | --- | --- | --- | --- |
@@ -111,21 +128,21 @@ Paths below are proposed ownership boundaries relative to the installation root,
 
 ## Profiles and dependency closure
 
-These are proposed default selections, not hard coupling between tools and SDKs. The common seven-tool set is Glass, OutlineViewer, SysId, Data Log Tool, WPIcal, Elastic and AdvantageScope.
+These are accepted default selections, not hard coupling between tools and SDKs. The common seven-tool set is Glass, OutlineViewer, SysId, Data Log Tool, WPIcal, Elastic and AdvantageScope. The initial wizard uses `java`, `cpp` and `tools` as independent workload selections, all selected by default. Their union deduplicates shared dependencies. Package-level customization is available under Advanced selection; the other first-release catalog profiles remain available for advanced use. Future Python profiles are deferred.
 
 | Profile | Explicit selection | Automatic requirements | Components after closure |
 | --- | --- | --- | ---: |
-| C++ development | C++ SDK, WPILib/C++ editor support, seven tools, guide and C++ API docs | Shared SDK, GradleRIO support, Gradle, JDK, Systemcore toolchain, VS Code | 18 |
-| Java development | Java SDK, WPILib/Java editor support, seven tools, guide and Java API docs | Shared SDK, GradleRIO support, Gradle, JDK, VS Code; no C++ cross toolchain | 17 |
-| Python development | RobotPy deployment assets, WPILib/Python editor support, seven tools, guide and Python API docs | RobotPy host SDK, standalone Python, VS Code; no Java/Gradle/C++ toolchain | 15 |
+| C++ development | C++ SDK, WPILib/C++ editor support, guide and C++ API docs | Shared SDK, GradleRIO support, Gradle, JDK, Systemcore toolchain, VS Code | 11 |
+| Java development | Java SDK, WPILib/Java editor support, guide and Java API docs | Shared SDK, GradleRIO support, Gradle, JDK, VS Code; no C++ cross toolchain | 10 |
+| Python development (deferred) | RobotPy deployment assets, WPILib/Python editor support, seven tools, guide and Python API docs | RobotPy host SDK, standalone Python, VS Code; no Java/Gradle/C++ toolchain | 15 |
 | Tools only | Seven tools | Only private dependencies inside their payloads | 7 |
 | C++ SDK without editor | C++ SDK | Shared SDK, GradleRIO support, Gradle, JDK, Systemcore toolchain | 6 |
 | Java SDK without editor | Java SDK | Shared SDK, GradleRIO support, Gradle, JDK | 5 |
-| Python SDK without editor | RobotPy deployment assets | RobotPy host SDK and Python | 3 |
+| Python SDK without editor (deferred) | RobotPy deployment assets | RobotPy host SDK and Python | 3 |
 | Offline documentation | Guide and all three API references | None | 4 |
-| All supported components | Every component for this host/Systemcore release, including Romi/XRP | The Systemcore toolchain | 28 |
+| All first-release components | Every first-release component for this host/Systemcore release, including Romi/XRP and Python API docs; no Python workload | The Systemcore toolchain | 24 |
 
-Counts are graph checks of the Systemcore draft, not counts of validated release artifacts. A real feed may expose only the subset validated for its host and Systemcore release; omit profiles that cannot be fully satisfied. Profile combinations are unions, so Java+C++ share the JDK, build support and common SDK. Each language can be installed without the editor via the corresponding advanced profile. A project choosing a different JDK/Python installation is a future provider/override feature; the default package graph does not rely on system installations.
+Counts are graph checks of the catalog design, not counts of validated release artifacts. A real feed may expose only the subset validated for its host and Systemcore release; omit profiles that cannot be fully satisfied. Profile combinations are unions, so Java+C++ share the JDK, build support and common SDK. Selecting all three initial workloads produces 21 components; the advanced full selection additionally includes Romi, XRP and Python API docs. Each language can be installed without the editor via the corresponding advanced profile. A project choosing a different JDK/Python installation is a future provider/override feature; the default package graph does not rely on system installations.
 
 The WPILib VS Code extension is selected for all language profiles for common tooling and future installer update discovery. Its Python integration and behavior when Java/C++ packages are absent need acceptance; if that cannot be supported, the Python profile must omit it or use a separate lightweight integration. Optional language actions should explain missing SDKs rather than silently downloading unselected packages.
 
@@ -183,19 +200,19 @@ Application recipes must also inventory first-run downloads (for example dashboa
 | `distribution` | JDK, Gradle, managed VS Code, curated C++/Java/Python editor sets; distribution-maintenance CI | Locked third-party archives/VSIX sets; a complete snapshot is composed by one workflow owner. Components may update independently, but all current component definitions must remain in its publication input. |
 | `vscode-wpilib` | WPILib extension; extension release CI | Existing release VSIX initially, local build output later. |
 | `frc-docs` | User guide; docs CI | Pinned offline archive initially, versioned docs output later. |
-| `robotpy` | Python, host SDK, controller assets and Python API docs; coordinated RobotPy release assembly | Pinned upstream runtime/wheels/docs, then producer artifacts. This publisher composes its own multi-repository inputs. |
+| `robotpy` | Python API docs in the first release; runtime, host SDK and controller assets deferred; coordinated RobotPy release assembly | Pinned upstream runtime/wheels/docs, then producer artifacts. This publisher composes its own multi-repository inputs. |
 | `elastic` | Elastic; its release CI | Existing real release adapter, then direct signed producer output. |
 | `advantagescope` | AdvantageScope; its release CI | Existing real release adapter, then direct signed producer output. |
 
 Every row is an independent TUF repository with its own publication/renewal owner, using the existing signing/storage handoff. Only the authority changes the registry/profiles; only the offline assembler gathers a cross-publisher platform set. A publisher CI run must provide its complete current component set, even if one component changed. There is no cross-project release lock or shared publication job for Elastic/AdvantageScope.
 
-Nine publishers are a proposal, not a free scalability assumption. Current selection searches at most eight revisions per publisher and 4,096 combinations, and requires every configured repository for a complete authenticated view. Exercise the proposed graph with realistic release histories and unavailable feeds before deployment; discuss grouped compatibility manifests, better selection or fewer feeds if needed. Do not simply enlarge limits or weaken verification. A target-specific registry must omit unavailable components/profiles deliberately, rather than silently publish an incomplete bundle.
+The nine-publisher topology is approved, but its capacity still needs acceptance. Current selection searches at most eight revisions per publisher and 4,096 combinations, and requires every configured repository for a complete authenticated view. Exercise the approved graph with realistic release histories and unavailable feeds before deployment; revise the design explicitly if acceptance reveals a capacity problem. Do not simply enlarge limits or weaken verification. A target-specific registry must omit unavailable components/profiles deliberately, rather than silently publish an incomplete bundle. For the first release, the `robotpy` feed contains only Python API documentation, and the distribution feed omits Python editor support.
 
 ## Version, upgrade and uninstall policy to settle
 
 - Keep original upstream versions and source identities in provenance. Installer component versions must increase when payload/recipe content changes, including repacks of unchanged upstream releases. Where an upstream three-part version fits, a fourth packaging revision is a candidate convention. Four-part upstream versions, pre-releases and build metadata require an explicit monotonic mapping; the current client accepts at most four numeric parts. Do not truncate or compare SemVer/Python versions as if they were already IFW versions.
 - Shared SDK/Java/C++ partial updates must leave the installed set compatible. A new common SDK must not strand an old installed language SDK. Offer a complete required upgrade set or refuse the plan. Cross-publisher availability and exact/range constraints must apply during offline assembly and installed-state planning.
-- JDK feature lines, Python ABIs and controller toolchain ABIs need compatibility boundaries. Decide whether one approved runtime per season is sufficient or ABI-qualified side-by-side IDs/paths are required; this draft proposes one per season and does not promise general provider resolution.
+- JDK feature lines, Python ABIs and controller toolchain ABIs need compatibility boundaries. The accepted design uses one approved runtime per season and does not promise general provider resolution. Lock and test the concrete JDK/Systemcore combinations; Python runtime/ABI work is deferred with RobotPy workloads.
 - Removing an SDK must not remove independent tools/docs; removing a runtime or common SDK still needed by retained packages must be rejected or present an explicit dependent-removal plan. Do not automatically remove dependencies that users explicitly selected. Tracking explicit vs automatic selections and orphan cleanup remains client work.
 - Removing every component should lead to the separately reviewed full-uninstall flow: optional retained caches/user configuration, safe self-removal and OS uninstall integration. Current package removal intentionally retains the manager and caches; this catalog does not silently change that policy.
 
@@ -210,4 +227,4 @@ Nine publishers are a proposal, not a free scalability assumption. Current selec
 | RobotPy optional utilities, vendor support and Romi/XRP Python extensions | Resolve the chosen RobotPy baseline's supported defaults first. Add separate aggregate optional packages only when there is a useful user-facing boundary and a complete tested wheel closure. |
 | Package sizes and exact versions | Produce from the locked release inventory. No estimates are asserted in this review draft. |
 
-The remaining review decisions are the actual import release/season, Systemcore release/ABI compatibility, SDK/extension granularity, default tools/docs, RobotPy baseline extras and runtime choice, publisher topology, version/compatibility representation, and layout/ownership integration. Once approved, implement one shared recipe/import/producer path and its functional acceptance before expanding the rest, as described in the [catalog implementation plan](package-catalog.md).
+The testing basis is released alpha-8, with alpha-7 retained for existing new-manager upgrade fixtures. Require removal of an existing same-root legacy installation before a fresh install; in-place legacy migration is outside this milestone. Remaining release inputs include final shipping version/channel and operational publisher/signing ownership; concrete ABI/dependency constraints and version mapping must be derived and validated from the locks. Fixed root rules, component boundaries, workload defaults and publisher topology are settled. Integration within those roots, legacy conflict detection, guided UX and functional acceptance remain implementation work. RobotPy runtime choices and extras belong to a later milestone and do not block the first release. Continue shared recipe/import/producer paths and acceptance as described in the [catalog implementation plan](package-catalog.md).

@@ -6,6 +6,61 @@ platform, display backend, settings, and result for an acceptance run. An applic
 artifact reused with a newer harness still represents its original application
 revision. Passing a managed fixture is not evidence for a packaged native client.
 
+## First-release guided wizard
+
+The approved first-release UX (2026-11-30) is a guided wizard, using the current
+WPILibInstaller-Avalonia installer's guided flow as a reference. Bootstraps with
+`wpilib_year_folder` now enable the fresh-install wizard and read-only destination.
+Retained installations keep the maintenance interface. Local managed checks cover
+all eight workload combinations, the initial defaults, advanced customization
+across navigation, populated/minimum-size layouts and a canceled license review.
+This is implementation evidence, **not completed release acceptance**: native
+platform matrices, full catalog integration, completion launch actions and complete
+keyboard/screen-reader journeys remain required.
+
+1. **Choose workloads.** The initial selection step presents Java, C++ and Tools
+   as independent checkboxes, all three selected by default. Any combination is
+   supported; this is not an exclusive Tools Only/Everything choice. Standard
+   installation must not require opening a package list. Workload selections use
+   the approved catalog defaults and form a union with shared dependencies included
+   once. Selecting a language includes its documented editor/docs defaults; Tools
+   independently selects the seven applications. Deselecting Tools must not leave
+   tools implicitly selected by Java/C++. Users can omit individual optional
+   packages through Advanced selection.
+2. **Advanced selection.** A clearly named option reveals package details,
+   individual selections and required dependencies. Dependencies explain why they
+   are included and cannot be removed while required. Closing advanced selection
+   or navigating Back/Next preserves customization; the workload view identifies
+   a customized selection rather than silently restoring defaults. No RobotPy or
+   Python editor workload is offered in this milestone. Existing Python API docs
+   remain available as an independent documentation component. Empty selection
+   cannot advance to installation.
+3. **Prepare and review.** Guide the user through any needed source/media and
+   editor-archive prerequisites, show the release's fixed destination, then present
+   authenticated changes, storage requirements and license review before Apply.
+   Missing offline media never causes an implicit download. Back preserves choices;
+   changed inputs or selections invalidate the previous plan and consent.
+   If a legacy installation occupies the same root, stop before package mutation
+   and explain that it must be removed first. Do not offer automatic adoption,
+   deletion or in-place migration. Recheck after removal; normal maintenance of an
+   installation created by the new manager must remain available.
+4. **Install and finish.** Show understandable progress, the supported preparation
+   cancellation boundary, actionable failure/recovery guidance, and a completion
+   page with useful installed-tool/editor actions. Retained maintenance starts from
+   actual installed state rather than reapplying the fresh-install defaults.
+
+Acceptance must exercise all seven nonempty combinations of the three workloads,
+the all-selected initial state, duplicate dependency elimination, advanced
+customization and return navigation, empty selection, offline prerequisites,
+review cancellation, same-root legacy rejection with unchanged files, installation
+after legacy removal, other seasonal roots left untouched, and retained
+maintenance. Use the released alpha-8 inputs for real-package testing, preserving
+alpha-7 → alpha-8 new-manager upgrade coverage. Inspect populated and minimum-size
+screens and expanded text with `tools/dev_ui.py`; verify keyboard/screen-reader
+navigation, focus and step announcements, then run applicable native lifecycle
+acceptance on the final application. Do not infer wizard or fixed-root acceptance
+from the current development UI tests.
+
 ## Automated coverage
 
 | Requirement | Required behavior | Existing evidence mechanism |
@@ -78,6 +133,18 @@ the current headless role/action probes.
 
 ## Remaining network and failure acceptance
 
+Production requires automatic fallback from the R2 primary at
+`https://packages.wpilib.org/installer/` to the Artifactory backup at
+`https://frcmaven.wpi.edu/installer/` when the primary is unavailable. The user must
+not need to edit a URL, restart the wizard or repeat unchanged plan/license consent
+to obtain the same authenticated artifact from the backup. Keep progress responsive
+during bounded primary attempts and identify backup use in status/diagnostics.
+Changed content/plans still require fresh verification and consent. Check discovery,
+TUF root/metadata and payload failures, stale/corrupt backup rejection, both services
+unavailable, cancellation and return to the primary. This behavior remains
+unimplemented; existing proxy/TLS and verified-cache checks do not establish it.
+See the [deployment contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
+
 The selected deployment case is **school TLS inspection**. No school test
 environment is available, so use a controlled HTTPS-intercepting proxy with a
 school CA distinct from the origin CA. Exercise discovery, package downloads,
@@ -148,12 +215,22 @@ no-op: no removal consent, worker, journal or installation-state rewrite. A supp
 plan must still match, and inconsistent Qt inventory or bootstrap scope is rejected.
 Nonempty removal retains its explicit review/consent requirement. Focused core
 contracts and managed minimum-size empty/populated review checks pass locally.
-The standalone Linux application passes the expanded 48-check offline lifecycle
-(application SHA-256
-`b3fb76883afdb0a162bc2f49fa80ca78f03e2bfffc3625150e4e0009661094cb`),
-using the shared local display without network isolation; cross-platform isolated
-acceptance of this follow-up is pending. The fixture-only extended offline workflow
-selects those native checks without rebuilding real dashboard packages.
+The [fixture-only native matrix](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46437719659)
+at `b4b3a52` passes all 48 offline lifecycle checks on Windows, Linux and both
+macOS architectures. These include normal removal consent, stale empty-plan
+rejection, the ordinary GUI uninstall action after all packages are removed,
+unchanged local state, and retained maintenance after deleting original media.
+Linux uses network-namespace isolation, Windows the test-application firewall,
+and macOS its coordinator-IPC-only sandbox. Minimum-size Windows/macOS/Linux
+screenshots were inspected. This follow-up intentionally omits real dashboard
+rebuilds and unrelated online/accessibility suites.
+
+| Empty-removal target | Application SHA-256 |
+| --- | --- |
+| Windows x64 | `6fa8c28a5970b7764a67274d922b85834ad9cc86d4c0d2d57a4e2bb29ac3db09` |
+| macOS Intel | `91c2820b36f2f0ff1c2c31332686e2fb6751d23b37bcc7bc608b69e91b1d4d88` |
+| macOS ARM | `75f56c2475e4b389d38a25ece5af88d8960464ffbcb229fe3d06b94f04309e7a` |
+| Linux x64 | `56d3467c0a015deca3a8f178c07f552705ad830908eddd5181f23958dee4efc8` |
 
 Use the local iteration and CI cadence in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Do not rerun SDK/editor packaging for presentation-only changes, and do not use a

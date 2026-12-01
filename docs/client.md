@@ -210,7 +210,7 @@ CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Wi
 
 ## Release requirements
 
-This is a development client. Remaining catalog components, native application acceptance and RobotPy recipes, complete UX/accessibility, interrupted-operation recovery, complete manager removal, OS integration, client self-update, signing/notarization, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
+This is a development client. Remaining first-release catalog components, native application acceptance, complete UX/accessibility, interrupted-operation recovery, complete manager removal, OS integration, client self-update, macOS signing/notarization, authenticated distribution, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). RobotPy workloads and Windows Authenticode signing are deferred; existing Python API documentation remains in scope. macOS release credentials follow the existing installer's [GitHub Actions secret convention](../deployment/ci-signing.md#platform-signing-policy). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
 
 ### Focused Linux screen-reader acceptance
 

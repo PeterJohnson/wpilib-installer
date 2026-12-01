@@ -2,10 +2,10 @@
 
 - [Client](client.md): application structure, installation/maintenance operations and acceptance workflows.
 - [Architecture](architecture.md): client/worker responsibilities, publication, online trust and offline media.
-- [Production readiness](production-readiness.md): implemented capabilities and remaining release gates.
+- [Production readiness](production-readiness.md): approved first-release scope, fixed roots, guided workload UX, implemented capabilities and remaining release gates.
 - [Development](../CONTRIBUTING.md): dependencies, build commands and CI responsibilities.
 - [Self-contained runtime](self-contained-runtime.md): dependency isolation, supported baselines and acceptance limits.
-- [Package catalog review draft](package-catalog-review.md): components, dependencies, profiles, ownership and open decisions.
+- [Approved package catalog design](package-catalog-review.md): first-release and deferred components, dependencies, workload/profile defaults, ownership and remaining release inputs.
 - [Package dependencies](package-dependencies.md): exact versions, ranges, partial upgrades and private Qt execution.
 - [Package licenses](package-licenses.md): signed offline review texts and archival compatibility.
 - [Package catalog development](package-catalog.md): legacy/Maven imports and producer CI recipes.

@@ -10,6 +10,179 @@ All support Cloudflare R2/S3 (`storage.type: s3`, the backward-compatible defaul
 
 The offline workflow, [`offline-bundles.yml`](../.github/workflows/offline-bundles.yml), publishes complete ZIPs and browser pages. See [offline download deployment](offline-bundles.md) for configuration, storage secrets, and preservation of the last successful selection.
 
+## Approved production endpoints
+
+The public HTTPS base URLs and backend roles were selected on **2026-11-30**:
+
+| Role | Public base URL | Storage |
+| --- | --- | --- |
+| Primary | [https://packages.wpilib.org/installer/](https://packages.wpilib.org/installer/) | Cloudflare R2 |
+| Backup | [https://frcmaven.wpi.edu/installer/](https://frcmaven.wpi.edu/installer/) | Artifactory |
+
+Production registry, publisher and installer-download paths must be provisioned
+under these bases. The exact season/channel/target/publisher subpaths and their
+storage mappings remain deployment configuration work. These are public download
+addresses: the R2 account's S3 API endpoint and the direct Artifactory API URL,
+bucket/repository names and writer identities must be configured separately. Do
+not derive an Artifactory API URL or repository name from `/installer/`.
+
+The existing WPILibInstaller-Avalonia release workflow already publishes to these
+two services; see the infrastructure reference below. That existing deployment
+does not establish this repository's new registry/TUF publication or client
+fallback. The checked-in `.json.example` files remain generic templates; production
+trust bootstraps, reviewed publication configurations and mappings still need to
+be integrated with the existing infrastructure and tested.
+
+The approved production behavior is to **publish the same signed artifacts to both
+endpoints** and have the **client automatically fall back to Artifactory when R2 is
+unavailable**. This is required first-release behavior. The current single-backend
+workflows and transport do not yet implement this contract.
+
+### Identical publication and automatic fallback
+
+- Build, accept and sign one frozen release generation, then publish its identical
+  bytes to both storage backends. This includes production-hosted package payloads,
+  signed manifests, registry records, TUF metadata/root history, offline bundles
+  and client-delivery artifacts authenticated under the platform policy below as
+  those are implemented. Metadata renewal
+  also signs once and distributes the same result to both. Preserve publisher and
+  authority key separation; the two endpoints are replicas of each logical feed,
+  not independently signed feeds with separate revision counters.
+- Use matching public relative paths beneath `/installer/`. Verify lengths and
+  hashes at both destinations before advertising new content. Publish immutable
+  dependencies first, then mutable discovery heads only after their complete
+  referenced generation exists at both endpoints. Head updates across providers
+  are not atomic: record partial completion, preserve the frozen generation for
+  retry, and report publication successful only after both destinations verify.
+  Never rebuild or re-sign different bytes under an existing immutable identity.
+- Authorize the primary/backup mapping in trusted bootstrap or authenticated
+  configuration. Resolve the alternate transport URL without editing signed
+  content or deriving trust from redirects. Keep one logical repository identity
+  and shared trust/cache history across both hosts, including root, metadata and
+  installed-version rollback floors. Third-party external archives such as the
+  Microsoft editor remain at their explicitly authorized upstream origins; this
+  replication contract does not rehost them.
+- Prefer R2, with bounded attempts, then automatically try the corresponding
+  Artifactory object on an availability failure without asking users to switch
+  sources. Apply this to registry discovery, TUF root/metadata retrieval and
+  hosted payload downloads, and to client-update downloads when implemented.
+  Preserve the selected plan and exact expected artifact identity during fallback;
+  a stale backup must not cause an unreviewed version change. Use the working
+  backup for the remainder of an affected operation to avoid repeated primary
+  delays, and prefer the primary again on a later operation.
+- Distinguish availability failures (DNS/connectivity errors, timeouts, eligible
+  HTTP failures or a missing required object) from certificate, authorization,
+  signature, hash, expiry and rollback failures. Verification failures and user
+  cancellation must not trigger availability fallback. Expected protocol responses,
+  such as a missing next TUF root version, retain their protocol meaning. The
+  implementation must define and test the eligible HTTP classifications. If both
+  endpoints are unavailable, retain the existing verified-cache policy and error
+  guidance; offline operations must not initiate mirror traffic.
+
+Required acceptance covers identical signed bytes and renewal history at both
+endpoints, interruption of either upload/head update and safe retry, primary
+outages during discovery and downloads, stale/missing/corrupt backup objects,
+no downgrade or trust reset on host changes, cancellation, both endpoints down,
+and return to the primary. Exercise the final native client on all supported
+targets and validate the real R2/Artifactory public mappings before closing this
+gate. These are required checks, not a claim of current implementation or coverage.
+
+The client now accepts an optional `transport_mirrors` array in its compiled,
+trusted bootstrap. Production configuration uses:
+
+```json
+"transport_mirrors": [{
+  "primary": "https://packages.wpilib.org/installer/",
+  "backup": "https://frcmaven.wpi.edu/installer/"
+}]
+```
+
+The native transport preserves signed URLs as logical identities and substitutes
+only their delivery prefix. Eligible HTTP statuses are 404 (required objects),
+408, 429, 500, 502, 503 and 504; DNS/connectivity failure, interrupted response
+bodies and attempt timeouts also select the backup. Metadata has a 120-second
+attempt deadline and payloads a 10-minute deadline per endpoint. An unavailable
+primary selects the backup for the rest of that operation; the next operation
+prefers the primary again. Missing next-root metadata remains normal TUF protocol
+absence. Verification, authorization, certificate failures and user cancellation
+do not select a mirror. External upstream archives are unaffected.
+
+`tools/check_client_mirrors.py` passed 18 Linux NativeAOT HTTPS fixture checks,
+including exact-plan payload fallback, resumed Range downloads, shared rollback
+floors, bad signatures/hashes/certificates, both endpoints unavailable, verified
+cache use and network-free offline operation. The native client CI now runs this
+harness on every target; final-code cross-platform and real-endpoint acceptance
+are still required. Coordinated dual publication remains separate work.
+
+## Existing release infrastructure reference
+
+Use WPILibInstaller-Avalonia's `.github/workflows/ci.yml` at the tracked source
+reference `a752f62048802c9e466e11d9d1fbe41f7c5b74d3` as the integration baseline.
+Its release job waits for the build matrix, downloads and merges the build
+artifacts, prints their checksums, and uploads those same files to Artifactory and
+Cloudflare R2. Publication is restricted to `wpilibsuite` version tags. It does not
+rebuild or re-sign separately for the two destinations.
+
+| Existing publication step | Destination/configuration | GitHub Actions secrets |
+| --- | --- | --- |
+| JFrog CLI upload | `installer/<version-tag>/`; `jfrog/setup-jfrog-cli` reads `JF_ENV_1` | `ARTIFACTORY_CLI_SECRET` supplies the exported CLI server configuration |
+| Rclone S3 upload | `s3:wpilib1-enam/installer/<version-tag>/`, Cloudflare provider | `CLOUDFLARE_ENDPOINT`, `CLOUDFLARE_ACCESS_KEY_ID`, `CLOUDFLARE_SECRET_ACCESS_KEY` |
+
+Reuse these established services and provisioning conventions when wiring the new
+release workflow. The existing client-download path convention is evidence for
+versioned installer delivery; the new registry/publisher/TUF namespaces still need
+explicit mappings. The current publication helpers use `S3_*` credentials and a
+direct `ARTIFACTORY_ACCESS_TOKEN`; the exported `ARTIFACTORY_CLI_SECRET` is not that
+token. Adapt the protected workflow's credential handoff deliberately rather than
+passing the CLI export as an HTTP token. Existing uploads provide the dual-destination
+reference; coordinated TUF/registry renewal and verified head publication remain
+additional work in this repository. Client fallback is implemented with local
+fixture evidence as described above.
+
+## Platform signing policy
+
+**Windows Authenticode signing is deferred beyond the first release milestone.**
+Do not block that milestone on acquiring a Windows signing identity or achieving
+signed-publisher/SmartScreen reputation. Validate the actual unsigned manager's
+download and launch experience, and make no signed-publisher claim. Preserve any
+upstream signatures on unchanged third-party payloads. TUF, publisher/registry
+signatures, signed offline authorization and hash verification remain required on
+Windows as on the other platforms; this deferral does not change authenticated
+distribution or identical publication to both endpoints.
+
+**macOS signing and notarization remain required.** The identity and credentials
+will be supplied through GitHub Actions secrets using the existing
+WPILibInstaller-Avalonia convention:
+
+| Secret | Purpose |
+| --- | --- |
+| `APPLE_CERTIFICATE_DATA` | Developer ID certificate/private-key import data |
+| `APPLE_CERTIFICATE_PASSWORD` | Passphrase for that certificate import |
+| `APPLE_KEYCHAIN_PASSWORD` | Signing keychain password |
+| `APPLE_DEVELOPER_ID` | Code-signing identity |
+| `APPLE_NOTARIZATION_API_KEY_BASE64` | Encoded App Store Connect API private key |
+| `APPLE_NOTARIZATION_API_KEY_ID` | Notarization API key ID |
+| `APPLE_NOTARIZATION_API_ISSUER_ID` | Notarization API issuer ID |
+
+The reference workflow imports the certificate with
+`wpilibsuite/import-signing-certificate`, selects `APPLE_DEVELOPER_ID` for signing,
+and stores the API credentials using `xcrun notarytool store-credentials` under the
+`wpilib-notarization` keychain profile. `APPLE_NOTARIZATION_PROFILE` is the generated
+job environment value naming that profile, not another required secret. Its
+`automation/macos_notarization.gradle` submits with `notarytool --wait` and staples
+the accepted ticket.
+
+Use the same secret names and credential flow for the new protected macOS release
+jobs, adapting the build invocation to the NativeAOT launcher/application layout.
+Keep certificate/private-key material in the runner's signing environment and out
+of uploaded artifacts, caches and logs; clean up temporary key files. Production
+macOS release jobs must require these inputs and successful signing/notarization;
+ordinary fixture/PR jobs do not acquire release credentials. Validate the delivered
+Intel/ARM applications, embedded runtime and retained maintenance under code-signing
+and download-quarantine checks. Final artifact hashes and replicated bytes must be
+captured after signing, notarization/stapling and final packaging. The supplied
+secret convention is settled; the new workflow and acceptance remain to be built.
+
 ## Keys and trust bootstrap
 
 First create independent TUF roots and role keys using [the TUF setup guide](tuf.md). Root private keys remain offline. The keys below are additional archival signing keys; all release/registry jobs now require the three online TUF role secrets as well.
@@ -40,7 +213,7 @@ For example, `gh secret set REGISTRY_SIGNING_KEY --env registry-authority < /sec
 
 For AWS S3, grant `GetObject` and `PutObject` on the required prefix and sufficient `ListBucket` permission to distinguish an absent key from denied access. The helper does not list or delete objects. For ordinary R2 API tokens, use separate publisher and authority buckets: documented token scoping is by bucket, so a shared bucket does not isolate publishers just because their configured prefixes differ. [R2 credentials](https://developers.cloudflare.com/r2/api/tokens/).
 
-Supply only the credentials for the selected storage backend. Artifactory additionally requires a configured authoritative GitHub writer repository and the workflow's destination-based serialization key. Signing keys retain the same separation regardless of the storage backend.
+Current single-backend jobs take only the credentials for their selected storage backend. The required replicated production workflow must arrange scoped access to both destinations for the same frozen signed output. Artifactory additionally requires a configured authoritative GitHub writer repository and the workflow's destination-based serialization key. Signing keys retain the same separation regardless of the storage backend.
 
 ## Storage and configuration
 
@@ -48,7 +221,7 @@ Copy the checked-in `.json.example` files to `.json` after replacing placeholder
 
 - [`publisher-publications/elastic-linux-x64.json.example`](publisher-publications/elastic-linux-x64.json.example), in each producer's repository, selects the publisher, a trusted bootstrap path, and the destination storage.
 - [`registry-publications/linux-x64.json.example`](registry-publications/linux-x64.json.example), in the authority repository, selects the bootstrap, reviewed editable registry, storage, and validity policy.
-- Artifactory alternatives: [publisher configuration](publisher-publications/elastic-artifactory-linux-x64.json.example) and [authority configuration](registry-publications/artifactory-linux-x64.json.example). Choose one configuration per destination, not both examples for the same feed.
+- Current single-backend Artifactory alternatives: [publisher configuration](publisher-publications/elastic-artifactory-linux-x64.json.example) and [authority configuration](registry-publications/artifactory-linux-x64.json.example). The production replication contract above requires a coordinated workflow; running the two examples as independent signers for one feed does not implement it.
 
 All referenced file paths are relative to the corresponding repository root. The publisher bootstrap is checked-in trusted configuration, never taken from the input artifact. The actual approved registry JSON follows the [registry contract](registries/README.md); it is not the signed envelope. Add analogous configuration files for the required platforms and seasons/channels. The renewal matrix reads every `deployment/registry-publications/*.json`, so it has no publisher or platform list compiled into the job.
 
@@ -60,7 +233,7 @@ The S3/R2 origin must support atomic `If-None-Match: *` creation and `If-Match: 
 
 The [catalog development plan](../docs/package-catalog.md) adds shared packaging recipes with two sources: pinned legacy/Maven release artifacts for development and local producer build outputs for eventual CI integration. Both emit the input contract below. The reusable publication workflow exists today; general SDK importers and producer-facing packaging actions remain implementation work.
 
-The producer's build job must finish platform signing/notarization and tests before it hands off the payloads. The input directory has this shape:
+The producer's build job must finish the platform signing/notarization required by the policy above and its tests before it hands off the payloads. Windows Authenticode signing is deferred; preserve existing upstream signatures where present. The input directory has this shape:
 
 ```text
 release-input/

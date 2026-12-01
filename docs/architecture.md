@@ -44,6 +44,14 @@ streaming, even if a file grows after its initial length check.
 
 CI publishes immutable content first and advances mutable indexes last. R2/S3 uses conditional replacement; Artifactory uses staging, verification, promotion, and a serialized writer per publisher/destination. Metadata renewal does not rebuild payload archives. See [CI signing](../deployment/ci-signing.md), [TUF operations](../deployment/tuf.md), and [Artifactory](../deployment/artifactory.md).
 
+Production requires one signed generation replicated identically to the R2 primary
+and Artifactory backup. The client must automatically try Artifactory when R2 is
+unavailable, using an authorized endpoint mapping and the same logical repository
+identity, verified cache and rollback history. Endpoint selection changes transport,
+not signed content or trust. The current single-backend publication and client
+transport still need this implementation and acceptance; see the [replication and
+fallback contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
+
 ## Package catalog migration
 
 Develop the real catalog from pinned legacy-installer releases and Maven/upstream artifacts while building the producer-facing packaging actions in parallel. Both input paths feed the same component recipes and existing publisher handoff, so producers can adopt publication independently without changing installed package identities. This work must include offline SDK functional checks and an audit of legacy setup operations, not just archive splitting. See the [catalog development and producer CI plan](package-catalog.md).
@@ -86,6 +94,24 @@ Offline publication validates the exact candidate and upgrade baseline on native
 
 Package IDs, wire schemas, `.wpilib-manager.json`, cache locations, and Qt inventory are compatibility contracts. See the [development guide](../CONTRIBUTING.md) for build and test commands.
 
-## Remaining production decisions
+## Production decisions and remaining work
 
-Installation layout/migration, interruption recovery, user/elevation policy, complete profile UX, manager self-update, signed delivery, VS Code discovery/launch integration, real SDK/RobotPy packaging, and the wider clean-machine/hardware matrix remain explicit work. The [readiness plan](production-readiness.md) is the current checklist.
+The first-release component scope, fixed installation roots, guided multi-select
+Java/C++/Tools wizard, primary R2/backup Artifactory public endpoints, identical
+signed publication to both and automatic client fallback are settled.
+Windows Authenticode signing is deferred beyond the first milestone; macOS signing
+uses the established WPILibInstaller-Avalonia GitHub Actions secret convention.
+That repository already dual-publishes its build outputs to Artifactory and R2 and
+provides the release-infrastructure reference for this integration.
+Released `v2027.0.0-alpha-8` is the testing baseline; the current source's
+`2027_beta1` configuration is unreleased. Existing same-root legacy installations
+must be removed before fresh installation, so in-place legacy migration is outside
+the first milestone. Existing new-manager upgrades and maintenance remain required.
+Implementing those contracts, legacy conflict detection, interruption recovery,
+user/elevation behavior, manager self-update, signed delivery, replicated backup
+delivery, VS Code discovery/launch integration, complete first-release packaging
+and the wider clean-machine/hardware matrix remain work. RobotPy workloads are
+deferred; existing Python API documentation remains in scope. The [readiness
+plan](production-readiness.md) is the current checklist, with [deployment
+configuration](../deployment/ci-signing.md#approved-production-endpoints) recording
+the selected endpoints and remaining operational inputs.

@@ -23,7 +23,7 @@ The Linux client has a private OpenSSL 3 pair for hashing/TLS, with its distribu
 
 Immediately before invoking Qt, `Installation.Qt` extracts the worker runtime and sets library/font paths on that process only. Verification and CLI discovery do not extract or load Qt dependencies. Retained maintenance uses the same path after original downloads are deleted. Worker/runtime packaging still comes from the minimal Ubuntu 22.04 image, with its hash/file and license manifests. Temporary storage must allow executable mappings; `TMPDIR` can choose it. Manager updates are needed to refresh private dependencies.
 
-This is not a bit-for-bit reproducible build. Production signing/notarization, SBOM, source/relinking obligations and authenticated manager self-update remain required release work. An AppImage is optional wrapping; it would not remove the desktop graphics contract.
+This is not a bit-for-bit reproducible build. Production macOS signing/notarization, authenticated distribution metadata, SBOM, source/relinking obligations and authenticated manager self-update remain required release work. Windows Authenticode signing is deferred beyond the first milestone; the [platform signing policy](../deployment/ci-signing.md#platform-signing-policy) records the scope and macOS GitHub Actions secret convention. An AppImage is optional wrapping; it would not remove the desktop graphics contract.
 
 ## Acceptance and limits
 
@@ -35,7 +35,7 @@ The Desktop suite is also independently dispatchable through `.github/workflows/
 
 Each desktop exercises native Wayland and X11 through the stock XWayland server: rendered startup, offline installation and upgrade, installed-manager startup, discovery and cached remove/reinstall after deleting original downloads/media. Payload bytes, modes and inventory are checked. Per-process loader traces require graphics and other GUI libraries to come from OS paths, allow only named NativeAOT/Skia/HarfBuzz/OpenSSL libraries and the three X11 keyboard helpers from the private application directory, and require Qt libraries to come from the private worker directory. Reports preserve ISO/application hashes, guest OS/package inventory, timings, screenshots and library origins. Virtual graphics exercise the OS rendering stack; physical Intel/AMD/NVIDIA hardware remains separate coverage.
 
-Windows/macOS hosted runners contain development tools; PATH isolation and import audits do not replace pristine desktop VM acceptance. macOS 14, download quarantine, Windows signing/SmartScreen, macOS notarization, accessibility and launcher integration remain release acceptance work.
+Windows/macOS hosted runners contain development tools; PATH isolation and import audits do not replace pristine desktop VM acceptance. macOS 14, download quarantine, macOS notarization, accessibility and launcher integration remain release acceptance work. Test the actual unsigned Windows manager's download/launch behavior; Windows Authenticode signing and signed-publisher/SmartScreen reputation are deferred rather than first-release acceptance claims.
 
 ## Windows SDK test isolation
 
