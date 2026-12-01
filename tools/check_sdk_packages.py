@@ -317,7 +317,12 @@ def worker(args):
 
     def cli(name, command, *extra, ok=True):
         print('Running ' + name, flush=True)
-        result = run([application, '--command', command, '--root', root, *extra], manager=True)
+        # The complete SDK includes large toolchain preimages and tens of thousands
+        # of documented files. On hosted Intel macOS, authenticated staging and
+        # commit verification can exceed the five-minute small-fixture budget.
+        # Keep read-only checks short, but bound full mutations at fifteen minutes.
+        timeout = 900 if command in {'install', 'update', 'remove', 'uninstall', 'recover'} else 300
+        result = run([application, '--command', command, '--root', root, *extra], manager=True, timeout=timeout)
         (state / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         try:
             value = json.loads(result.stdout)
