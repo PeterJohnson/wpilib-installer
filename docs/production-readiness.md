@@ -57,12 +57,14 @@ The `v2027.0.0-alpha-8:scripts/versions.gradle` configuration explicitly sets
 `wpilibYearFolder = '2027_alpha7'`, despite its displayed `2027_alpha8` year.
 The client now accepts this exact value through the bootstrap's
 `wpilib_year_folder` field and derives the platform default above. Focused
-contracts cover the root rules and the same-root removal guard; fixed-root native
-integration, Linux compatibility links and editor discovery still need acceptance.
-Preserve the Linux compatibility access through
-`$HOME/wpilib/<year-folder>` when it can be established without replacing existing
-user data. Validate environment handling, links, permissions and editor discovery
-against these roots. The older alpha VSIX's macOS `.wpilib` path is not the chosen
+contracts cover the root rules and the same-root removal guard. Fourteen local
+Linux native checks pass with networking disabled, covering default/XDG roots,
+legacy removal, conflicting paths, retained maintenance and interruption after
+compatibility-link publication. The journal publishes `$HOME/wpilib/<year-folder>`
+only after successful package installation, without replacing existing files or
+links. An existing link to that exact root is reused. The link remains after
+package uninstall because the manager and its verified maintenance cache remain.
+The final cross-platform matrix and real editor discovery still need acceptance. The older alpha VSIX's macOS `.wpilib` path is not the chosen
 production root. Developer `--root` overrides and disposable fixture roots remain
 test facilities.
 

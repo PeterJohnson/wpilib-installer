@@ -51,6 +51,9 @@ jobs:
           prefix=()
           if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
           "${prefix[@]}" python -u tools/check_client_offline.py --app "$app" --baseline build/client-fixture/baseline/*.zip --candidate build/client-fixture/candidate/*.zip --work build/client-fixture/native --report build/client-fixture/report.json
+      - name: Linux fixed release roots and retained compatibility alias
+        if: runner.os == 'Linux'
+        run: python -u tools/check_linux_destination.py --app build/client/download/wpilib-manager --bundle build/client-fixture/baseline/*.zip --work build/client-destination --report build/client-destination-report.json --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/client/assets
       - name: Prepare pinned real Elastic and AdvantageScope bundles
         if: ${{ !inputs.fixtures_only }}
         run: python -u tools/check_dashboard_releases.py --ifw .tools/ifw --work build/client-real --prepare-only
@@ -92,6 +95,8 @@ jobs:
           name: test-client-offline-evidence-${{ matrix.os }}
           retention-days: 14
           path: |
+            build/client-destination-report.json
+            build/client-destination/*.log
             build/client-fixture/report.json
             build/client-fixture/native/*.json
             build/client-fixture/native/*.png
