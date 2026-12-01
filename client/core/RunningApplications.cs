@@ -121,6 +121,11 @@ internal static partial class RunningApplications
         {
             return active;
         }
+        // Process paths come from the kernel. macOS temporary directories, for
+        // example, can be spelled /var/... by the caller and /private/var/... by
+        // the kernel. Resolve the comparison root without changing write paths
+        // or the root bound into the user's approval token.
+        string comparisonRoot = ComparisonRoot(root);
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -130,7 +135,7 @@ internal static partial class RunningApplications
                     string? path = process.MainModule?.FileName;
                     string? relative = path is null
                         ? null
-                        : Path.GetRelativePath(root, path).Replace('\\', '/');
+                        : Path.GetRelativePath(comparisonRoot, path).Replace('\\', '/');
                     if (relative is not null && executables.Contains(relative))
                     {
                         string ownedPath = executables.First(value =>
@@ -165,6 +170,28 @@ internal static partial class RunningApplications
             }
         }
         return active;
+    }
+
+    static string ComparisonRoot(string root)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.GetFullPath(root);
+        }
+        nint resolved = RealPath(root, 0);
+        if (resolved == 0)
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
+        try
+        {
+            return Marshal.PtrToStringUTF8(resolved)
+                ?? throw new IOException("Could not resolve the installation process path");
+        }
+        finally
+        {
+            Free(resolved);
+        }
     }
 
     internal static void RequireClosed(
@@ -267,4 +294,15 @@ internal static partial class RunningApplications
 
     [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
     private static partial int Signal(int pid, int signal);
+
+    [LibraryImport(
+        "libc",
+        EntryPoint = "realpath",
+        StringMarshalling = StringMarshalling.Utf8,
+        SetLastError = true
+    )]
+    private static partial nint RealPath(string path, nint buffer);
+
+    [LibraryImport("libc", EntryPoint = "free")]
+    private static partial void Free(nint pointer);
 }

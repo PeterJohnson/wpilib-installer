@@ -102,6 +102,23 @@ static class RunningApplicationsTests
                     "Running application review did not identify the owned process"
                 );
             }
+            if (!OperatingSystem.IsWindows())
+            {
+                string alias = root + "-alias";
+                Directory.CreateSymbolicLink(alias, root);
+                try
+                {
+                    var aliased = RunningApplications.Describe(alias, packages, removed, ["tool"]);
+                    if (aliased.Count != 1 || aliased[0]!["pid"]!.GetValue<int>() != process.Id)
+                    {
+                        throw new Exception("A parent directory alias hid the running application");
+                    }
+                }
+                finally
+                {
+                    Directory.Delete(alias);
+                }
+            }
             string inventory = Path.Combine(root, "inventory.json");
             File.WriteAllBytes(inventory, Archive.Canonical(packages));
             var inspect = new ProcessStartInfo(Environment.ProcessPath!)
