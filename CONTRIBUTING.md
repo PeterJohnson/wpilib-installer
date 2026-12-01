@@ -446,9 +446,12 @@ explicit disposable `--root`. Use `--ui-command verify,wizard-check,install` wit
 the managed UI runner and a matching release-configured fixture to capture all
 workload combinations, preserved customization, source/ready/advanced screens and
 a canceled change review. Run `--destination-tests` on the core contract executable
-for root derivation, same-root legacy rejection and Linux alias contracts. The
+for root derivation, same-root legacy rejection and Linux/macOS alias contracts. The
 extended offline workflow runs `tools/check_linux_destination.py` on Linux, with
 disposable HOME/XDG directories and Docker networking disabled. Its development
 fault driver interrupts publication after the compatibility-link barrier; the
 native manager must then reject foreign links and finish intact recovery. Real
-editor discovery remains a separate acceptance requirement.
+editor discovery remains a separate acceptance requirement. On macOS the same
+workflow runs `tools/check_macos_destination.py` in a network-denied sandbox,
+including the historical GradleRIO `.wpilib` alias, publication interruption,
+foreign-link rejection and retained maintenance through the alias.

@@ -185,7 +185,7 @@ internal sealed class OperationJournal : IDisposable
     )
     {
         Guard(root);
-        LinuxCompatibilityLink.Require(root, before, after);
+        InstallationCompatibilityLink.Require(root, before, after);
         token.ThrowIfCancellationRequested();
         var active = Location(root);
         var staging = active + ".staging-" + Guid.NewGuid().ToString("N");
@@ -362,7 +362,7 @@ internal sealed class OperationJournal : IDisposable
 
     void VerifyCompletion()
     {
-        LinuxCompatibilityLink.Require(root, before, after);
+        InstallationCompatibilityLink.Require(root, before, after);
         var beginning = Load(FilePath("started.json"));
         var completion = Load(FilePath("completed.json"));
         Archive.Require(
@@ -425,7 +425,9 @@ internal sealed class OperationJournal : IDisposable
             Load(FilePath("completed.json"))["registration"],
             point => Checkpoint?.Invoke(point)
         );
-        LinuxCompatibilityLink.Publish(root, before, after, point => Checkpoint?.Invoke(point));
+        InstallationCompatibilityLink.Publish(root, before, after, point =>
+            Checkpoint?.Invoke(point)
+        );
         var bytes = ReadStateBytes("after.json", Files.Text(intent["after_sha256"]));
         DurableFile.Write(StatePath, bytes);
         Checkpoint?.Invoke("state-saved");
@@ -560,7 +562,7 @@ internal sealed class OperationJournal : IDisposable
             _ = journal.Target(name);
         RecoverySnapshot.VerifySaved(location, Files.Text(intent["snapshot_sha256"]));
         QtRegistration.Validate(root, intent["before_registration"], before is null);
-        LinuxCompatibilityLink.Require(root, before, after);
+        InstallationCompatibilityLink.Require(root, before, after);
         return journal;
     }
 

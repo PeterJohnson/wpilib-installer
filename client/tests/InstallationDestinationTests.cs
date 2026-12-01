@@ -164,7 +164,7 @@ internal static class InstallationDestinationTests
         {
             Installation.Resource = resource;
         }
-        LinuxCompatibilityLinkTests.Run();
+        InstallationCompatibilityLinkTests.Run();
         await EmptyRemovalTests.Run(); // Owned installations keep normal maintenance behavior.
         Console.WriteLine("Passed release destinations and legacy removal prerequisite contracts");
     }

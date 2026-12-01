@@ -64,8 +64,12 @@ compatibility-link publication. The journal publishes `$HOME/wpilib/<year-folder
 only after successful package installation, without replacing existing files or
 links. An existing link to that exact root is reused. The link remains after
 package uninstall because the manager and its verified maintenance cache remain.
-The final cross-platform matrix and real editor discovery still need acceptance. The older alpha VSIX's macOS `.wpilib` path is not the chosen
-production root. Developer `--root` overrides and disposable fixture roots remain
+The same journal contract publishes `$HOME/.wpilib/<year-folder>` on macOS as an
+alias to the approved `$HOME/wpilib/<year-folder>` root. Alpha-8 GradleRIO still
+uses that historical path; there is only one installed SDK. Foreign aliases are
+rejected before mutation, and interrupted publication is recoverable. Portable
+contracts pass; native macOS alias acceptance and the final cross-platform matrix
+remain pending. Developer `--root` overrides and disposable fixture roots remain
 test facilities.
 
 ### Existing same-root installations

@@ -54,6 +54,9 @@ jobs:
       - name: Linux fixed release roots and retained compatibility alias
         if: runner.os == 'Linux'
         run: python -u tools/check_linux_destination.py --app build/client/download/wpilib-manager --bundle build/client-fixture/baseline/*.zip --work build/client-destination --report build/client-destination-report.json --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/client/assets
+      - name: macOS fixed release root and retained GradleRIO alias
+        if: runner.os == 'macOS'
+        run: python -u tools/check_macos_destination.py --app 'build/client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager' --bundle build/client-fixture/baseline/*.zip --work build/client-destination --report build/client-destination-report.json --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/client/assets
       - name: Prepare pinned real Elastic and AdvantageScope bundles
         if: ${{ !inputs.fixtures_only }}
         run: python -u tools/check_dashboard_releases.py --ifw .tools/ifw --work build/client-real --prepare-only

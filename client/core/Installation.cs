@@ -700,14 +700,14 @@ public static class Installation
                 ["packages"] = planned,
             };
             if (
-                LinuxCompatibilityLink.Plan(
+                InstallationCompatibilityLink.Plan(
                     root,
                     state,
                     source["wpilib_year_folder"]?.GetValue<string>()
                 ) is
                 { } compatibilityLink
             )
-                next[LinuxCompatibilityLink.StateKey] = compatibilityLink;
+                next[InstallationCompatibilityLink.StateKey] = compatibilityLink;
             // Check that the resulting state can be reopened before either the
             // preview or the mutating worker. A successful install must never
             // leave its next maintenance invocation unable to read the state.
