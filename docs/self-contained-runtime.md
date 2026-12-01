@@ -25,6 +25,31 @@ Immediately before invoking Qt, `Installation.Qt` extracts the worker runtime an
 
 This is not a bit-for-bit reproducible build. Production macOS signing/notarization, authenticated distribution metadata, SBOM, source/relinking obligations and authenticated manager self-update remain required release work. Windows Authenticode signing is deferred beyond the first milestone; the [platform signing policy](../deployment/ci-signing.md#platform-signing-policy) records the scope and macOS GitHub Actions secret convention. An AppImage is optional wrapping; it would not remove the desktop graphics contract.
 
+## Dependency updates
+
+Treat a private runtime update as a new manager release. Review the .NET SDK and
+runtime pins, NuGet references, Avalonia source revision and patches, Qt IFW lock,
+container inputs and dependency audit together. Keep the upstream notices and
+modified-source references with the corresponding binaries. A successful source
+build alone does not qualify an update: run the affected NativeAOT platform
+matrix, retained maintenance and recovery checks, plus clean Desktop/headless
+acceptance when the Linux dependency closure changes. macOS release candidates
+must be signed and notarized again after changing any embedded bytes.
+
+For workload packages, update the recipe lock from verified upstream inputs,
+review file ownership, dependency bounds and license changes, and allocate a new
+component version whenever installed bytes or signed component metadata change.
+Validate upgrades from the previously supported version and retained-cache
+removal/reinstallation. Never replace bytes under an existing immutable release
+path or reuse a publication revision. Metadata renewal extends online
+authorization; it does not deliver a runtime or package security fix.
+
+Record the upstream change, affected targets, exact input hashes and acceptance
+results in the change review. A security fix follows the same authenticity and
+ownership checks as an ordinary update. If its required platform checks cannot
+run, retain the existing release and report the unvalidated targets explicitly;
+do not label fixture-only results as production acceptance.
+
 ## Acceptance and limits
 
 `.github/workflows/client.yml` builds native targets, enforces dependency audits, and runs authenticated online/offline lifecycle tests. Linux also runs `tools/check_headless_linux.py`: unmodified client OS package sets, no network/display/graphics/FUSE, read-only system files, an empty client PATH and an unprivileged UID. No test tools are installed in client containers. An unbundled Qt negative control fails for a missing dependency. Loader traces require every non-base worker dependency to come from the private runtime, reject GL/LLVM loading and confirm metadata-only commands need no worker runtime.

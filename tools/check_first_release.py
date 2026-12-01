@@ -166,7 +166,7 @@ def exercise(args):
         arguments = [executable, '--user-data-dir', profile / 'user-data', '--extensions-dir', profile / 'extensions',
                      '--disable-updates', '--disable-workspace-trust', '--extensionDevelopmentPath=' + str(REPO / 'tools/editor_probe'),
                      '--extensionTestsPath=' + str(REPO / 'tools/editor_probe/test.js')]
-        if phase == 'java': arguments.append(projects / 'java')
+        if phase in ('java', 'cpp'): arguments.append(projects / phase)
         result = run_bounded(arguments, env=env, cwd=work, timeout=240)
         (report.parent / ('editor-' + phase + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         assert result.returncode == 0 and json.loads(output.read_text())['status'] == 'passed', phase
@@ -175,11 +175,13 @@ def exercise(args):
     for language in ('java', 'cpp'):
         command = [projects / language / ('gradlew.bat' if os.name == 'nt' else 'gradlew'),
                    '--offline', '--no-daemon', '--max-workers=2', 'build']
+        if language == 'cpp': command.append('generateVsCodeConfig')
         result = run_bounded(command, env=editor_env, cwd=projects / language, timeout=600)
         (report.parent / (language + '-wrapper-build.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
         assert result.returncode == 0 and 'BUILD SUCCESSFUL' in result.stdout, language
         record(language + '-generated-project-offline-wrapper-build')
     editor_probe('java')
+    editor_probe('cpp')
     shutil.rmtree(media); shutil.rmtree(download)
     application = manager(root)
     assert cli('retained-verify', 'verify')['inventory'] == catalog['versions']
@@ -255,8 +257,9 @@ if __name__ == '__main__':
         with macos_ci_firewall() as prefix:
             subprocess.run([*prefix, sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
     elif os.name == 'nt':
-        with windows_ci_firewall(max_seconds=3660, diagnostics=args.report.parent / 'firewall'):
-            checked_exercise(args)
+        with windows_ci_firewall(max_seconds=1800, diagnostics=args.report.parent / 'firewall'):
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'],
+                           check=True, timeout=1740)
     elif sys.platform == 'linux':
         linux_container(args)
     else:

@@ -22,6 +22,10 @@ exports.run = async () => {
           report.sdk = api.getUtilitiesAPI().getWPILibHomeDir();
           if (path.resolve(report.sdk) !== path.resolve(process.env.WPILIB_EXPECTED_SDK))
             throw new Error('Incorrect fixed SDK root: ' + report.sdk);
+          report.tools = api.getToolAPI().tools.map(item => item.label).sort();
+          const expectedTools = ['Glass', 'OutlineViewer', 'SysId', 'Data Log Tool', 'WPIcal', 'Elastic', 'AdvantageScope'].sort();
+          if (JSON.stringify(report.tools) !== JSON.stringify(expectedTools))
+            throw new Error('The editor did not discover every installed tool: ' + JSON.stringify(report.tools));
           const templates = api.getExampleTemplateAPI();
           report.projects = [];
           for (const language of ['java', 'cpp']) {
@@ -50,6 +54,28 @@ exports.run = async () => {
       report.definitions = await bounded(vscode.commands.executeCommand('vscode.executeDefinitionProvider',
         uri, new vscode.Position(line, character)), 'Java definition lookup timed out');
       if (!report.definitions || !report.definitions.length) throw new Error('No TimedRobot definition');
+    } else if (phase === 'cpp') {
+      await vscode.extensions.getExtension('wpilibsuite.vscode-wpilib').activate();
+      await vscode.extensions.getExtension('ms-vscode.cpptools').activate();
+      const folder = vscode.workspace.workspaceFolders[0].uri.fsPath;
+      // GradleRIO writes this file for WPILib's custom cpptools provider.
+      report.configuration = JSON.parse(fs.readFileSync(path.join(folder, 'build/vscodeconfig.json'), 'utf8'));
+      const uri = vscode.Uri.file(path.join(folder, 'src/main/include/Robot.hpp'));
+      const document = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(document);
+      const line = document.getText().split('\n').findIndex(value => value.includes('public wpi::TimedRobot'));
+      if (line < 0) throw new Error('C++ TimedRobot declaration is absent');
+      const character = document.lineAt(line).text.indexOf('TimedRobot') + 2;
+      const deadline = Date.now() + 150000;
+      do {
+        report.definitions = await bounded(vscode.commands.executeCommand('vscode.executeDefinitionProvider',
+          uri, new vscode.Position(line, character)), 'C++ definition lookup timed out');
+        if (report.definitions && report.definitions.length) break;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      } while (Date.now() < deadline);
+      if (!report.definitions || !report.definitions.length) throw new Error('No C++ TimedRobot definition');
+      if (!report.definitions.some(item => path.basename((item.uri || item.targetUri).fsPath) === 'TimedRobot.hpp'))
+        throw new Error('C++ definition did not resolve to the WPILib header');
     } else {
       throw new Error('Unsupported acceptance phase');
     }
