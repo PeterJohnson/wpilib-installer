@@ -190,6 +190,39 @@ internal static class PackageMirrorTests
             );
             Require(count == 2, "Both-endpoint failure did not stop after one fallback");
         }
+        using (PackageMirrors.Begin(Source(), _ => { }))
+        {
+            var missing = new HttpRequestException(
+                "Required object missing",
+                null,
+                HttpStatusCode.NotFound
+            );
+            try
+            {
+                await PackageMirrors.Fetch<bool>(
+                    Primary,
+                    (uri, _) =>
+                        Task.FromException<bool>(
+                            uri == Primary
+                                ? missing
+                                : new HttpRequestException(
+                                    HttpRequestError.ConnectionError,
+                                    "Backup unavailable"
+                                )
+                        ),
+                    timeout,
+                    default
+                );
+                throw new IOException("Missing object unexpectedly succeeded");
+            }
+            catch (HttpRequestException error)
+            {
+                Require(
+                    ReferenceEquals(error, missing),
+                    "Unavailable backup changed required 404 into cache-fallback permission"
+                );
+            }
+        }
         foreach (
             var unrelated in new[]
             {

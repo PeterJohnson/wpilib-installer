@@ -76,6 +76,7 @@ internal static class PackageMirrors
             ? null
             : new Uri(replica.Backup, replica.Primary.MakeRelativeUri(original));
         bool primary = replica is null || Volatile.Read(ref replica.Failed) == 0;
+        HttpRequestException? requiredMissing = null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(attemptTimeout);
         try
@@ -88,6 +89,8 @@ internal static class PackageMirrors
                 && AvailableElsewhere(error, cancellationToken, deadline.Token)
             )
         {
+            if (error is HttpRequestException { StatusCode: HttpStatusCode.NotFound } missing)
+                requiredMissing = missing;
             if (Interlocked.Exchange(ref replica.Failed, 1) == 0)
             {
                 scope!.Log("Primary package server unavailable. Using the backup package server.");
@@ -99,7 +102,19 @@ internal static class PackageMirrors
             cancellationToken
         );
         fallbackDeadline.CancelAfter(attemptTimeout);
-        return await fetch(backup!, fallbackDeadline.Token);
+        try
+        {
+            return await fetch(backup!, fallbackDeadline.Token);
+        }
+        catch (Exception error)
+            when (requiredMissing is not null
+                && AvailableElsewhere(error, cancellationToken, fallbackDeadline.Token)
+            )
+        {
+            // A required object was explicitly absent. An unavailable replica
+            // must not turn that response into permission to use cached metadata.
+            throw requiredMissing;
+        }
     }
 
     public static bool Covers(Uri location) =>

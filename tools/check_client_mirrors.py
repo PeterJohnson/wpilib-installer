@@ -227,6 +227,11 @@ def check(args):
         assert cached['registry']['status'] == 'verified-cache'
         assert [(r['repository'], r['root_version']) for r in cached['registry']['repositories']] == [
             (r['repository'], r['root_version']) for r in mirrored['registry']['repositories']]
+        reset()
+        modes['primary']['status'] = 404
+        modes['backup']['status'] = 503
+        cli('required-missing-with-unavailable-backup-is-not-cache-permission', 'verify', '--online', root='fallback', ok=False)
+        assert requests['primary'] and requests['backup']
         requests['primary'].clear()
         requests['backup'].clear()
         cli('cache-only-does-not-contact-replicas', 'verify', '--cached', root='fallback')

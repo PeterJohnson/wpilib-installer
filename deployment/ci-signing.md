@@ -107,9 +107,11 @@ primary selects the backup for the rest of that operation; the next operation
 prefers the primary again. Missing next-root metadata remains normal TUF protocol
 absence. Verification, authorization, certificate failures and user cancellation
 do not select a mirror. Cloudflare TLS errors 525 and 526 are also excluded.
+A required-object 404 remains ineligible for cached metadata when its backup
+also fails; mirror availability cannot weaken that existing cache policy.
 External upstream archives are unaffected.
 
-`tools/check_client_mirrors.py` passed 23 Linux NativeAOT HTTPS fixture checks,
+`tools/check_client_mirrors.py` passed 24 Linux NativeAOT HTTPS fixture checks,
 including exact-plan payload fallback, resumed Range downloads, shared rollback
 floors, bad signatures/hashes/certificates, both endpoints unavailable, verified
 cache use and network-free offline operation. The native client CI now runs this
