@@ -192,6 +192,13 @@ def exercise(args):
         record(language + '-generated-project-offline-wrapper-build')
     editor_probe('java')
     editor_probe('cpp')
+    # The Java language-server import starts Gradle daemons independently of
+    # the editor process. Stop only this disposable profile's build daemons
+    # before exercising package replacement and removal.
+    stopped = run_bounded([projects / 'java' / ('gradlew.bat' if os.name == 'nt' else 'gradlew'), '--stop'],
+                          env=editor_env, cwd=projects / 'java', timeout=120)
+    (report.parent / 'gradle-stop.log').write_text(stopped.stdout + stopped.stderr, encoding='utf-8')
+    assert stopped.returncode == 0, 'Could not stop the acceptance profile Gradle daemons'
     shutil.rmtree(media); shutil.rmtree(download)
     application = manager(root)
     assert cli('retained-verify', 'verify')['inventory'] == catalog['versions']
@@ -216,6 +223,21 @@ def checked_exercise(args):
     except Exception as error:
         result = json.loads(args.report.read_text()) if args.report.exists() else {'schema': 1, 'checks': []}
         result.update(status='failed', error=str(error))
+        if sys.platform == 'linux':
+            running = []
+            for entry in Path('/proc').iterdir():
+                if not entry.name.isdigit():
+                    continue
+                try:
+                    executable = (entry / 'exe').readlink()
+                    if executable.is_relative_to(fixed_root()):
+                        command = (entry / 'cmdline').read_bytes()[:16384]
+                        role = next((label for marker, label in ((b'GradleDaemon', 'Gradle daemon'),
+                            (b'org.eclipse.equinox.launcher', 'Java language server')) if marker in command), 'installed executable')
+                        running.append({'pid': int(entry.name), 'path': str(executable.relative_to(fixed_root())), 'role': role})
+                except (OSError, ValueError):
+                    pass
+            result['running_installed_executables'] = running
         atomic_json(args.report, result)
         raise
 

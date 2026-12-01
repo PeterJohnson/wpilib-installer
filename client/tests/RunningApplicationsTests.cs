@@ -27,6 +27,7 @@ static class RunningApplicationsTests
             {
                 ["tool"] = new JsonObject
                 {
+                    ["version"] = "1.0.0",
                     ["file_records"] = new JsonObject
                     {
                         [name] = new JsonObject { ["type"] = "file", ["executable"] = true },
@@ -70,13 +71,26 @@ static class RunningApplicationsTests
                 throw new Exception("Test process exited prematurely");
             }
             RunningApplications.RequireClosed(root, packages, ["unrelated"]);
-            try
+            RunningApplications.RequireClosed(
+                root,
+                packages,
+                packages.DeepClone().AsObject(),
+                ["tool"]
+            );
+            var removed = packages.DeepClone().AsObject();
+            removed.Remove("tool");
+            var upgraded = packages.DeepClone().AsObject();
+            upgraded["tool"]!["version"] = "2.0.0";
+            foreach (var after in new[] { removed, upgraded })
             {
-                RunningApplications.RequireClosed(root, packages, ["tool"]);
-                throw new Exception("Changing a running package was permitted");
+                try
+                {
+                    RunningApplications.RequireClosed(root, packages, after, ["tool"]);
+                    throw new Exception("Changing a running package was permitted");
+                }
+                catch (IOException error)
+                    when (error.Message.Contains("Close running installed applications")) { }
             }
-            catch (IOException error)
-                when (error.Message.Contains("Close running installed applications")) { }
             if (process.HasExited)
             {
                 throw new Exception("The preflight terminated a user application");

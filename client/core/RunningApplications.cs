@@ -8,6 +8,24 @@ namespace Wpilib.Installer;
 // applications and cannot inspect another user's protected processes.
 internal static class RunningApplications
 {
+    internal static void RequireClosed(
+        string root,
+        JsonObject? before,
+        JsonObject after,
+        IEnumerable<string> selected
+    )
+    {
+        // A dependency already installed at the selected version is not being
+        // replaced. Do not block an extension reinstall on an unchanged JDK.
+        var changed = selected.Where(id =>
+            before?[id] is null
+            || after[id] is null
+            || !JsonNode.DeepEquals(before[id]?["version"], after[id]?["version"])
+            || !JsonNode.DeepEquals(before[id]?["file_records"], after[id]?["file_records"])
+        );
+        RequireClosed(root, before, changed);
+    }
+
     internal static HashSet<string> Executables(JsonObject? packages, IEnumerable<string> selected)
     {
         var paths = new HashSet<string>(
@@ -80,7 +98,7 @@ internal static class RunningApplications
         }
         Archive.Require(
             active.Count == 0,
-            "Close running installed applications before changing these packages. Process IDs: "
+            "Close running installed applications and stop Gradle daemons before changing these packages. Process IDs: "
                 + string.Join(", ", active.Order())
         );
     }
