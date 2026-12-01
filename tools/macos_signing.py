@@ -128,6 +128,8 @@ class MacSigning:
                 continue
             if macho(source):
                 shutil.copy2(source, binaries / source.name)
+            elif source.name == 'WPILib-LICENSE.txt' and source.is_file() and not source.is_symlink():
+                shutil.copy2(source, resources / source.name)
             elif source.name == 'avalonia-notices' and source.is_dir():
                 shutil.copytree(source, resources / source.name)
             else:
