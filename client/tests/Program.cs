@@ -92,6 +92,12 @@ if (args.FirstOrDefault() == "--recovery-operation")
     return;
 }
 
+if (args.FirstOrDefault() == "--mirror-tests")
+{
+    await PackageMirrorTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--destination-tests")
 {
     await InstallationDestinationTests.Run();
@@ -492,6 +498,7 @@ Console.WriteLine("Passed publisher catalog format continuity and reference boun
 
 DiskSpaceTests.Run();
 await DownloadTests.Run();
+await PackageMirrorTests.Run();
 OperationProgressTests.Run();
 await NetworkTests.Run();
 UiTextTests.Run();

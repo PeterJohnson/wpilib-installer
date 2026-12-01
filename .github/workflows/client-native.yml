@@ -48,9 +48,17 @@ jobs:
       - uses: ./.github/actions/build-client-images
         if: runner.os == 'Linux'
       - name: Prepare signed HTTPS fixtures and long root history
-        run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture --https
+        run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture --https --mirrors
       - name: Build single application
         run: python tools/build_client.py --source build/online-fixture/online-source.json --ifw .tools/ifw --assets build/online-fixture/assets --output build/online-fixture/download
+      - name: Native HTTPS replica availability and verification boundaries
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          app=build/online-fixture/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          python -u tools/check_client_mirrors.py --app "$app" --fixture build/online-fixture --work build/online-fixture/mirrors --report build/online-fixture/mirrors-report.json
       - name: Verify private Qt ownership after manager termination
         timeout-minutes: 3
         run: python tools/check_worker_lease.py --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/online-fixture/assets --work build/online-fixture/worker-lease --report build/online-fixture/worker-lease-report.json
@@ -167,6 +175,8 @@ jobs:
           retention-days: 14
           path: |
             build/windows-contrast-preflight-report.json
+            build/online-fixture/mirrors-report.json
+            build/online-fixture/mirrors/*.log
             build/online-fixture/sidecar-*-report.json
             build/online-fixture/sidecar-offline/*.json
             build/online-fixture/sidecar-offline/*.png

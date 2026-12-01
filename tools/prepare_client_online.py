@@ -11,12 +11,18 @@ from prepare_client_fixture import prepare
 from client_trust_checks import generate
 
 
-def online(work, ifw, real=False, port=18765, roots=1030, https=False):
+def online(work, ifw, real=False, port=18765, roots=1030, https=False, mirrors=False):
+    if mirrors and not https:
+        raise ValueError('Transport mirror acceptance requires HTTPS')
     work = Path(work).resolve()
     if not real:
         prepare(ifw, work)
     home = work if real else work / 'demo'
     source = json.loads((home / 'registry-source.json').read_text())
+    # Network/accessibility fixtures retain the full maintenance controls. The
+    # dedicated offline fixture covers the release wizard without changing these
+    # existing OS-bridge and contrast probes' entry points.
+    source.pop('wpilib_year_folder', None)
     target = source['target']
     origin = home / 'store' / target
     registry = json.loads((origin / 'registry/registry.json').read_text())['signed']['registry']
@@ -54,10 +60,17 @@ def online(work, ifw, real=False, port=18765, roots=1030, https=False):
     shutil.copytree(home / 'long-history/origin', origin / 'registry')
     keygen(home / 'keys/renewed-archive.pem')
     publish_registry(registry, source, home / 'keys/renewed-archive.pem', 2, origin / 'registry', tuf_keys=keys)
+    if mirrors:
+        source['transport_mirrors'] = [{
+            'primary': f'https://127.0.0.1:{port}/',
+            'backup': f'https://127.0.0.1:{port + 1}/',
+        }]
     atomic_json(work / 'online-source.json', source)
     atomic_json(work / 'online-registry.json', registry)
     config = {'home': str(home), 'port': port, 'roots': roots,
               'keys': {role: [str(p) for p in paths] for role, paths in keys.items()}, 'real': real}
+    if mirrors:
+        config['backup_port'] = port + 1
     if https:
         from network_fixture import prepare_tls
         config['tls'] = prepare_tls(work / 'tls')
@@ -75,5 +88,6 @@ if __name__ == '__main__':
     p.add_argument('--real', action='store_true')
     p.add_argument('--https', action='store_true', help='Use disposable TLS trust and authenticated proxy acceptance')
     p.add_argument('--roots', type=int, default=1030)
+    p.add_argument('--mirrors', action='store_true', help='Authorize a second HTTPS replica for mirror acceptance')
     a = p.parse_args()
-    online(a.work, a.ifw, a.real, roots=a.roots, https=a.https)
+    online(a.work, a.ifw, a.real, roots=a.roots, https=a.https, mirrors=a.mirrors)

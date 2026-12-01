@@ -232,9 +232,6 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
 
     async Task<byte[]?> Read(string relative, CancellationToken token, bool save = true)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(120));
-        token = deadline.Token;
         var saved = Storage.Under(Path.Combine(state, "responses"), relative);
         if (mode == "cache")
         {
@@ -247,33 +244,53 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
             {
                 throw new IOException("HTTPS required");
             }
-            using var response = await Http.GetAsync(
-                new Uri(uri.AbsoluteUri.TrimEnd('/') + "/" + relative),
-                HttpCompletionOption.ResponseHeadersRead,
+            var location = new Uri(uri.AbsoluteUri.TrimEnd('/') + "/" + relative);
+            bool mirrored = PackageMirrors.Covers(location);
+            var downloaded = await PackageMirrors.Fetch<byte[]?>(
+                location,
+                async (location, attempt) =>
+                {
+                    using var response = await Http.GetAsync(
+                        location,
+                        HttpCompletionOption.ResponseHeadersRead,
+                        attempt
+                    );
+                    // A missing next root is the normal end of a rotation chain,
+                    // not an outage that should switch every healthy refresh.
+                    if (
+                        response.StatusCode == HttpStatusCode.NotFound
+                        && (!mirrored || relative.EndsWith(".root.json", StringComparison.Ordinal))
+                    )
+                    {
+                        return null;
+                    }
+                    response.EnsureSuccessStatusCode();
+                    if (response.Content.Headers.ContentLength > Storage.Limit)
+                    {
+                        throw new IOException("metadata exceeds 8 MiB");
+                    }
+                    await using var stream = await response.Content.ReadAsStreamAsync(attempt);
+                    using var bytes = new MemoryStream();
+                    var buffer = new byte[65536];
+                    int count;
+                    while ((count = await stream.ReadAsync(buffer, attempt)) > 0)
+                    {
+                        if (bytes.Length + count > Storage.Limit)
+                        {
+                            throw new IOException("metadata exceeds 8 MiB");
+                        }
+                        bytes.Write(buffer, 0, count);
+                    }
+                    return bytes.ToArray();
+                },
+                TimeSpan.FromSeconds(120),
                 token
             );
-            if (response.StatusCode == HttpStatusCode.NotFound)
+            if (downloaded is null)
             {
                 return null;
             }
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > Storage.Limit)
-            {
-                throw new IOException("metadata exceeds 8 MiB");
-            }
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            using var bytes = new MemoryStream();
-            var buffer = new byte[65536];
-            int count;
-            while ((count = await stream.ReadAsync(buffer, token)) > 0)
-            {
-                if (bytes.Length + count > Storage.Limit)
-                {
-                    throw new IOException("metadata exceeds 8 MiB");
-                }
-                bytes.Write(buffer, 0, count);
-            }
-            data = bytes.ToArray();
+            data = downloaded;
         }
         else
         {

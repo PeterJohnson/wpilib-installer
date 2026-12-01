@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import time
 from urllib.error import URLError
+from urllib.parse import urlsplit
 
 from .common import atomic_json, canonical, check_url, public_key_from_private, read_json_url, safe_path, sign, verify
 from .archival import INDEFINITE_POLICY, validate_policy
@@ -79,6 +80,29 @@ def validate_source(source):
         from .tuf_repository import validate_trust
         validate_trust(source["tuf"])
         validate_policy(source.get("archive_policy", {}))
+    mirrors = source.get("transport_mirrors", [])
+    if not isinstance(mirrors, list) or len(mirrors) > 8:
+        raise ValueError("Invalid package transport mirrors")
+    primaries = []
+    for mirror in mirrors:
+        if not isinstance(mirror, dict) or set(mirror) != {"primary", "backup"}:
+            raise ValueError("Invalid package transport mirror fields")
+        locations = []
+        for name in ("primary", "backup"):
+            value = mirror[name]
+            if not isinstance(value, str):
+                raise ValueError("Mirror base must be an HTTPS directory")
+            parsed = urlsplit(value)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                    or parsed.password is not None or parsed.query or parsed.fragment
+                    or not parsed.path.endswith('/') or any(c.isspace() for c in value)):
+                raise ValueError("Mirror base must be an HTTPS directory")
+            locations.append((parsed.hostname.lower(), parsed.port or 443, parsed.path))
+        primary, backup = locations
+        if primary == backup or any(primary[:2] == other[:2] and
+                (primary[2].startswith(other[2]) or other[2].startswith(primary[2])) for other in primaries):
+            raise ValueError("Mirror bases must be distinct and non-overlapping")
+        primaries.append(primary)
 
 
 def verified_record(record, source, *, mode="online", now=None):

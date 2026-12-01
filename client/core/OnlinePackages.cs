@@ -503,17 +503,22 @@ public static class OnlinePackages
                         CatalogStore.Url(baseUrl.TrimEnd('/') + "/", development),
                         name
                     );
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(
-                        cancellationToken
-                    );
-                    deadline.CancelAfter(TimeSpan.FromMinutes(10));
-                    await VerifiedDownloads.Fetch(
-                        VerifiedDownloads.Client,
+                    await PackageMirrors.Fetch(
                         url,
-                        record,
-                        cached,
-                        deadline.Token,
-                        downloaded
+                        async (location, attempt) =>
+                        {
+                            await VerifiedDownloads.Fetch(
+                                VerifiedDownloads.Client,
+                                location,
+                                record,
+                                cached,
+                                attempt,
+                                downloaded
+                            );
+                            return true;
+                        },
+                        TimeSpan.FromMinutes(10),
+                        cancellationToken
                     );
                 }
                 Files.CopyVerified(cached, destination, record, cancellationToken);

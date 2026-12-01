@@ -45,6 +45,22 @@ class RegistryUpdateTests(unittest.TestCase):
             with self.subTest(folder=folder), self.assertRaises(ValueError):
                 validate_source({**self.source, "wpilib_year_folder": folder})
 
+    def test_transport_mirrors_require_reviewed_https_directories(self):
+        mapping = {"primary": "https://packages.wpilib.org/installer/",
+                   "backup": "https://frcmaven.wpi.edu/installer/"}
+        validate_source({**self.source, "transport_mirrors": [mapping]})
+        invalid = [None, {}, [mapping] * 9, [mapping, mapping],
+                   [{**mapping, "primary": "http://packages.wpilib.org/installer/"}],
+                   [{**mapping, "backup": mapping['primary']}],
+                   [{**mapping, "backup": "https://user:password@example.org/installer/"}],
+                   [{**mapping, "backup": "https://example.org/installer/?query"}],
+                   [{**mapping, "backup": "https://example.org/installer"}],
+                   [{**mapping, "unknown": True}],
+                   [mapping, {**mapping, "primary": mapping['primary'] + 'nested/'}]]
+        for mirrors in invalid:
+            with self.subTest(mirrors=mirrors), self.assertRaises(ValueError):
+                validate_source({**self.source, "transport_mirrors": mirrors})
+
     def test_cache_refresh_lock_excludes_concurrent_writers_and_releases(self):
         directory = cache_directory(self.source, self.cache)
         with cache_lock(directory):

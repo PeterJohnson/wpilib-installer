@@ -284,6 +284,7 @@ public static class Installation
             "--expected-plan requires a modifying operation"
         );
         var source = Source();
+        using var mirrors = PackageMirrors.Begin(source, log);
         Archive.Require(
             Files.Text(source["target"]) == Target,
             "Bootstrap target differs from host"
@@ -799,6 +800,7 @@ public static class Installation
                 )
             );
             log("Staging interrupted-operation recovery data…");
+            using var stagingTimer = new OperationTiming(log, "recovery.stage");
             using var journal = OperationJournal.Prepare(
                 root,
                 Binding(source),
@@ -810,6 +812,7 @@ public static class Installation
                 retainBundle ? snapshot : null,
                 cancellationToken
             );
+            stagingTimer.Dispose();
             InstallationPaths.Check(root, before, planned, selected, requireFresh: state is null);
             control.BeginApply();
             journal.Start();
@@ -853,8 +856,11 @@ public static class Installation
             );
             // Save maintenance assets and new state only after the worker's inventory
             // matches the plan. Preserve the offline registry identity across online updates.
-            journal.Complete();
-            journal.Commit();
+            using (new OperationTiming(log, "recovery.verify-and-commit"))
+            {
+                journal.Complete();
+                journal.Commit();
+            }
             log(
                 "Completed. The installed manager and verified caches are retained for maintenance."
             );

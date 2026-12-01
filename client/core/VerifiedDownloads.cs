@@ -129,7 +129,10 @@ public static class VerifiedDownloads
                 if (written != size)
                 {
                     // Preserve the bounded prefix for the user's next attempt.
-                    throw new IOException("Package download interrupted; retry to resume it");
+                    throw new HttpIOException(
+                        HttpRequestError.ResponseEnded,
+                        "Package download interrupted; retry to resume it"
+                    );
                 }
             }
             if (Convert.ToHexStringLower(hash.GetHashAndReset()) != Files.Text(record["sha256"]))
