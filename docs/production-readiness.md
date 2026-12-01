@@ -154,7 +154,12 @@ including all 24 installed components, seven native tool windows, managed
 extension activation and tool discovery, Java/C++ wrapper builds, Java classpath
 lookup and both languages’ WPILib definition lookup, retained extension
 reinstallation and full uninstall preserving user profiles/projects. This run uses
-the exact rebuilt acceptance image with its declared desktop dependencies. The final platform matrix remains pending. Production trust, protected endpoint
+the exact rebuilt acceptance image with its declared desktop dependencies. The
+22-check local run binds application revision `5fc1ff1`. The earlier combined CI
+run at `e663846` passed 19 checks on Linux and both macOS architectures; its
+Windows runner lost communication before returning acceptance evidence. Those
+older runs do not qualify the later shortcut and shutdown-consent changes. The
+final platform matrix remains pending. Production trust, protected endpoint
 acceptance and manual hardware acceptance remain separate.
 
 ### Production HTTPS endpoints
@@ -203,6 +208,14 @@ Ordinary macOS CI exercises that layout with ad-hoc signing. Final native CI and
 real Developer ID/notarization/quarantine acceptance remain open; local contract
 tests do not establish those outcomes.
 
+Authenticated manager publication now uses a separate TUF authority and the same
+frozen-generation replication contract. A local test at `5fc1ff1` published the
+exact manager that passed all 22 combined Linux native checks, verified identical
+bytes in two disposable stores, and renewed metadata without changing that
+release. This establishes the build/acceptance/publication binding with fixture
+keys, not production endpoint or client self-update acceptance. See the
+[manager delivery contract](../deployment/manager-delivery.md).
+
 ## Established capabilities
 
 - One GUI/CLI application, with retained private worker and verified caches for maintenance after original downloads are removed.
@@ -228,9 +241,9 @@ All unchecked gates below remain required before calling an installer production
 
 ## Next implementation sequence
 
-1. Complete the approved [first-release catalog](package-catalog-review.md), using released `v2027.0.0-alpha-8` artifacts as the testing baseline and alpha-7 for existing new-manager upgrade fixtures. Lock remaining inputs and concrete dependency/ABI constraints against that baseline and the approved current component inventory. Build real packages from pinned legacy/Maven/upstream inputs and equivalent producer CI recipes/actions. Implement the approved fixed roots and same-root legacy removal prerequisite, then validate offline development functionality as described in the [catalog plan](package-catalog.md). RobotPy workloads are deferred; the existing Python API documentation remains in scope.
-2. Implement the guided, multi-select workload wizard with Java, C++ and Tools selected by default and package details under Advanced selection; harden lifecycle recovery and complete VS Code integration at the fixed roots.
-3. Provision the approved R2 primary and Artifactory backup endpoints and deployment trust; implement publication of identical signed artifacts to both, automatic client fallback on primary unavailability, and authenticated client release/self-update delivery with macOS signing/notarization.
-4. Complete the expanded clean-machine/hardware matrix and release approval process.
+1. Finish final-code native acceptance for the implemented 24-component alpha-8 catalog, fixed roots, guided workload wizard, editor/tool discovery, shortcuts and explicit application-shutdown consent. Diagnose the Windows runner loss without counting it as a test pass; complete editor version-upgrade and profile-refresh acceptance.
+2. Implement authenticated manager update discovery, reviewed restart/replacement and recovery using the independent manager release feed. Complete the upstream source, attribution, license and relinking inventory; the current SBOM explicitly marks its inventory incomplete.
+3. Finish remaining lifecycle recovery and integration acceptance that can run without production credentials or manual hardware, retaining exact artifact hashes and platform results.
+4. Provision production trust, reviewed R2/Artifactory storage mappings, protected environments and signing secrets; validate identical live publication, renewal, fallback and macOS Developer ID/notarization/quarantine behavior. Complete the clean-machine/hardware matrix and exact-artifact release approval.
 
 Development instructions are in [CONTRIBUTING.md](../CONTRIBUTING.md).

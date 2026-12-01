@@ -93,6 +93,18 @@ jobs:
           load: true
           cache-from: type=gha,scope=installer-editor-runtime
           cache-to: type=gha,scope=installer-editor-runtime,mode=max
+      - name: Preserve preparation evidence before offline acceptance
+        shell: bash
+        run: |
+          python -c "import json, os, shutil; from pathlib import Path; print(json.dumps({str(p): shutil.disk_usage(p)._asdict() for p in [Path.cwd(), Path(os.environ['RUNNER_TEMP']), Path.home()]}, indent=2))" | tee build/first-release-results/disk-before-acceptance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-catalog-${{ inputs.runner }}-prepared
+          retention-days: 14
+          path: |
+            build/first-release-results/**
+            build/first-release-client/assets/sizes.json
+            build/first-release-client/assets/dependency-audit.json
       - name: Require fixed-root installation, offline projects and retained maintenance
         shell: bash
         run: |

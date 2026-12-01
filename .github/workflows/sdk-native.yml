@@ -153,6 +153,23 @@ jobs:
           docker build -f tools/containers/gdb-runtime.Dockerfile -t wpilib-gdb-runtime:26.04 .
           docker build -f tools/containers/native-tools.Dockerfile -t wpilib-native-tools-runtime:26.04 .
           docker build -f tools/containers/documentation.Dockerfile -t wpilib-documentation-acceptance:12 .
+      - name: Preserve preparation evidence before offline acceptance
+        if: inputs.preflight_only != true
+        shell: bash
+        run: |
+          mkdir -p build/sdk-browser-preflight
+          python -c "import json, os, shutil; from pathlib import Path; print(json.dumps({str(p): shutil.disk_usage(p)._asdict() for p in [Path.cwd(), Path(os.environ['RUNNER_TEMP']), Path.home()]}, indent=2))" | tee build/sdk-browser-preflight/disk-before-acceptance.json
+      - uses: actions/upload-artifact@v4
+        if: inputs.preflight_only != true
+        with:
+          name: sdk-${{ inputs.runner }}-prepared
+          retention-days: 14
+          path: |
+            build/sdk-browser-preflight/**
+            build/sdk-prepare.log
+            build/sdk-client-build.log
+            build/sdk-client/assets/sizes.json
+            build/sdk-client/assets/dependency-audit.json
       - name: Require offline installation, real SDK builds, upgrades and retained maintenance
         if: inputs.preflight_only != true
         shell: bash
