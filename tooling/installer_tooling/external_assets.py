@@ -133,7 +133,7 @@ def acquire(source, record, cache, *, online=False, local=None):
     return path
 
 
-def stage(descriptor, expected, policy, destination):
+def stage(descriptor, expected, policy, destination, *, local=None):
     if not isinstance(descriptor, dict) or set(descriptor) != {'url', 'download_name', 'prefix', 'size', 'sha256'}:
         raise ValueError('External archive requires URL, download name, prefix, size and sha256')
     source = {key: descriptor[key] for key in ('url', 'download_name')}
@@ -144,8 +144,7 @@ def stage(descriptor, expected, policy, destination):
     # All input bytes stay in this private verification workspace.
     with tempfile.TemporaryDirectory(prefix='ifw-external-input-') as tmp:
         root = Path(tmp)
-        cached = cached_file('', source['download_name'], record, root / 'cache',
-                             url=source['url'], opener=open_direct)
+        cached = acquire(source, record, root / 'cache', local=local, online=local is None)
         local = root / source['download_name']
         shutil.copyfile(cached, local)
         from .data_archives import stage as stage_data

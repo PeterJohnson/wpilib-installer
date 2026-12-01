@@ -77,10 +77,13 @@ def validate_packages(packages, allowed):
     validate_ownership(files)
 
 
-def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=True):
+def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=True, external_inputs=None):
     """Build a complete immutable publisher revision; other publishers are untouched."""
     spec_path = Path(spec_path).resolve()
     spec = json.loads(spec_path.read_text())
+    external_inputs = external_inputs or {}
+    if set(external_inputs) - {p['external_archive']['sha256'] for p in spec['packages'] if 'external_archive' in p}:
+        raise ValueError('Supplied external archive is not part of this publisher snapshot')
     if spec.get("requires_composition"):
         raise ValueError("Recipe fragment requires complete publisher composition before publication")
     validate_registry(registry)
@@ -138,7 +141,8 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
             if "external_archive" in package:
                 from .external_assets import stage
                 descriptor = package["external_archive"]
-                archive = stage(descriptor, p["file_records"], registry["repositories"][publisher], package_dir / "data")
+                archive = stage(descriptor, p["file_records"], registry["repositories"][publisher], package_dir / "data",
+                                local=external_inputs.get(descriptor['sha256']))
                 name = p["id"] + "/" + p["version"] + archive.name
                 preserved_archives[name] = descriptor
                 external_files[name] = {field: descriptor[field] for field in ("url", "download_name")}

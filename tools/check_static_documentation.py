@@ -107,7 +107,7 @@ def main():
         result['checks'].append(render(args.browser, site, 'search.html', args.work, 'search',
                                        search='joystick' if args.kind == 'guide' else 'DifferentialDrivePoseEstimator'))
         equations = ([p for p in site.rglob('*.html') if p.parent.name == 'wpimath.estimator'
-                      and '<script>window.MathJax' in p.read_text()] if args.kind == 'python' else
+                      and '<script>window.MathJax' in p.read_text(encoding='utf-8')] if args.kind == 'python' else
                      [site / 'docs/software/advanced-controls/introduction/introduction-to-pid.html'])
         if not equations:
             raise ValueError('Missing locked documentation equation examples')

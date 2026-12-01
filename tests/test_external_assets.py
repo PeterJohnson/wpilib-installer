@@ -105,6 +105,19 @@ class ExternalAssetTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validate_source({'url': self.descriptor['url'], 'download_name': name}, self.policy)
 
+    def test_local_publication_input_is_verified_without_fetch_or_rehosting(self):
+        local = self.input / 'original distribution.zip'
+        with patch('installer_tooling.external_assets.open_direct', side_effect=AssertionError('Unexpected fetch')):
+            archive = stage(self.descriptor, self.records, self.policy, self.root / 'local', local=local)
+            self.assertEqual(archive.read_bytes(), local.read_bytes())
+            with self.assertRaisesRegex(ValueError, 'not authorized'):
+                stage(self.descriptor, self.records, {'external_origins': []}, self.root / 'denied-local', local=local)
+            local.write_bytes(b'corrupt')
+            with self.assertRaises(ValueError):
+                stage(self.descriptor, self.records, self.policy, self.root / 'corrupt-local', local=local)
+        self.assertEqual(self.requests, [])
+        self.assertFalse((self.root / 'corrupt-local').exists())
+
     def test_bad_digest_and_inventory_do_not_produce_a_staged_archive(self):
         for descriptor, records in ((self.descriptor | {'sha256': '0' * 64}, self.records),
                                     (self.descriptor, {})):

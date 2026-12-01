@@ -217,7 +217,8 @@ def package_inputs(lock_path, release, kind, target, inputs, output, *, revision
         entry = {key: package[key] for key in ('id', 'name', 'version', 'release_date', 'dependencies')}
         entry.update(payload=package['id'], licenses=collect(payload, package['license_sources']))
         atomic_json(stage / 'spec.json', {'publisher': package['publisher'], 'target': target,
-                    'season': season, 'channel': channel, 'revision': revision, 'packages': [entry]})
+                    'season': season, 'channel': channel, 'revision': revision,
+                    'archive_format': 'tar.gz', 'packages': [entry]})
         atomic_json(stage / 'provenance.json', {'recipe_sha256': digest(Path(__file__)),
                     'lock_sha256': digest(Path(lock_path)), 'release': release, 'kind': kind,
                     'source_revision': source_revision, 'archive': definition['archive'],
