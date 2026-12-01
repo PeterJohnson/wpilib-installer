@@ -1,0 +1,159 @@
+name: Publish authenticated manager downloads
+
+on:
+  workflow_call:
+    inputs:
+      tooling_repository:
+        required: true
+        type: string
+      tooling_ref:
+        description: Full immutable tooling commit SHA
+        required: true
+        type: string
+      publication_config:
+        required: true
+        type: string
+      artifact_name:
+        description: Trusted same-run manager archive, assets and exact native acceptance.json
+        required: false
+        type: string
+      mode:
+        description: apply a reviewed release or renew unchanged metadata
+        required: false
+        default: apply
+        type: string
+      initialize:
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      MANAGER_TUF_TARGETS_KEY:
+        required: true
+      MANAGER_TUF_SNAPSHOT_KEY:
+        required: true
+      MANAGER_TUF_TIMESTAMP_KEY:
+        required: true
+      S3_ACCESS_KEY_ID:
+        required: false
+      S3_SECRET_ACCESS_KEY:
+        required: false
+      S3_SESSION_TOKEN:
+        required: false
+      ARTIFACTORY_ACCESS_TOKEN:
+        required: false
+      ARTIFACTORY_CLI_SECRET:
+        required: false
+      CLOUDFLARE_ENDPOINT:
+        required: false
+      CLOUDFLARE_ACCESS_KEY_ID:
+        required: false
+      CLOUDFLARE_SECRET_ACCESS_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    outputs:
+      publication_key: ${{ steps.identity.outputs.key }}
+    steps:
+      - name: Validate trusted publication inputs
+        env:
+          TOOLING_REF: ${{ inputs.tooling_ref }}
+          MODE: ${{ inputs.mode }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        run: |
+          [[ "$TOOLING_REF" =~ ^[0-9a-fA-F]{40}$ ]]
+          case "$MODE" in apply) [[ -n "$ARTIFACT_NAME" ]] ;; renew) ;; *) exit 1 ;; esac
+      - uses: actions/checkout@v4
+        with:
+          path: caller
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tooling_repository }}
+          ref: ${{ inputs.tooling_ref }}
+          path: tooling
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./tooling
+      - id: identity
+        env:
+          PUBLICATION_CONFIG: ${{ inputs.publication_config }}
+        run: |
+          key=$(python -m installer_tooling.ci_publication identity --root caller --config "$PUBLICATION_CONFIG")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    environment: client-release
+    concurrency:
+      group: installer-publication-${{ needs.prepare.outputs.publication_key }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: caller
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tooling_repository }}
+          ref: ${{ inputs.tooling_ref }}
+          path: tooling
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install './tooling[ci]'
+      # Same-run only. The trusted caller supplies the signed build and exact
+      # native acceptance report after checking the producing jobs.
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'apply'
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: candidate
+      - name: Freeze and replicate the accepted manager release
+        env:
+          TUF_TARGETS_KEY: ${{ secrets.MANAGER_TUF_TARGETS_KEY }}
+          TUF_SNAPSHOT_KEY: ${{ secrets.MANAGER_TUF_SNAPSHOT_KEY }}
+          TUF_TIMESTAMP_KEY: ${{ secrets.MANAGER_TUF_TIMESTAMP_KEY }}
+          MODE: ${{ inputs.mode }}
+          INITIALIZE: ${{ inputs.initialize }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.S3_SESSION_TOKEN }}
+          ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.ARTIFACTORY_ACCESS_TOKEN }}
+          ARTIFACTORY_CLI_SECRET: ${{ secrets.ARTIFACTORY_CLI_SECRET }}
+          CLOUDFLARE_ENDPOINT: ${{ secrets.CLOUDFLARE_ENDPOINT }}
+          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_ACCESS_KEY_ID }}
+          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_SECRET_ACCESS_KEY }}
+          PUBLICATION_SERIALIZATION_KEY: ${{ needs.prepare.outputs.publication_key }}
+          PUBLICATION_CONFIG: ${{ inputs.publication_config }}
+        run: |
+          command=manager-renew
+          extra=()
+          if [[ "$MODE" == apply ]]; then
+            command=manager
+            extra+=(--artifact candidate --acceptance candidate/acceptance.json)
+            if [[ "$INITIALIZE" == true ]]; then extra+=(--initialize); fi
+          elif [[ "$INITIALIZE" == true ]]; then
+            echo 'Initialization requires apply mode' >&2
+            exit 1
+          fi
+          python -m installer_tooling.ci_publication "$command" \
+            --root caller --config "$PUBLICATION_CONFIG" \
+            --generation build/publication-generation --output build/publication.json "${extra[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manager-publication-${{ needs.prepare.outputs.publication_key }}
+          path: |
+            build/publication.json
+            build/publication-generation/**
+          if-no-files-found: warn

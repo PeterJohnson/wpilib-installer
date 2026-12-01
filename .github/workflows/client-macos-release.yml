@@ -138,6 +138,7 @@ jobs:
           if-no-files-found: error
           path: |
             tooling/build/client/manager-application.zip
+            tooling/build/client/assets/bootstrap.json
             tooling/build/client/assets/macos-signing.json
             tooling/build/client/assets/dependency-audit.json
             tooling/build/client/assets/sizes.json

@@ -80,6 +80,12 @@ def validate_source(source):
         from .tuf_repository import validate_trust
         validate_trust(source["tuf"])
         validate_policy(source.get("archive_policy", {}))
+    if "client_updates" in source:
+        from .tuf_repository import validate_trust
+        validate_trust(source["client_updates"])
+        if ("tuf" not in source or source["client_updates"]["repository_id"] == source["tuf"]["repository_id"]
+                or set(source["client_updates"]["root"]["signed"]["keys"]) & set(source["tuf"]["root"]["signed"]["keys"])):
+            raise ValueError("Manager update trust must be independent from package registry trust")
     mirrors = source.get("transport_mirrors", [])
     if not isinstance(mirrors, list) or len(mirrors) > 8:
         raise ValueError("Invalid package transport mirrors")

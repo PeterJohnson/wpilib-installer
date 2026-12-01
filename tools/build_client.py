@@ -138,6 +138,11 @@ def build(source, ifw, output, assets, *, mac_signing=None, require_release_evid
         mac_signing.verify_archive(output.parent / 'manager-application.zip')
     with (output.parent / 'manager-application.zip').open('rb') as archive:
         download_hash = hashlib.file_digest(archive, 'sha256').hexdigest()
+    if mac_signing:
+        report_path = assets / 'macos-signing.json'
+        report = json.loads(report_path.read_text())
+        report['download_zip_sha256'] = download_hash
+        report_path.write_text(json.dumps(report, indent=2) + '\n')
     (assets / 'sizes.json').write_text(json.dumps({'application_bytes':exe.stat().st_size,'download_zip_bytes':(output.parent / 'manager-application.zip').stat().st_size,'download_zip_sha256':download_hash,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'private_files':{f.name:f.stat().st_size for f in (work / 'private').iterdir() if f.is_file() and f.suffix not in ('.pdb','.dbg')}},indent=2)+'\n')
     if not source_record['modified']:
         generate(REPO, assets, work, output.parent / 'manager-application.zip', source_record)

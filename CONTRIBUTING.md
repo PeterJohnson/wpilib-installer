@@ -410,6 +410,7 @@ for client-only edits or prose-only root documentation changes.
 | `dashboard-releases.yml` | Native exact-package publication checks for real dashboard recipes on all four targets. |
 | `client-offline.yml`, `client-online.yml` | Explicit extended native suites retained for fixture and real-package regression work. |
 | Publisher/registry renewal and offline-bundle workflows | Deployment automation, requiring reviewed configuration and appropriate signing/storage secrets. |
+| `client-publish.yml` | Protected authenticated manager release/renewal and identical replication, binding final build and acceptance hashes; see [delivery contract](deployment/manager-delivery.md). |
 | `client-macos-release.yml` | Protected reusable Developer ID/notarization build using the existing Apple secrets; emits final signed ZIPs and evidence for later authenticated replication. |
 | `first-release.yml` / `first-release-native.yml` | Explicit combined 24-component alpha-8 catalog acceptance, fixed roots, managed editor/tool discovery, seven native tool launches, generated offline projects, Java/C++ language services and retained maintenance on four native targets. Uses disposable trust only. |
 

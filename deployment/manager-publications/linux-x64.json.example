@@ -1,0 +1,25 @@
+{
+  "source": "deployment/registries/linux-x64.json",
+  "storage": {
+    "type": "s3",
+    "bucket": "REVIEWED_R2_BUCKET",
+    "prefix": "installer/2027/CHANNEL/linux-x64/manager",
+    "public_url": "https://packages.wpilib.org/installer/2027/CHANNEL/linux-x64/manager",
+    "endpoint_url": "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+    "region": "auto"
+  },
+  "replica_storage": {
+    "type": "artifactory",
+    "api_url": "https://REVIEWED_ARTIFACTORY_API_ORIGIN/artifactory",
+    "staging_repository": "REVIEWED_STAGING_REPOSITORY",
+    "release_repository": "REVIEWED_RELEASE_REPOSITORY",
+    "prefix": "2027/CHANNEL/linux-x64/manager",
+    "public_url": "https://frcmaven.wpi.edu/installer/2027/CHANNEL/linux-x64/manager",
+    "writer_repository": "OWNER/INSTALLER_RELEASE_REPOSITORY"
+  },
+  "release": {
+    "sequence": 1,
+    "version": "2027.0.0-alpha.8",
+    "source_revision": "REVIEWED_40_CHARACTER_BUILD_SHA"
+  }
+}

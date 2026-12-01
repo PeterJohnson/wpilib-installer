@@ -221,7 +221,7 @@ def secret_key(variable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("publisher", "publisher-renew", "registry", "bundle-prepare", "bundle-publish", "resume", "identity"))
+    parser.add_argument("command", choices=("publisher", "publisher-renew", "registry", "bundle-prepare", "bundle-publish", "manager", "manager-renew", "resume", "identity"))
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--config", required=True)
     parser.add_argument("--artifact", type=Path)
@@ -281,6 +281,22 @@ def main():
                                    json.loads(args.acceptance.read_text()), public_url,
                                    destination_key=publication_key(storage),
                                    **({'public_check': lambda *_: None} if frozen else {}))
+    elif args.command in ("manager", "manager-renew"):
+        from .manager_publication import publish as publish_manager, renew as renew_manager
+        if frozen is None:
+            raise ValueError("Manager delivery requires identical primary and backup publication")
+        if source.get("client_updates", {}).get("url", "").rstrip("/") != public_url + "/tuf":
+            raise ValueError("Manager TUF URL differs from the approved publication storage")
+        with tuf_secrets() as keys:
+            if args.command == "manager-renew":
+                result = renew_manager(source, store, keys)
+            else:
+                if args.artifact is None or args.acceptance is None:
+                    parser.error("manager requires --artifact and --acceptance for the exact delivered executable")
+                release = config["release"]
+                result = publish_manager(source, store, keys, args.artifact,
+                    json.loads(args.acceptance.read_bytes()), initialize=args.initialize,
+                    sequence=release["sequence"], version=release["version"], revision=release["source_revision"])
     elif args.command in ("publisher", "publisher-renew"):
         if args.command == "publisher" and (args.artifact is None or args.ifw is None):
             parser.error("publisher requires --artifact and --ifw")

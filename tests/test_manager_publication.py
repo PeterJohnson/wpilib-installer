@@ -1,0 +1,165 @@
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+from unittest.mock import patch
+
+from installer_tooling.common import canonical, digest, keygen
+from installer_tooling.manager_publication import prepare, publish, renew
+from installer_tooling.replicated_publication import FrozenPublication, publish_generation
+from installer_tooling.tuf_repository import demo_trust, origin_state
+from tests.test_ci_publication import MemoryStore
+
+
+class ManagerPublicationTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.source = {'kind': 'registry-source', 'schema': 1, 'registry_id': 'test', 'season': '2027',
+                       'channel': 'alpha', 'target': 'linux-x64', 'archive_policy': {'name': 'wpilib-archive-v2', 'lifetime': 'indefinite'}, 'wpilib_year_folder': '2027_alpha7',
+                       'url': 'https://example.org/registry/registry.json',
+                       'public_key': keygen(self.root / 'archive.pem'),
+                       'tuf': demo_trust(self.root / 'registry', 'registry', 'https://example.org/registry/tuf'),
+                       'client_updates': demo_trust(self.root / 'manager', 'manager', 'https://example.org/manager/tuf')}
+        self.keys = {name: [self.root / 'manager' / (name + '.pem')] for name in ('targets', 'snapshot', 'timestamp')}
+        self.artifact = self.root / 'artifact'; self.assets = self.artifact / 'assets'; self.assets.mkdir(parents=True)
+        self.zip = self.artifact / 'manager-application.zip'
+        self.executable = b'native fixture application'
+        with zipfile.ZipFile(self.zip, 'w') as zipped:
+            info = zipfile.ZipInfo('wpilib-manager'); info.external_attr = 0o100755 << 16
+            zipped.writestr(info, self.executable)
+            zipped.writestr('WPILib-LICENSE.txt', 'BSD license fixture')
+        self.revision = 'a' * 40
+        self.acceptance = {'status': 'passed', 'target': 'linux-x64', 'application_sha256': hashlib.sha256(self.executable).hexdigest(),
+                           'checks': [{'name': 'native-fixture-only', 'passed': True}]}
+        self.evidence()
+
+    def evidence(self):
+        (self.assets / 'bootstrap.json').write_bytes(canonical(self.source))
+        self.bom = {'bomFormat': 'CycloneDX', 'specVersion': '1.6', 'metadata': {'component': {
+            'hashes': [{'alg': 'SHA-256', 'content': digest(self.zip)}]}}}
+        (self.assets / 'manager-sbom.cdx.json').write_bytes(canonical(self.bom))
+        self.provenance = {'_type': 'https://in-toto.io/Statement/v1', 'predicateType': 'https://slsa.dev/provenance/v1',
+            'subject': [{'name': self.zip.name, 'digest': {'sha256': digest(self.zip)}},
+                        {'name': 'manager-sbom.cdx.json', 'digest': {'sha256': digest(self.assets / 'manager-sbom.cdx.json')}}],
+            'predicate': {'buildDefinition': {'buildType': 'urn:wpilib:installer:native-manager-build:v1',
+                'externalParameters': {'target': self.source['target'], 'source': {
+                    'revision': self.revision, 'modified': False, 'tracked_tree_sha256': 'b' * 64}},
+                'resolvedDependencies': [{'name': 'bootstrap.json', 'digest': {'sha256': digest(self.assets / 'bootstrap.json')}}]}}}
+        (self.assets / 'manager-provenance.json').write_bytes(canonical(self.provenance))
+
+    def prepare(self, **kwargs):
+        return prepare(self.source, self.artifact, self.acceptance,
+                       sequence=kwargs.get('sequence', 1), version='1.0.0', revision=self.revision)
+
+    def test_exact_bytes_are_replicated_before_signed_discovery(self):
+        stores = [MemoryStore(), MemoryStore()]
+        generation = self.root / 'generation'
+        frozen = FrozenPublication(generation, *stores, ['primary', 'backup'])
+        result = publish(self.source, frozen, self.keys, self.artifact, self.acceptance,
+                         sequence=1, version='1.0.0', revision=self.revision, initialize=True)
+        frozen.seal(result)
+        self.assertFalse(any(store.writes for store in stores))
+        publish_generation(generation, stores, ['primary', 'backup'])
+        self.assertEqual(stores[0].objects, stores[1].objects)
+        release = origin_state(stores[0], self.source['client_updates'])[3]
+        self.assertEqual(release['entrypoint']['sha256'], self.acceptance['application_sha256'])
+        self.assertEqual(stores[0].get(release['artifacts']['application']['path']).data, self.zip.read_bytes())
+        self.assertEqual(stores[0].writes[-1], 'tuf/metadata/timestamp.json')
+        for sequence, version in [(1, '2.0.0'), (2, '1.0.0')]:
+            before = list(stores[0].writes)
+            with self.assertRaises(ValueError):
+                publish(self.source, stores[0], self.keys, self.artifact, self.acceptance,
+                        sequence=sequence, version=version, revision=self.revision)
+            self.assertEqual(stores[0].writes, before)
+
+    def test_ci_entry_point_freezes_and_replicates_with_manager_role_keys(self):
+        from installer_tooling.ci_publication import main
+        self.source['transport_mirrors'] = [{'primary': 'https://example.org/manager/', 'backup': 'https://backup.example.org/manager/'}]
+        self.evidence()
+        (self.root / 'source.json').write_bytes(canonical(self.source))
+        (self.artifact / 'acceptance.json').write_bytes(canonical(self.acceptance))
+        config = {'source': 'source.json', 'release': {'sequence': 1, 'version': '1.0.0', 'source_revision': self.revision},
+            'storage': {'type': 's3', 'bucket': 'test', 'prefix': 'manager', 'public_url': 'https://example.org/manager'},
+            'replica_storage': {'type': 'artifactory', 'api_url': 'https://backup.example.org/artifactory',
+                'release_repository': 'test', 'staging_repository': 'staging', 'prefix': 'manager',
+                'public_url': 'https://backup.example.org/manager', 'writer_repository': 'owner/repo'}}
+        (self.root / 'publication.json').write_bytes(canonical(config))
+        stores = [MemoryStore(), MemoryStore()]
+        arguments = ['publication', 'manager', '--root', str(self.root), '--config', 'publication.json',
+                     '--artifact', str(self.artifact), '--acceptance', str(self.artifact / 'acceptance.json'),
+                     '--generation', str(self.root / 'generation'), '--output', str(self.root / 'result.json'), '--initialize']
+        secrets = {'TUF_' + role.upper() + '_KEY': paths[0].read_text() for role, paths in self.keys.items()}
+        with patch('sys.argv', arguments), patch.dict(os.environ, secrets), \
+                patch('installer_tooling.ci_publication.storage_from_config', side_effect=stores), \
+                patch('installer_tooling.replicated_publication.verify_public_generation') as public_check:
+            main()
+        self.assertEqual(json.loads((self.root / 'result.json').read_bytes())['sequence'], 1)
+        self.assertEqual(stores[0].objects, stores[1].objects)
+        self.assertEqual(public_check.call_count, 2)
+        immutable, discovery = [call.args[1] for call in public_check.call_args_list]
+        self.assertIn('tuf/metadata/1.root.json', immutable)
+        self.assertNotIn('tuf/metadata/timestamp.json', immutable)
+        self.assertEqual(set(discovery), {'tuf/metadata/timestamp.json'})
+
+    def test_renewal_keeps_release_identity_and_refuses_missing_payload(self):
+        store = MemoryStore()
+        publish(self.source, store, self.keys, self.artifact, self.acceptance,
+                sequence=1, version='1.0.0', revision=self.revision, initialize=True)
+        before = origin_state(store, self.source['client_updates'])[3]
+        renew(self.source, store, self.keys)
+        self.assertEqual(origin_state(store, self.source['client_updates'])[3], before)
+        del store.objects[before['artifacts']['application']['path']]
+        writes = list(store.writes)
+        with self.assertRaisesRegex(ValueError, 'every exact'):
+            renew(self.source, store, self.keys)
+        self.assertEqual(writes, store.writes)
+
+    def test_changed_archive_or_unsigned_acceptance_cannot_publish(self):
+        for field, value in [('status', 'failed'), ('target', 'windows-x64'), ('application_sha256', '0' * 64), ('checks', [])]:
+            old = copy.deepcopy(self.acceptance)
+            self.acceptance[field] = value
+            with self.assertRaises(ValueError): self.prepare()
+            self.acceptance = old
+        with self.zip.open('ab') as stream: stream.write(b'changed trailing bytes')
+        with self.assertRaisesRegex(ValueError, 'provenance'): self.prepare()
+
+    def test_independent_trust_and_clean_source_are_required(self):
+        self.source['client_updates'] = copy.deepcopy(self.source['tuf'])
+        with self.assertRaisesRegex(ValueError, 'independent'): self.prepare()
+        self.source['client_updates'] = demo_trust(self.root / 'other-manager', 'other-manager', 'https://example.org/manager/tuf')
+        self.evidence()
+        self.provenance['predicate']['buildDefinition']['externalParameters']['source']['modified'] = True
+        (self.assets / 'manager-provenance.json').write_bytes(canonical(self.provenance))
+        with self.assertRaisesRegex(ValueError, 'provenance'): self.prepare()
+
+    def test_ambiguous_provenance_subjects_are_rejected(self):
+        self.provenance['subject'].append(copy.deepcopy(self.provenance['subject'][0]))
+        (self.assets / 'manager-provenance.json').write_bytes(canonical(self.provenance))
+        with self.assertRaisesRegex(ValueError, 'provenance'): self.prepare()
+
+    def test_archive_paths_links_and_executable_modes_are_rejected(self):
+        for name, mode in [('../outside', 0o100755), ('wpilib-manager', 0o120755), ('wpilib-manager', 0o100644)]:
+            with zipfile.ZipFile(self.zip, 'w') as zipped:
+                info = zipfile.ZipInfo(name); info.external_attr = mode << 16
+                zipped.writestr(info, self.executable)
+                zipped.writestr('WPILib-LICENSE.txt', 'BSD')
+            self.evidence()
+            with self.assertRaises(ValueError): self.prepare()
+
+    def test_mac_adhoc_cannot_be_a_production_release(self):
+        self.source['target'] = 'macos-arm64'; self.acceptance['target'] = 'macos-arm64'
+        with zipfile.ZipFile(self.zip, 'w') as zipped:
+            info = zipfile.ZipInfo('WPILib Manager.app/Contents/MacOS/wpilib-manager'); info.external_attr = 0o100755 << 16
+            zipped.writestr(info, self.executable); zipped.writestr('WPILib-LICENSE.txt', 'BSD')
+        self.evidence()
+        (self.assets / 'macos-signing.json').write_bytes(canonical({'mode': 'adhoc-acceptance', 'stages': []}))
+        with self.assertRaisesRegex(ValueError, 'Developer ID'): self.prepare()
+
+
+if __name__ == '__main__': unittest.main()
