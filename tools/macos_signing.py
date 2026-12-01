@@ -133,7 +133,7 @@ class MacSigning:
     def verify_archive(self, archive):
         """Use the launcher's ordinary ZIP/mode extraction, without ditto metadata."""
         with tempfile.TemporaryDirectory(prefix='wpilib-signature-roundtrip-') as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             with zipfile.ZipFile(archive) as zipped:
                 for member in zipped.infolist():
                     target = (root / member.filename).resolve()

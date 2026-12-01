@@ -1,5 +1,6 @@
 """Signing order, credential separation, failure handling and native ZIP sealing."""
 import json
+import os
 from pathlib import Path
 import plistlib
 import subprocess
@@ -99,11 +100,20 @@ class MacSigningTests(unittest.TestCase):
         zip_tree(stage, archive)
         def verify(path):
             binary = path / 'Contents/MacOS/wpilib-client'
-            self.assertEqual(binary.stat().st_mode & 0o777, 0o755)
+            if os.name != 'nt':
+                self.assertEqual(binary.stat().st_mode & 0o777, 0o755)
             self.assertEqual(binary.read_bytes(), executable.read_bytes())
         with patch.object(signing, 'verify', side_effect=verify) as verifier:
             signing.verify_archive(archive)
             verifier.assert_called_once()
+        if os.name != 'nt':
+            real = self.root / 'canonical-temp'
+            real.mkdir()
+            alias = self.root / 'temp-alias'
+            alias.symlink_to(real, target_is_directory=True)
+            with patch('tools.macos_signing.tempfile.TemporaryDirectory') as temporary, patch.object(signing, 'verify', side_effect=verify):
+                temporary.return_value.__enter__.return_value = str(alias)
+                signing.verify_archive(archive)
 
     def test_unreviewed_nested_bundle_fails_before_signing(self):
         app, _ = self.bundle()
