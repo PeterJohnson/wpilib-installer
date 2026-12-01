@@ -11,6 +11,15 @@ if (args.FirstOrDefault() == "--shortcut-tests")
     ShortcutTests.Run();
     return;
 }
+if (args.FirstOrDefault() == "--running-application-description")
+{
+    Console.WriteLine(
+        RunningApplications
+            .Describe(args[1], Storage.Object(args[2]), new JsonObject(), ["tool"])
+            .ToJsonString()
+    );
+    return;
+}
 if (args.FirstOrDefault() == "--running-applications-tests")
 {
     RunningApplicationsTests.Run();

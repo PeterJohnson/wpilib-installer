@@ -103,6 +103,10 @@ static class ShortcutTests
                 "Installed application selection"
             );
             string root = Path.Combine(work, "sdk with spaces");
+            if (OperatingSystem.IsMacOS())
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Installation.AppPath(root))!);
+            }
             string home = Path.Combine(work, "home");
             var refreshed = ShortcutIntegration.Refresh(
                 root,

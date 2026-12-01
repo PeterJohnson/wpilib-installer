@@ -75,6 +75,31 @@ internal static partial class RunningApplications
         return paths;
     }
 
+    static string StartIdentity(Process process)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return process
+                .StartTime.ToUniversalTime()
+                .Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        // Linux Process.StartTime estimates boot wall time in each caller. Use
+        // the kernel's starttime ticks and boot identity across the GUI/worker.
+        string stat = System.Text.Encoding.UTF8.GetString(
+            Storage.ReadBounded("/proc/" + process.Id + "/stat", 16384, "process identity")
+        );
+        int end = stat.LastIndexOf(')');
+        Archive.Require(end > 0, "Invalid process identity");
+        var fields = stat[(end + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Archive.Require(
+            fields.Length > 19 && ulong.TryParse(fields[19], out var ticks) && ticks > 0,
+            "Invalid process start counter"
+        );
+        string boot = File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim();
+        Archive.Require(Guid.TryParseExact(boot, "D", out _), "Invalid boot identity");
+        return boot + ":" + fields[19];
+    }
+
     static string Identity(string root, Process process, string path) =>
         Storage.Hash(
             Archive.Canonical(
@@ -82,7 +107,7 @@ internal static partial class RunningApplications
                 {
                     ["root"] = Path.GetFullPath(root),
                     ["pid"] = process.Id,
-                    ["started"] = process.StartTime.ToUniversalTime().Ticks,
+                    ["started"] = StartIdentity(process),
                     ["executable"] = path,
                 }
             )
@@ -133,6 +158,8 @@ internal static partial class RunningApplications
                         );
                     }
                 }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
                 catch (Win32Exception) { } // Another user's protected process.
                 catch (InvalidOperationException) { } // Process exited while enumerating.
             }

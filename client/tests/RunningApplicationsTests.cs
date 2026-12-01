@@ -102,6 +102,41 @@ static class RunningApplicationsTests
                     "Running application review did not identify the owned process"
                 );
             }
+            string inventory = Path.Combine(root, "inventory.json");
+            File.WriteAllBytes(inventory, Archive.Canonical(packages));
+            var inspect = new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+            };
+            if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+            {
+                inspect.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Tests.dll"));
+            }
+            foreach (
+                string argument in new[] { "--running-application-description", root, inventory }
+            )
+            {
+                inspect.ArgumentList.Add(argument);
+            }
+            using (var child = Process.Start(inspect)!)
+            {
+                string output = child.StandardOutput.ReadToEnd();
+                if (!child.WaitForExit(5000) || child.ExitCode != 0)
+                {
+                    throw new Exception("Cross-process identity probe failed");
+                }
+                var observed = JsonNode.Parse(output)!.AsArray();
+                if (
+                    observed.Count != 1
+                    || Files.Text(observed[0]!["token"]) != Files.Text(running[0]!["token"])
+                )
+                {
+                    throw new Exception(
+                        "Application shutdown identity changed across the coordinator handoff"
+                    );
+                }
+            }
             try
             {
                 RunningApplications
