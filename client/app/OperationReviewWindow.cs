@@ -14,6 +14,12 @@ internal sealed class OperationReviewWindow : Window
 {
     readonly CheckBox acceptance;
     public bool AcceptLicenses => acceptance.IsChecked == true;
+    readonly CheckBox closeApplications;
+    readonly JsonArray running;
+    public List<string> CloseApplications =>
+        closeApplications.IsChecked == true
+            ? running.Select(p => Files.Text(p!["token"])).ToList()
+            : [];
 
     public OperationReviewWindow(JsonObject plan, bool accepted, string? testReport)
     {
@@ -49,6 +55,36 @@ internal sealed class OperationReviewWindow : Window
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
+        }
+        running = plan["running_applications"]?.AsArray() ?? new JsonArray();
+        if (running.Count > 0)
+        {
+            changes.Children.Insert(
+                0,
+                new TextBlock
+                {
+                    Text = T(
+                        "These applications are using packages that will change. Save your work before continuing."
+                    ),
+                    TextWrapping = TextWrapping.Wrap,
+                }
+            );
+            foreach (var application in running.Reverse())
+            {
+                changes.Children.Insert(
+                    1,
+                    new TextBlock
+                    {
+                        Text = F(
+                            "{0} (process {1})",
+                            Files.Text(application!["name"]),
+                            application["pid"]
+                        ),
+                        TextWrapping = TextWrapping.Wrap,
+                        FontWeight = FontWeight.SemiBold,
+                    }
+                );
+            }
         }
         var payload = plan["selected_payload_bytes"]!.GetValue<long>();
         var size = plan["payload_sizes_complete"]!.GetValue<bool>()
@@ -119,15 +155,34 @@ internal sealed class OperationReviewWindow : Window
             IsChecked = accepted,
             IsVisible = !removal,
         };
+        closeApplications = new CheckBox
+        {
+            Content = new TextBlock
+            {
+                Text = T("Close the listed applications before continuing."),
+                TextWrapping = TextWrapping.Wrap,
+            },
+            IsChecked = false,
+            IsVisible = running.Count > 0,
+        };
+        AutomationProperties.SetName(
+            closeApplications,
+            T("Close the listed applications before continuing.")
+        );
+        bool Ready() =>
+            storageReady
+            && archivesReady
+            && (removal || AcceptLicenses)
+            && (running.Count == 0 || closeApplications.IsChecked == true);
         var apply = new Button
         {
             Content = removal ? T("Remove packages") : T("Apply changes"),
             IsDefault = true,
-            IsEnabled = storageReady && archivesReady && (removal || accepted),
+            IsEnabled = Ready(),
         };
         var cancel = new Button { Content = T("Cancel"), IsCancel = true };
-        acceptance.IsCheckedChanged += (_, _) =>
-            apply.IsEnabled = storageReady && archivesReady && (removal || AcceptLicenses);
+        acceptance.IsCheckedChanged += (_, _) => apply.IsEnabled = Ready();
+        closeApplications.IsCheckedChanged += (_, _) => apply.IsEnabled = Ready();
         apply.Click += (_, _) => Close(true);
         cancel.Click += (_, _) => Close(false);
         Content = new Grid
@@ -266,6 +321,7 @@ internal sealed class OperationReviewWindow : Window
                     TextWrapping = TextWrapping.Wrap,
                 },
                 acceptance,
+                closeApplications,
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -302,6 +358,22 @@ internal sealed class OperationReviewWindow : Window
                         );
                     }
                     Capture("review.png");
+                    if (running.Count > 0)
+                    {
+                        Archive.Require(
+                            !apply.IsEnabled,
+                            "Running application close consent was preselected"
+                        );
+                        closeApplications.IsChecked = true;
+                        Archive.Require(
+                            apply.IsEnabled
+                                == (storageReady && archivesReady && (removal || accepted)),
+                            "Shutdown consent did not enable the reviewed operation"
+                        );
+                        await Task.Delay(150);
+                        Capture("review-close-approved.png");
+                        closeApplications.IsChecked = false;
+                    }
                     if (!removal)
                     {
                         (FocusManager!.GetFocusedElement() ?? this).RaiseEvent(
@@ -354,6 +426,7 @@ internal sealed class OperationReviewWindow : Window
                                         documentPicker,
                                         licenseText,
                                         acceptance,
+                                        closeApplications,
                                         cancel,
                                         apply,
                                     }
@@ -363,6 +436,9 @@ internal sealed class OperationReviewWindow : Window
                                 ["storage_sufficient"] = storageReady,
                                 ["archives_ready"] = archivesReady,
                                 ["apply_enabled"] = apply.IsEnabled,
+                                ["running_applications"] = running.Count,
+                                ["close_approval_default_off"] =
+                                    closeApplications.IsChecked != true,
                                 ["license_text_loaded"] =
                                     documents.Count == 0
                                     || licenseText.Text == Files.Text(documents[0]!["text"]),
@@ -387,9 +463,16 @@ internal sealed class OperationReviewWindow : Window
                     }
                     UiAccessibility.Audit(
                         this,
-                        new Control[] { changesScroll, acceptance, cancel, apply }
+                        new Control[]
+                        {
+                            changesScroll,
+                            acceptance,
+                            closeApplications,
+                            cancel,
+                            apply,
+                        }
                     );
-                    Close(accepted && storageReady && archivesReady);
+                    Close(accepted && Ready());
                 },
                 TimeSpan.FromMilliseconds(250)
             );

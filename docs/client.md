@@ -264,3 +264,25 @@ Windows entries use the OS [Shell Link API](https://learn.microsoft.com/en-us/wi
 Focused local contracts cover ownership, interrupted publication, removal and
 actual Linux desktop parsing/launch with special characters. Final NativeAOT and
 platform entry acceptance remains required.
+
+### Closing applications before package changes
+
+If an affected editor or tool is running, the change review lists its name and
+process ID. Select **Close the listed applications before continuing** to permit
+the manager to request shutdown before removing or replacing its files. The
+option is off by default; Cancel leaves applications and packages unchanged.
+Save work first. Windows sends a normal window-close request; Linux/macOS send
+SIGTERM. If a process cannot be closed or remains open after 15 seconds, the
+operation stops before package mutation. Background Windows processes without a
+closable window, including Gradle daemons, must be stopped manually.
+
+Approval binds the process ID, start time and executable path, rather than a
+reusable PID alone. Newly started applications require a new review. A retry
+clears shutdown consent, and another check immediately before mutation catches
+applications started during staging. Process inspection remains best effort for
+protected processes belonging to other users; OS file locks still apply.
+
+CLI previews expose `running_applications` with one approval `token` per process.
+After reviewing the plan, repeat `--close-application TOKEN` for each approved
+process along with the usual `--expected-plan PLAN_ID` and removal/license
+consent. There is no implicit shutdown in an unattended operation.

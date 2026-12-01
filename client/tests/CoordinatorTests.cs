@@ -45,6 +45,7 @@ internal static class CoordinatorTests
                     AcceptLicenses = true,
                     ExpectedPlan = "reviewed-plan",
                     Packages = ["org.example.tool"],
+                    CloseApplications = [new string('a', 64)],
                 }
             ),
             // Missing network configuration must not break this offline delegate.
@@ -153,7 +154,8 @@ internal static class CoordinatorTests
         Require(
             request.AcceptLicenses
                 && request.ExpectedPlan == "reviewed-plan"
-                && request.Packages.SequenceEqual(["org.example.tool"]),
+                && request.Packages.SequenceEqual(["org.example.tool"])
+                && request.CloseApplications.SequenceEqual([new string('a', 64)]),
             "Coordinator handoff lost reviewed consent or selection"
         );
         request.Operation = "remove";

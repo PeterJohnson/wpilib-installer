@@ -14,6 +14,7 @@ internal static class RetryTests
             Profile = "java",
             ExpectedPlan = "approved-plan",
             AcceptLicenses = true,
+            CloseApplications = [new string('a', 64)],
             ConfirmCacheCleanup = true,
             UiReport = "report.json",
             UiCommand = "install",
@@ -38,6 +39,7 @@ internal static class RetryTests
         }
         if (
             replay.ExpectedPlan is not null
+            || replay.CloseApplications.Count != 0
             || replay.AcceptLicenses
             || replay.ConfirmCacheCleanup
             || replay.Operation is not null

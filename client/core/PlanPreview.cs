@@ -87,6 +87,7 @@ public static class PlanPreview
             ["operation"] = operation,
             ["plan_id"] = Storage.Hash(Archive.Canonical(binding)),
             ["changes"] = changes,
+            ["running_applications"] = RunningApplications.Describe(root, before, after, selection),
             ["licenses"] = operation is "remove" or "uninstall"
                 ? new JsonArray()
                 : LicenseMetadata.ForReview(after, selection),

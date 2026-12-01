@@ -95,7 +95,59 @@ static class RunningApplicationsTests
             {
                 throw new Exception("The preflight terminated a user application");
             }
-            process.Kill(entireProcessTree: true);
+            var running = RunningApplications.Describe(root, packages, removed, ["tool"]);
+            if (running.Count != 1 || running[0]!["pid"]!.GetValue<int>() != process.Id)
+            {
+                throw new Exception(
+                    "Running application review did not identify the owned process"
+                );
+            }
+            try
+            {
+                RunningApplications
+                    .CloseApproved(
+                        root,
+                        packages,
+                        removed,
+                        ["tool"],
+                        [new string('0', 64)],
+                        _ => { },
+                        CancellationToken.None
+                    )
+                    .GetAwaiter()
+                    .GetResult();
+                throw new Exception("Stale shutdown approval accepted");
+            }
+            catch (IOException) { }
+            if (process.HasExited)
+            {
+                throw new Exception("Unapproved process was closed");
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                RunningApplications
+                    .CloseApproved(
+                        root,
+                        packages,
+                        removed,
+                        ["tool"],
+                        [Files.Text(running[0]!["token"])],
+                        _ => { },
+                        CancellationToken.None
+                    )
+                    .GetAwaiter()
+                    .GetResult();
+                if (!process.HasExited)
+                {
+                    throw new Exception("Approved application did not close");
+                }
+            }
+            else
+            {
+                // This fixture has no GUI window. Windows native acceptance uses
+                // the actual Glass window to exercise WM_CLOSE and continued removal.
+                process.Kill(entireProcessTree: true);
+            }
             if (!process.WaitForExit(5000))
             {
                 throw new Exception("Test process did not exit");

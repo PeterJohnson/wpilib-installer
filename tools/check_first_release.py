@@ -157,6 +157,7 @@ def exercise(args):
         record('fixed-root-compatibility-alias')
     def launch_window(name, command):
         launch = cli('managed-' + name + '-launch', command)
+        closed_by_manager = False
         pid = launch['process_id']; probe = windows if os.name == 'nt' else macos if sys.platform == 'darwin' else linux
         try:
             deadline = time.monotonic() + 60
@@ -177,11 +178,22 @@ def exercise(args):
                         assert cli('running-tool-inventory', 'list')['inventory'] == catalog['versions']
                         assert probe(pid), 'Preflight must leave the user application running'
                         record('running-tool-blocks-removal-without-changes')
+                        removal = cli('review-running-tool-removal', 'plan', '--operation', 'remove', '--package', 'org.wpilib.glass')
+                        approvals = removal['running_applications']
+                        assert len(approvals) == 1 and approvals[0]['pid'] == pid
+                        cli('approved-running-tool-removal', 'remove', '--package', 'org.wpilib.glass',
+                            '--expected-plan', removal['plan_id'], '--close-application', approvals[0]['token'], '--accept-licenses')
+                        closed_by_manager = True
+                        assert not probe(pid), 'Approved tool window remained open'
+                        assert 'org.wpilib.glass' not in cli('after-approved-close', 'list')['inventory']
+                        cli('restore-closed-tool', 'install', '--package', 'org.wpilib.glass', '--accept-licenses')
+                        record('approved-running-tool-shutdown-and-removal')
                     break
                 if time.monotonic() > deadline: raise AssertionError('No managed application window: ' + name)
                 time.sleep(.1)
         finally:
-            stop_editor(pid)
+            if not closed_by_manager:
+                stop_editor(pid)
     for name in ('glass', 'outlineviewer', 'sysid', 'datalogtool', 'wpical', 'elastic', 'advantagescope'):
         launch_window(name, 'launch-' + name)
         verify_installed(root, state['packages']['org.wpilib.' + name])

@@ -27,6 +27,9 @@ internal static class CoordinatorRequest
             ["online"] = request.Online,
             ["cached"] = request.Cached,
             ["accept_licenses"] = request.AcceptLicenses,
+            ["close_applications"] = new JsonArray(
+                request.CloseApplications.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()
+            ),
             ["confirm_recovery"] = request.ConfirmRecovery,
             ["expected_plan"] = request.ExpectedPlan,
         };
@@ -45,6 +48,7 @@ internal static class CoordinatorRequest
             "online",
             "cached",
             "accept_licenses",
+            "close_applications",
             "confirm_recovery",
             "expected_plan",
         };
@@ -89,6 +93,7 @@ internal static class CoordinatorRequest
             Online = message["online"]!.GetValue<bool>(),
             Cached = message["cached"]!.GetValue<bool>(),
             AcceptLicenses = message["accept_licenses"]!.GetValue<bool>(),
+            CloseApplications = Items("close_applications"),
             ConfirmRecovery = message["confirm_recovery"]!.GetValue<bool>(),
             ExpectedPlan = Text("expected_plan"),
         };

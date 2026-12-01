@@ -1,30 +1,40 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
 namespace Wpilib.Installer;
 
-// Best-effort process inspection supplements OS file locking. It never terminates
-// applications and cannot inspect another user's protected processes.
-internal static class RunningApplications
+// Best-effort process inspection supplements OS file locking. Only explicitly
+// approved process identities receive a normal close request. Protected processes
+// and applications that refuse to close remain blockers.
+internal static partial class RunningApplications
 {
-    internal static void RequireClosed(
-        string root,
+    static IEnumerable<string> Changed(
         JsonObject? before,
         JsonObject after,
         IEnumerable<string> selected
-    )
-    {
-        // A dependency already installed at the selected version is not being
-        // replaced. Do not block an extension reinstall on an unchanged JDK.
-        var changed = selected.Where(id =>
+    ) =>
+        selected.Where(id =>
             before?[id] is null
             || after[id] is null
             || !JsonNode.DeepEquals(before[id]?["version"], after[id]?["version"])
             || !JsonNode.DeepEquals(before[id]?["file_records"], after[id]?["file_records"])
         );
-        RequireClosed(root, before, changed);
-    }
+
+    internal static void RequireClosed(
+        string root,
+        JsonObject? before,
+        JsonObject after,
+        IEnumerable<string> selected
+    ) => RequireClosed(root, before, Changed(before, after, selected));
+
+    internal static JsonArray Describe(
+        string root,
+        JsonObject? before,
+        JsonObject after,
+        IEnumerable<string> selected
+    ) => Find(root, before, Changed(before, after, selected));
 
     internal static HashSet<string> Executables(JsonObject? packages, IEnumerable<string> selected)
     {
@@ -65,18 +75,27 @@ internal static class RunningApplications
         return paths;
     }
 
-    internal static void RequireClosed(
-        string root,
-        JsonObject? packages,
-        IEnumerable<string> selected
-    )
+    static string Identity(string root, Process process, string path) =>
+        Storage.Hash(
+            Archive.Canonical(
+                new JsonObject
+                {
+                    ["root"] = Path.GetFullPath(root),
+                    ["pid"] = process.Id,
+                    ["started"] = process.StartTime.ToUniversalTime().Ticks,
+                    ["executable"] = path,
+                }
+            )
+        );
+
+    static JsonArray Find(string root, JsonObject? packages, IEnumerable<string> selected)
     {
         var executables = Executables(packages, selected);
+        var active = new JsonArray();
         if (executables.Count == 0)
         {
-            return;
+            return active;
         }
-        var active = new List<int>();
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -84,22 +103,141 @@ internal static class RunningApplications
                 try
                 {
                     string? path = process.MainModule?.FileName;
-                    if (
-                        path is not null
-                        && executables.Contains(Path.GetRelativePath(root, path).Replace('\\', '/'))
-                    )
+                    string? relative = path is null
+                        ? null
+                        : Path.GetRelativePath(root, path).Replace('\\', '/');
+                    if (relative is not null && executables.Contains(relative))
                     {
-                        active.Add(process.Id);
+                        string ownedPath = executables.First(value =>
+                            string.Equals(
+                                value,
+                                relative,
+                                OperatingSystem.IsWindows()
+                                    ? StringComparison.OrdinalIgnoreCase
+                                    : StringComparison.Ordinal
+                            )
+                        );
+                        string name = packages!
+                            .First(p => p.Value?["file_records"]?[ownedPath] is not null)
+                            .Key;
+                        active.Add(
+                            (JsonNode)
+                                new JsonObject
+                                {
+                                    ["pid"] = process.Id,
+                                    ["name"] = packages![name]?["name"]?.DeepClone()
+                                        ?? JsonValue.Create(name),
+                                    ["path"] = relative,
+                                    ["token"] = Identity(root, process, path!),
+                                }
+                        );
                     }
                 }
-                catch (Win32Exception) { } // Protected processes are outside this inspection's authority.
-                catch (InvalidOperationException) { } // A process may exit during enumeration.
+                catch (Win32Exception) { } // Another user's protected process.
+                catch (InvalidOperationException) { } // Process exited while enumerating.
             }
         }
+        return active;
+    }
+
+    internal static void RequireClosed(
+        string root,
+        JsonObject? packages,
+        IEnumerable<string> selected
+    )
+    {
+        var active = Find(root, packages, selected);
         Archive.Require(
             active.Count == 0,
-            "Close running installed applications and stop Gradle daemons before changing these packages. Process IDs: "
-                + string.Join(", ", active.Order())
+            "Close running installed applications or approve closing them in the change review before continuing. Process IDs: "
+                + string.Join(", ", active.Select(p => p!["pid"]!.GetValue<int>()).Order())
         );
     }
+
+    internal static async Task CloseApproved(
+        string root,
+        JsonObject? before,
+        JsonObject after,
+        IEnumerable<string> selected,
+        IEnumerable<string> approved,
+        Action<string> log,
+        CancellationToken token
+    )
+    {
+        var consent = approved.ToHashSet(StringComparer.Ordinal);
+        Archive.Require(
+            consent.Count <= 256
+                && consent.All(value =>
+                    value.Length == 64
+                    && value.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f')
+                ),
+            "Invalid application shutdown approval"
+        );
+        var active = Describe(root, before, after, selected);
+        // No process is touched if any affected application lacks current consent.
+        Archive.Require(
+            active.All(p => consent.Contains(Files.Text(p!["token"]))),
+            "Close running installed applications or review and approve closing them before continuing."
+        );
+        foreach (var entry in active)
+        {
+            token.ThrowIfCancellationRequested();
+            Process process;
+            try
+            {
+                process = Process.GetProcessById(entry!["pid"]!.GetValue<int>());
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+            using (process)
+            {
+                try
+                {
+                    if (process.HasExited)
+                    {
+                        continue;
+                    }
+                    string? path = process.MainModule?.FileName;
+                    Archive.Require(
+                        path is not null
+                            && Identity(root, process, path) == Files.Text(entry!["token"]),
+                        "A running application changed. Review a new plan before closing it."
+                    );
+                    log("Closing " + Files.Text(entry!["name"]) + " (process " + process.Id + ")…");
+                    if (OperatingSystem.IsWindows())
+                    {
+                        Archive.Require(
+                            process.CloseMainWindow(),
+                            "This application has no window that can be closed. Stop it manually before retrying: "
+                                + Files.Text(entry["name"])
+                        );
+                    }
+                    else if (Signal(process.Id, 15) != 0 && Marshal.GetLastPInvokeError() != 3)
+                    {
+                        throw new Win32Exception(Marshal.GetLastPInvokeError());
+                    }
+                    try
+                    {
+                        await process
+                            .WaitForExitAsync(token)
+                            .WaitAsync(TimeSpan.FromSeconds(15), token);
+                    }
+                    catch (TimeoutException)
+                    {
+                        throw new IOException(
+                            "The application is still running. Save your work, close it, and retry: "
+                                + Files.Text(entry["name"])
+                        );
+                    }
+                }
+                catch (InvalidOperationException) when (process.HasExited) { }
+            }
+        }
+        RequireClosed(root, before, after, selected);
+    }
+
+    [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static partial int Signal(int pid, int signal);
 }

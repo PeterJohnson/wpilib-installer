@@ -37,10 +37,13 @@ verified launch commands.
 
 Before changing installed packages, the manager checks for running executables
 owned by the affected components and rechecks immediately before Qt starts.
-Changing a language extension also checks the installed editor. A detected process
-blocks the operation with guidance to close it; the manager never terminates user
-applications. This inspection is limited to processes the OS allows the current
-user to inspect, and supplements the OS's file-locking behavior.
+Changing a language extension also checks the installed editor. The review lists
+running applications and offers an unchecked option to close them. Only the exact
+approved process identities receive normal shutdown requests; an application that
+stays open blocks mutation. Retry clears this approval. CLI users can approve the
+preview's tokens with repeated `--close-application TOKEN` arguments. This
+inspection is limited to processes the OS allows the current user to inspect,
+and supplements the OS's file-locking behavior. See the [shutdown contract](../docs/client.md#closing-applications-before-package-changes).
 
 Install, update, removal and uninstall run in a private copy of the same application.
 If the front end exits during preparation, the operation stops before changing

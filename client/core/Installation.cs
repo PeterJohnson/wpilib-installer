@@ -18,6 +18,7 @@ public sealed class Request
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
     public bool ConfirmRecovery { get; set; }
+    public List<string> CloseApplications { get; set; } = [];
     public string? NetworkSettingsPath { get; set; }
     public string? ProxyUsername { get; set; }
     public string? ProxyPasswordEnvironment { get; set; }
@@ -58,6 +59,9 @@ public sealed class Request
                 case "--maintenance-action":
                     Archive.Require(r.MaintenanceAction is null, "Duplicate maintenance action");
                     r.MaintenanceAction = Value();
+                    break;
+                case "--close-application":
+                    r.CloseApplications.Add(Value());
                     break;
                 case "--command":
                     r.Command = Value();
@@ -138,6 +142,7 @@ public sealed class Request
                     && !r.Online
                     && !r.Cached
                     && !r.AcceptLicenses
+                    && r.CloseApplications.Count == 0
                     && !r.ConfirmRecovery
                     && !r.ConfirmCacheCleanup,
                 "Maintenance entry requires an absolute installation root and no operation or consent options"
@@ -282,6 +287,11 @@ public static class Installation
                             or "clean-cache"
                             or "recover",
             "--expected-plan requires a modifying operation"
+        );
+        Archive.Require(
+            request.CloseApplications.Count == 0
+                || !preview && command is "install" or "update" or "remove" or "uninstall",
+            "Application shutdown approval requires a package change"
         );
         var source = Source();
         using var mirrors = PackageMirrors.Begin(source, log);
@@ -521,6 +531,15 @@ public static class Installation
             PlanPreview.RequireApproval(removalPlan, request.ExpectedPlan);
             Archive.Require(request.AcceptLicenses, "Confirm removal with --accept-licenses");
             DiskSpace.RequireEnough(removalPlan["storage"]!.AsObject());
+            await RunningApplications.CloseApproved(
+                root,
+                before,
+                remaining,
+                selected,
+                request.CloseApplications,
+                log,
+                cancellationToken
+            );
             using var journal = OperationJournal.Prepare(
                 root,
                 Binding(source),
@@ -895,6 +914,15 @@ public static class Installation
                     retainBundle: retainBundle,
                     token: cancellationToken
                 )
+            );
+            await RunningApplications.CloseApproved(
+                root,
+                before,
+                planned,
+                selected,
+                request.CloseApplications,
+                log,
+                cancellationToken
             );
             log("Staging interrupted-operation recovery data…");
             using var stagingTimer = new OperationTiming(log, "recovery.stage");

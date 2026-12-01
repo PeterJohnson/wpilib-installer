@@ -818,6 +818,47 @@ internal sealed class ManagerWindow : Window
             result = new JsonObject { ["status"] = "ok" };
             return;
         }
+        if (command == "running-review-check" && initial.UiReport is not null)
+        {
+            var plan = new JsonObject
+            {
+                ["operation"] = "uninstall",
+                ["installation"] = folder.Text,
+                ["selected_payload_bytes"] = 0L,
+                ["payload_sizes_complete"] = true,
+                ["changes"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["action"] = "remove",
+                        ["name"] = "Glass",
+                        ["installed"] = "2027.0.8",
+                    }
+                ),
+                ["licenses"] = new JsonArray(),
+                ["running_applications"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["name"] = "Glass",
+                        ["pid"] = 1234,
+                        ["token"] = new string('a', 64),
+                    },
+                    new JsonObject
+                    {
+                        ["name"] = "Visual Studio Code",
+                        ["pid"] = 5678,
+                        ["token"] = new string('b', 64),
+                    }
+                ),
+            };
+            bool approved = await new OperationReviewWindow(
+                plan,
+                false,
+                initial.UiReport
+            ).ShowDialog<bool>(this);
+            Archive.Require(!approved, "UI fixture authorized application shutdown");
+            result = new JsonObject { ["status"] = "ok", ["cancelled"] = true };
+            return;
+        }
         if (command == "wizard-check" && initial.UiReport is not null)
         {
             Archive.Require(
@@ -1188,6 +1229,7 @@ internal sealed class ManagerWindow : Window
                     }
                     req.AcceptLicenses =
                         command is "remove" or "uninstall" || review.AcceptLicenses;
+                    req.CloseApplications = review.CloseApplications;
                     req.ExpectedPlan = Files.Text(plan["plan_id"]);
                     status.Text = T("Applying approved package changes…");
                 }

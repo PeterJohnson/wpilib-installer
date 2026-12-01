@@ -122,9 +122,12 @@ and verifies the package-owned launch inputs. Final platform/accessibility
 acceptance remains open. Per-user Linux/Windows application entries and a macOS
 manager alias are implemented with ownership receipts and independent retry;
 focused ownership/interruption and real Linux desktop-launch contracts pass.
-Running-application preflight refuses replacement/removal of affected executables
-without stopping them; unchanged dependencies do not block unrelated operations.
-The final native/platform checks for these additions remain pending.
+Running-application preflight lists affected processes in the change review.
+The user can approve closing those exact processes; approval is never preselected
+or retained by Retry. Windows requests normal window closure, and Unix sends
+SIGTERM. Applications that remain open block mutation; there is no force kill.
+Unchanged dependencies do not block unrelated operations. Local native shortcut
+acceptance passes; final native/platform checks for shutdown consent remain pending.
 
 ### Combined catalog acceptance
 
@@ -145,7 +148,7 @@ fixed-root discovery, native editor launch, extension activation, generated offl
 Java/C++ wrapper builds, both language servers’ definition lookup, seven native
 tool launches and retained maintenance on
 four hosts. This explicit milestone gate supplements the individual recipe suites;
-adding the workflow is not evidence that its matrix passed. All 19 local Linux combined checks pass with external networking disabled,
+adding the workflow is not evidence that its matrix passed. All 21 local Linux combined checks pass with external networking disabled,
 including all 24 installed components, seven native tool windows, managed
 extension activation and tool discovery, Java/C++ wrapper builds, Java classpath
 lookup and both languages’ WPILib definition lookup, retained extension
