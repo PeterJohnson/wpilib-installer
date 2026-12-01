@@ -32,7 +32,10 @@ def check(args):
     config = json.loads((fixture / 'online-fixture.json').read_bytes())
     source = json.loads((fixture / 'online-source.json').read_bytes())
     home = Path(config['home'])
-    origin = home / 'store'
+    origin = work / 'origin'
+    fixture_store = home / 'store'
+    shutil.copytree(fixture_store, origin, ignore=lambda directory, names:
+        ['manager'] if Path(directory) == fixture_store / source['target'] else [])
     store = DirectoryStore(origin / source['target'] / 'manager')
     keys = {role: [home / 'keys/manager-tuf' / (role + '.pem')] for role in ROLES}
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'WPILIB_PROXY'))}
@@ -140,7 +143,7 @@ def check(args):
         plan = cli('review-next-manager-version', 'check-manager-update', '--online', app=app_path(root))
         prepared = cli('prepare-next-manager-version', 'prepare-manager-update', '--expected-plan', plan['plan_id'], '--confirm-manager-update', app=app_path(root))
         staged = Path(prepared['candidate_application'])
-        cli('older-media-maintains-packages-without-manager-downgrade', 'install', '--bundle', candidate_bundle, '--package', 'org.wpilib.elastic', '--accept-licenses')
+        cli('older-media-maintains-packages-without-manager-downgrade', 'update', '--bundle', candidate_bundle, '--package', 'org.wpilib.elastic', '--accept-licenses')
         assert digest(app_path(root)) == first['entrypoint']['sha256'] and json.loads(state_path.read_bytes())['manager_release'] == first
         cli('package-change-invalidates-manager-consent', 'update-manager', '--cached', '--expected-plan', plan['plan_id'], '--confirm-manager-update', app=staged, ok=False)
         plan = cli('review-manager-again-after-package-change', 'check-manager-update', '--cached', app=app_path(root))
@@ -158,6 +161,11 @@ def check(args):
             time.sleep(.2)
         value = json.loads(report.read_bytes())
         assert value.get('status') != 'error' and not value.get('error'), value
+        assert value['native_window'] and value['actions_visible'] and value['status_visible'], value
+        assert value['result']['status'] == 'ok' and value['catalog_kind'] == 'installed', value
+        for suffix in ('.compact.json', '.compact-details.json'):
+            frame = json.loads(report.with_suffix(suffix).read_bytes())
+            assert frame['native_window'] and frame['actions_visible'] and frame['status_visible'], frame
         assert digest(app_path(root)) == second['entrypoint']['sha256'] != first['entrypoint']['sha256']
         assert json.loads(state_path.read_bytes())['manager_release'] == second
         assert not requests, requests

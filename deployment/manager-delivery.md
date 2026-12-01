@@ -75,10 +75,12 @@ with the disposable loopback fixture policy; protected manager publication rejec
 that policy. Windows does not require Authenticode in this milestone.
 
 Managed recovery/process-identity contracts and normal/minimum-size review checks
-pass locally. `check_manager_update.py` and the native CI matrix now cover two
+pass locally. Fourteen Linux NativeAOT checks pass at application revision
+`64742d6`, including the restarted retained GUI at normal and minimum sizes, with
+external networking disabled. `check_manager_update.py` and the native CI matrix cover two
 distinct executable fixture variants, approved replacement, old-media maintenance,
 stale consent, rollback rejection and retained GUI restart. Those native gates
-must pass before claiming implementation acceptance; real macOS signing,
+must pass on the final code before claiming cross-platform acceptance; real macOS signing,
 quarantine, production endpoints and release approval remain separate.
 
 For CLI maintenance, review `--command check-manager-update --root ROOT`, then use

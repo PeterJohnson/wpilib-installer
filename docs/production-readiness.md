@@ -217,8 +217,9 @@ keys, not production endpoint or client self-update acceptance. See the
 [manager delivery contract](../deployment/manager-delivery.md).
 The client-side update review, authenticated staging, restart handoff and journaled
 replacement are now implemented. Managed interruption/recovery and process-wait
-checks pass; native replacement/restart acceptance is being added to the final
-matrix. This is not yet a cross-platform self-update acceptance claim.
+checks pass, along with 14 network-isolated Linux NativeAOT replacement/restart
+checks at `64742d6`. The native CI matrix now includes those checks on all four
+targets. This is not yet a cross-platform self-update acceptance claim.
 
 ## Established capabilities
 
