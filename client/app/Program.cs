@@ -16,6 +16,7 @@ using Wpilib.Installer;
 internal static class Program
 {
     public static Request Request = new();
+    public static ManagerRestartRequest? ManagerRestart;
 
     [STAThread]
     public static int Main(string[] args)
@@ -49,7 +50,19 @@ internal static class Program
             {
                 return Commands.Run(args).GetAwaiter().GetResult();
             }
-            Request = Request.Parse(args);
+            if (args.FirstOrDefault() == "--manager-update-handoff")
+            {
+                ManagerRestart = ManagerHandoff.Parse(args);
+                Request = new Request
+                {
+                    Root = ManagerRestart.Root,
+                    UiReport = ManagerRestart.Report,
+                };
+            }
+            else
+            {
+                Request = Request.Parse(args);
+            }
             NetworkTransport.Initialize(
                 Request.NetworkSettingsPath,
                 Request.ProxyUsername,
@@ -102,7 +115,9 @@ internal sealed class ManagerApp : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             UiContrast.Initialize(this, Program.Request.UiTestContrast);
-            desktop.MainWindow = new ManagerWindow(Program.Request);
+            desktop.MainWindow = Program.ManagerRestart is { } restart
+                ? new ManagerRestartWindow(restart)
+                : new ManagerWindow(Program.Request);
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -376,6 +391,7 @@ internal sealed class ManagerWindow : Window
                 (T("Clean download cache…"), "clean-cache"),
                 (T("Installed packages"), "list"),
                 (T("Recover interrupted operation…"), "recover"),
+                (T("Update manager…"), "manager-update"),
             }
         )
         {
@@ -962,6 +978,22 @@ internal sealed class ManagerWindow : Window
                 ["wizard_combinations"] = 8,
                 ["customization_preserved"] = true,
             };
+            return;
+        }
+        if (
+            command == "manager-update"
+            || command == "manager-update-review-check" && initial.UiReport is not null
+        )
+        {
+            bool handedOff = await new ManagerUpdateWindow(
+                folder.Text ?? initial.Root,
+                initial.UiReport
+            ).ShowDialog<bool>(this);
+            result = new JsonObject { ["status"] = "ok", ["handed_off"] = handedOff };
+            if (handedOff)
+            {
+                Close();
+            }
             return;
         }
         if (command == "network-settings")

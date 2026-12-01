@@ -5,7 +5,13 @@ namespace Wpilib.Installer;
 internal static class CoordinatorRequest
 {
     public static bool NeedsCoordinator(Request request) =>
-        request.Command is "install" or "update" or "remove" or "uninstall" or "recover";
+        request.Command
+            is "install"
+                or "update"
+                or "remove"
+                or "uninstall"
+                or "recover"
+                or "update-manager";
 
     public static JsonObject Encode(Request request)
     {
@@ -31,6 +37,7 @@ internal static class CoordinatorRequest
                 request.CloseApplications.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()
             ),
             ["confirm_recovery"] = request.ConfirmRecovery,
+            ["confirm_manager_update"] = request.ConfirmManagerUpdate,
             ["expected_plan"] = request.ExpectedPlan,
         };
     }
@@ -50,6 +57,7 @@ internal static class CoordinatorRequest
             "accept_licenses",
             "close_applications",
             "confirm_recovery",
+            "confirm_manager_update",
             "expected_plan",
         };
         Archive.Require(
@@ -95,6 +103,7 @@ internal static class CoordinatorRequest
             AcceptLicenses = message["accept_licenses"]!.GetValue<bool>(),
             CloseApplications = Items("close_applications"),
             ConfirmRecovery = message["confirm_recovery"]!.GetValue<bool>(),
+            ConfirmManagerUpdate = message["confirm_manager_update"]!.GetValue<bool>(),
             ExpectedPlan = Text("expected_plan"),
         };
         Archive.Require(NeedsCoordinator(request), "Unsupported private coordinator operation");

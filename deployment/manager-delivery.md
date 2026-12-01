@@ -55,6 +55,34 @@ platform-signing declaration, exact archive bytes and a fixed extraction layout.
 Managed and Linux NativeAOT interoperation tests exercise real TUF signatures,
 expiry, rollback rejection, changed downloads and cache re-verification using inert
 fixture executables. These tests never execute a candidate and do not establish
-platform signature or replacement acceptance. User-facing restart/handoff, atomic
-replacement and recovery remain implementation work; this is not yet a working
-self-update flow.
+platform signature or replacement acceptance.
+
+The client now includes an **Update manager…** review, followed by an explicitly
+approved download and restart. It verifies the complete staged layout again before
+execution, waits for the original frontend's exact process identity to exit, and
+uses a private coordinator to commit only manager assets and release state.
+The handoff uses currently valid cached metadata, without forwarding session proxy
+credentials across restart. Changes to the installation or release invalidate the
+review. Package maintenance preserves the manager release and cannot replace it
+with older installation media. The installed release is also a rollback floor if
+the download cache is removed.
+
+Replacement uses the existing operation journal, including explicit recovery of
+interrupted commits. macOS swaps the complete bundle using `renamex_np(RENAME_SWAP)`;
+unsupported volumes fail without a non-atomic fallback. The new app must pass
+codesign and Gatekeeper checks before execution. Ad-hoc signatures are allowed only
+with the disposable loopback fixture policy; protected manager publication rejects
+that policy. Windows does not require Authenticode in this milestone.
+
+Managed recovery/process-identity contracts and normal/minimum-size review checks
+pass locally. `check_manager_update.py` and the native CI matrix now cover two
+distinct executable fixture variants, approved replacement, old-media maintenance,
+stale consent, rollback rejection and retained GUI restart. Those native gates
+must pass before claiming implementation acceptance; real macOS signing,
+quarantine, production endpoints and release approval remain separate.
+
+For CLI maintenance, review `--command check-manager-update --root ROOT`, then use
+`--command prepare-manager-update --root ROOT --expected-plan PLAN --confirm-manager-update`.
+This returns the authenticated candidate path. The normal GUI handles shutdown,
+candidate handoff and restart. `update-manager` is an internal coordinated apply
+operation and refuses to run from an older or unverified application path.

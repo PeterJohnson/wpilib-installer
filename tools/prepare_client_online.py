@@ -56,6 +56,8 @@ def online(work, ifw, real=False, port=18765, roots=1030, https=False, mirrors=F
     source['tuf'] = trust
     source['url'] = base + '/registry/registry.json'
     source['allow_loopback_http'] = True
+    source['client_updates'] = demo_trust(home / 'keys/manager-tuf',
+        'manager-' + target, base + '/manager/tuf')
     shutil.rmtree(origin / 'registry')
     shutil.copytree(home / 'long-history/origin', origin / 'registry')
     keygen(home / 'keys/renewed-archive.pem')

@@ -307,6 +307,68 @@ internal static partial class ManagerUpdates
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
+    internal static void VerifyStaged(
+        JsonObject source,
+        JsonObject release,
+        string archive,
+        string destination,
+        CancellationToken token = default
+    )
+    {
+        // Reconstruct the small fixed public layout from the authenticated ZIP.
+        // No writable cache receipt can authorize a new executable or companion.
+        using var reference = new Workspace();
+        string expected = Path.Combine(reference.Path, "manager");
+        _ = Stage(source, release, archive, expected, token);
+        RecoveryFiles.Directory(destination);
+        Archive.Require(Directory.Exists(destination), "Missing staged manager");
+        var files = Directory
+            .EnumerateFiles(expected, "*", SearchOption.AllDirectories)
+            .ToDictionary(
+                path => Path.GetRelativePath(expected, path).Replace('\\', '/'),
+                path => RecoveryFiles.Record(path, token)!,
+                StringComparer.Ordinal
+            );
+        var directories = Directory
+            .EnumerateDirectories(expected, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(expected, path).Replace('\\', '/'))
+            .ToHashSet(StringComparer.Ordinal);
+        var pending = new Queue<string>();
+        pending.Enqueue(destination);
+        int found = 0;
+        while (pending.TryDequeue(out string? directory))
+        {
+            foreach (string path in Directory.EnumerateFileSystemEntries(directory))
+            {
+                token.ThrowIfCancellationRequested();
+                string relative = Path.GetRelativePath(destination, path).Replace('\\', '/');
+                var attributes = File.GetAttributes(path);
+                Archive.Require(
+                    (attributes & FileAttributes.ReparsePoint) == 0,
+                    "Staged manager contains a link or reparse point"
+                );
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    Archive.Require(
+                        directories.Contains(relative),
+                        "Unexpected staged manager directory"
+                    );
+                    pending.Enqueue(path);
+                }
+                else
+                {
+                    Archive.Require(
+                        files.TryGetValue(relative, out var record)
+                            && JsonNode.DeepEquals(record, RecoveryFiles.Record(path, token)),
+                        "Staged manager differs from its authenticated archive"
+                    );
+                    found++;
+                }
+            }
+        }
+        Archive.Require(found == files.Count, "Incomplete staged manager");
+    }
+
     [GeneratedRegex(
         @"\A[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?\z",
         RegexOptions.CultureInvariant

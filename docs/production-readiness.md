@@ -215,6 +215,10 @@ bytes in two disposable stores, and renewed metadata without changing that
 release. This establishes the build/acceptance/publication binding with fixture
 keys, not production endpoint or client self-update acceptance. See the
 [manager delivery contract](../deployment/manager-delivery.md).
+The client-side update review, authenticated staging, restart handoff and journaled
+replacement are now implemented. Managed interruption/recovery and process-wait
+checks pass; native replacement/restart acceptance is being added to the final
+matrix. This is not yet a cross-platform self-update acceptance claim.
 
 ## Established capabilities
 

@@ -69,6 +69,16 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
           if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
           python -u tools/check_client_mirrors.py --app "$app" --fixture build/online-fixture --work build/online-fixture/mirrors --report build/online-fixture/mirrors-report.json
+      - name: Native authenticated manager replacement and restart
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          app=build/online-fixture/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python -u tools/check_manager_update.py --app "$app" --fixture build/online-fixture --work build/online-fixture/manager-update --report build/online-fixture/manager-update-report.json
       - name: Verify private Qt ownership after manager termination
         timeout-minutes: 3
         run: python tools/check_worker_lease.py --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/online-fixture/assets --work build/online-fixture/worker-lease --report build/online-fixture/worker-lease-report.json

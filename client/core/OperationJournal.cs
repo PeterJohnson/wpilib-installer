@@ -120,7 +120,12 @@ internal sealed class OperationJournal : IDisposable
         DurableFile.DirectoryBarrier(Path.GetDirectoryName(path)!);
     }
 
-    static void Copy(string source, string destination, JsonNode record, CancellationToken token)
+    internal static void Copy(
+        string source,
+        string destination,
+        JsonNode record,
+        CancellationToken token
+    )
     {
         EnsureDirectory(Path.GetDirectoryName(destination)!);
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".copy";
@@ -258,10 +263,18 @@ internal sealed class OperationJournal : IDisposable
                     ["before"] = RecoveryFiles.Record(journal.Target(name)),
                 };
             }
-            if (command is "install" or "update")
+            if (command is "install" or "update" or "update-manager")
             {
-                Stage("application", Installation.PublicApplication);
-                if (OperatingSystem.IsMacOS())
+                // Package publishers cannot advance or downgrade manager code.
+                // Once self-updated, only the independent manager path replaces it.
+                if (command == "update-manager" || before?[ManagerMaintenance.StateKey] is null)
+                {
+                    Stage("application", Installation.PublicApplication);
+                }
+                if (
+                    OperatingSystem.IsMacOS()
+                    && (command == "update-manager" || before?[ManagerMaintenance.StateKey] is null)
+                )
                     foreach (
                         var (name, source) in MacManagerAssets.Collect(
                             Installation.PublicApplication,
@@ -277,6 +290,26 @@ internal sealed class OperationJournal : IDisposable
                             == journal.BundleHash(),
                         "Recovery bundle differs from authenticated media"
                     );
+                }
+            }
+            if (command == "update-manager")
+            {
+                ManagerMaintenance.RequireStateChange(before, after, selected, bundle);
+                Archive.Require(
+                    JsonNode.DeepEquals(
+                        plan,
+                        ManagerMaintenance.Plan(
+                            root,
+                            before!,
+                            after[ManagerMaintenance.StateKey]!.AsObject(),
+                            intent["assets"]!["application"]!["before"]
+                        )
+                    ),
+                    "Manager update differs from its reviewed plan"
+                );
+                if (OperatingSystem.IsMacOS())
+                {
+                    ManagerBundle.Prepare(root, staging, intent["assets"]!.AsObject(), token);
                 }
             }
             var snapshotPaths = RecoverySnapshot.Paths(
@@ -417,6 +450,10 @@ internal sealed class OperationJournal : IDisposable
     public void Commit()
     {
         VerifyCompletion();
+        if (OperatingSystem.IsMacOS() && Files.Text(intent["command"]) == "update-manager")
+        {
+            ManagerBundle.Commit(root, directory, intent["assets"]!.AsObject());
+        }
         foreach (var (name, asset) in intent["assets"]!.AsObject())
         {
             var record = asset!["record"]!;
@@ -455,6 +492,15 @@ internal sealed class OperationJournal : IDisposable
     static void RemoveKnown(string directory, string? snapshotHash = null)
     {
         RecoveryFiles.Directory(directory);
+        if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                ManagerBundle.RemoveStaged(directory);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         if (snapshotHash is not null)
         {
             try
@@ -529,7 +575,8 @@ internal sealed class OperationJournal : IDisposable
                     is "install"
                         or "update"
                         or "remove"
-                        or "uninstall",
+                        or "uninstall"
+                        or "update-manager",
             "Operation record belongs to a different installation or trust scope"
         );
         Archive.Require(
@@ -554,14 +601,26 @@ internal sealed class OperationJournal : IDisposable
             "Staged state has another trust scope"
         );
         var journal = new OperationJournal(root, location, intent, before, after);
-        var plan = PlanPreview.Create(
-            root,
-            Files.Text(intent["command"]),
-            journal.BeforePackages,
-            journal.AfterPackages,
-            journal.Selected,
-            after["registry"]
-        );
+        if (Files.Text(intent["command"]) == "update-manager")
+        {
+            ManagerMaintenance.RequireStateChange(before, after, journal.Selected, null);
+        }
+        var plan =
+            Files.Text(intent["command"]) == "update-manager"
+                ? ManagerMaintenance.Plan(
+                    root,
+                    before!,
+                    after[ManagerMaintenance.StateKey]!.AsObject(),
+                    intent["assets"]!["application"]!["before"]
+                )
+                : PlanPreview.Create(
+                    root,
+                    Files.Text(intent["command"]),
+                    journal.BeforePackages,
+                    journal.AfterPackages,
+                    journal.Selected,
+                    after["registry"]
+                );
         Archive.Require(
             Files.Text(plan["plan_id"]) == Files.Text(intent["plan_id"]),
             "Staged state differs from the approved plan"

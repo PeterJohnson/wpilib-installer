@@ -866,6 +866,158 @@ internal static class OperationJournalTests
         );
     }
 
+    static void VerifyManagerReplacementRecovery()
+    {
+        foreach (
+            string interruption in new[]
+            {
+                "completed",
+                OperatingSystem.IsMacOS() ? "manager-bundle-swapped" : "saved-application",
+                "state-saved",
+            }
+        )
+        {
+            using var fixture = new Fixture();
+            using (var install = fixture.Prepare())
+            {
+                install.Start();
+                fixture.QtFinished();
+                install.Complete();
+                install.Commit();
+            }
+            File.WriteAllText(fixture.Application, "new independently authenticated manager");
+            if (OperatingSystem.IsMacOS())
+            {
+                foreach (
+                    var (_, source) in MacManagerAssets.Collect(fixture.Application, fixture.Root)
+                )
+                {
+                    File.WriteAllText(source, "updated manager companion");
+                }
+            }
+            var release = new JsonObject
+            {
+                ["version"] = "2027.0.0-alpha.8",
+                ["sequence"] = 2L,
+                ["entrypoint"] = new JsonObject
+                {
+                    ["sha256"] = RecoveryFiles.Record(fixture.Application)!["sha256"]!.DeepClone(),
+                },
+            };
+            var after = fixture.State.DeepClone().AsObject();
+            after[ManagerMaintenance.StateKey] = release.DeepClone();
+            var plan = ManagerMaintenance.Plan(
+                fixture.Root,
+                fixture.State,
+                release,
+                RecoveryFiles.Record(Installation.AppPath(fixture.Root))
+            );
+            using (
+                var journal = OperationJournal.Prepare(
+                    fixture.Root,
+                    Binding,
+                    "update-manager",
+                    plan,
+                    fixture.State,
+                    after,
+                    new HashSet<string>(),
+                    null,
+                    CancellationToken.None
+                )
+            )
+            {
+                OperationJournal.Checkpoint = point =>
+                {
+                    if (point == interruption)
+                    {
+                        throw new IOException("Fixture manager replacement interruption");
+                    }
+                };
+                Reject(() =>
+                {
+                    journal.Start();
+                    journal.Complete();
+                    journal.Commit();
+                });
+                OperationJournal.Checkpoint = null;
+            }
+            fixture.State[ManagerMaintenance.StateKey] = release.DeepClone();
+            fixture.Recover();
+            Require(
+                JsonNode.DeepEquals(
+                    RecoveryFiles.Record(fixture.Application),
+                    RecoveryFiles.Record(Installation.AppPath(fixture.Root))
+                ),
+                "Manager replacement recovery did not retain the approved application"
+            );
+            Require(
+                File.ReadAllText(Path.Combine(fixture.Root, "payload.txt")) == "new",
+                "Manager replacement changed installed packages"
+            );
+        }
+    }
+
+    static void VerifyUpdatedManagerPreserved()
+    {
+        using var fixture = new Fixture();
+        using (var journal = fixture.Prepare())
+        {
+            journal.Start();
+            fixture.QtFinished();
+            journal.Complete();
+            journal.Commit();
+        }
+        var installedApplication = Installation.AppPath(fixture.Root);
+        var managerRecord = RecoveryFiles.Record(installedApplication);
+        var companionRecords = OperatingSystem.IsMacOS()
+            ? MacManagerAssets
+                .Collect(installedApplication, fixture.Root)
+                .ToDictionary(pair => pair.Key, pair => RecoveryFiles.Record(pair.Value))
+            : [];
+        fixture.State[ManagerMaintenance.StateKey] = new JsonObject
+        {
+            ["version"] = "2027.0.0-alpha.8",
+            ["sequence"] = 2L,
+        };
+        File.WriteAllText(fixture.Application, "different older installation media");
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (var (_, source) in MacManagerAssets.Collect(fixture.Application, fixture.Root))
+            {
+                File.WriteAllText(source, "older bundle companion");
+            }
+        }
+        using (var journal = fixture.PrepareExisting())
+        {
+            journal.Start();
+            journal.Complete();
+            journal.Commit();
+        }
+        Require(
+            JsonNode.DeepEquals(RecoveryFiles.Record(installedApplication), managerRecord),
+            "Package maintenance replaced a separately updated manager with older media"
+        );
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (
+                var (name, source) in MacManagerAssets.Collect(installedApplication, fixture.Root)
+            )
+            {
+                Require(
+                    JsonNode.DeepEquals(RecoveryFiles.Record(source), companionRecords[name]),
+                    "Package maintenance replaced an updated manager bundle companion"
+                );
+            }
+        }
+        Require(
+            JsonNode.DeepEquals(
+                InstallationState.Read(Path.Combine(fixture.Root, ".wpilib-manager.json")),
+                fixture.State
+            ),
+            "Package maintenance lost the installed manager release"
+        );
+    }
+
     public static void Run()
     {
         if (OperatingSystem.IsWindows())
@@ -876,6 +1028,8 @@ internal static class OperationJournalTests
         }
         VerifySnapshots();
         VerifyOriginalStateRecovery();
+        VerifyManagerReplacementRecovery();
+        VerifyUpdatedManagerPreserved();
         using (var fixture = new Fixture())
         {
             using (var journal = fixture.Prepare())

@@ -241,6 +241,10 @@ def main():
         return
     source = json.loads(contained(args.root, config["source"]).read_text())
     validate_source(source)
+    if args.command in ('manager', 'manager-renew') and (source.get('allow_loopback_http') or any(
+            not source.get(name, {}).get('url', '').startswith('https://')
+            for name in ('tuf', 'client_updates'))):
+        raise ValueError('Production manager delivery requires HTTPS trust feeds and no loopback exception')
     if "tuf" not in source:
         raise ValueError("CI requires a TUF registry bootstrap; legacy fixtures cannot be published")
     storage = config["storage"]

@@ -64,6 +64,9 @@ try
     };
     // Retain this public executable for maintenance, never the temporary private client.
     command.Environment["WPILIB_MANAGER_APPLICATION"] = Environment.ProcessPath!;
+    command.Environment["WPILIB_MANAGER_LAUNCHER_PID"] = Environment.ProcessId.ToString(
+        System.Globalization.CultureInfo.InvariantCulture
+    );
     if (OperatingSystem.IsLinux())
     {
         var paths = root;

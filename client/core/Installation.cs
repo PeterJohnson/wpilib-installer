@@ -18,6 +18,7 @@ public sealed class Request
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
     public bool ConfirmRecovery { get; set; }
+    public bool ConfirmManagerUpdate { get; set; }
     public List<string> CloseApplications { get; set; } = [];
     public string? NetworkSettingsPath { get; set; }
     public string? ProxyUsername { get; set; }
@@ -97,6 +98,9 @@ public sealed class Request
                 case "--confirm-recovery":
                     r.ConfirmRecovery = true;
                     break;
+                case "--confirm-manager-update":
+                    r.ConfirmManagerUpdate = true;
+                    break;
                 case "--confirm-cache-cleanup":
                     r.ConfirmCacheCleanup = true;
                     break;
@@ -144,6 +148,7 @@ public sealed class Request
                     && !r.AcceptLicenses
                     && r.CloseApplications.Count == 0
                     && !r.ConfirmRecovery
+                    && !r.ConfirmManagerUpdate
                     && !r.ConfirmCacheCleanup,
                 "Maintenance entry requires an absolute installation root and no operation or consent options"
             );
@@ -285,7 +290,9 @@ public static class Installation
                             or "remove"
                             or "uninstall"
                             or "clean-cache"
-                            or "recover",
+                            or "recover"
+                            or "prepare-manager-update"
+                            or "update-manager",
             "--expected-plan requires a modifying operation"
         );
         Archive.Require(
@@ -294,6 +301,11 @@ public static class Installation
             "Application shutdown approval requires a package change"
         );
         var source = Source();
+        Archive.Require(
+            !request.ConfirmManagerUpdate
+                || command is "prepare-manager-update" or "update-manager",
+            "Manager update approval requires a manager update operation"
+        );
         using var mirrors = PackageMirrors.Begin(source, log);
         Archive.Require(
             Files.Text(source["target"]) == Target,
@@ -348,6 +360,15 @@ public static class Installation
             installed.Count == 0 || state is not null,
             "Remove the unmanaged Qt installation from this folder before installing"
         );
+        if (command is "check-manager-update" or "prepare-manager-update" or "update-manager")
+        {
+            Archive.Require(
+                state is not null,
+                "Install workloads before updating the retained manager"
+            );
+            _ = InstalledRecords(state, installed);
+            return await ManagerMaintenance.Execute(request, root, source, state!, log, control);
+        }
         if (command == "refresh-shortcuts")
         {
             Archive.Require(state is not null, "No managed installation");
@@ -806,6 +827,12 @@ public static class Installation
                 ),
                 ["packages"] = planned,
             };
+            // Workload maintenance must not forget a separately authenticated
+            // manager update or let older installation media replace that manager.
+            if (state?[ManagerMaintenance.StateKey] is { } managerRelease)
+            {
+                next[ManagerMaintenance.StateKey] = managerRelease.DeepClone();
+            }
             if (
                 InstallationCompatibilityLink.Plan(
                     root,

@@ -70,6 +70,40 @@ static class RunningApplicationsTests
             {
                 throw new Exception("Test process exited prematurely");
             }
+            var handoff = new ManagerRestartRequest(
+                root,
+                new string('a', 64),
+                process.Id,
+                RunningApplications.StartIdentity(process)
+            );
+            using var handoffCancellation = new CancellationTokenSource();
+            var cancelledWait = ManagerHandoff.WaitForPrevious(handoff, handoffCancellation.Token);
+            if (cancelledWait.IsCompleted)
+            {
+                throw new Exception("Manager handoff did not wait for the original live process");
+            }
+            handoffCancellation.Cancel();
+            try
+            {
+                cancelledWait.GetAwaiter().GetResult();
+                throw new Exception("Manager handoff ignored cancellation");
+            }
+            catch (OperationCanceledException) { }
+            if (process.HasExited)
+            {
+                throw new Exception("Cancelling manager handoff terminated the previous process");
+            }
+            ManagerHandoff
+                .WaitForPrevious(
+                    handoff with
+                    {
+                        ProcessIdentity = "different-process-start",
+                    },
+                    CancellationToken.None
+                )
+                .GetAwaiter()
+                .GetResult();
+            var completedWait = ManagerHandoff.WaitForPrevious(handoff, CancellationToken.None);
             RunningApplications.RequireClosed(root, packages, ["unrelated"]);
             RunningApplications.RequireClosed(
                 root,
@@ -204,6 +238,7 @@ static class RunningApplicationsTests
             {
                 throw new Exception("Test process did not exit");
             }
+            completedWait.GetAwaiter().GetResult();
             RunningApplications.RequireClosed(root, packages, ["tool"]);
         }
         finally

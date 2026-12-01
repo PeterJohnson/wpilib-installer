@@ -150,6 +150,20 @@ static class ManagerUpdateTests
             {
                 throw new Exception("Manager staging changed the executable");
             }
+            ManagerUpdates.VerifyStaged(source, release, archive, destination);
+            string foreign = Path.Combine(destination, "foreign.dll");
+            File.WriteAllText(foreign, "not in the authenticated archive");
+            Reject(
+                () => ManagerUpdates.VerifyStaged(source, release, archive, destination),
+                "an extra staged library"
+            );
+            File.Delete(foreign);
+            File.AppendAllText(application, "changed after staging");
+            Reject(
+                () => ManagerUpdates.VerifyStaged(source, release, archive, destination),
+                "changed staged executable"
+            );
+            File.WriteAllBytes(application, executable);
             Reject(
                 () => ManagerUpdates.Stage(source, release, archive, destination),
                 "existing staging directory"

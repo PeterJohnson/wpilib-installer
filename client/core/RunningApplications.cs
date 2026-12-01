@@ -75,7 +75,7 @@ internal static partial class RunningApplications
         return paths;
     }
 
-    static string StartIdentity(Process process)
+    internal static string StartIdentity(Process process)
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -172,7 +172,7 @@ internal static partial class RunningApplications
         return active;
     }
 
-    static string ComparisonRoot(string root)
+    internal static string ComparisonRoot(string root)
     {
         if (OperatingSystem.IsWindows())
         {

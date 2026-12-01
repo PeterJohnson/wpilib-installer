@@ -106,6 +106,12 @@ class ManagerPublicationTests(unittest.TestCase):
         self.assertIn('tuf/metadata/1.root.json', immutable)
         self.assertNotIn('tuf/metadata/timestamp.json', immutable)
         self.assertEqual(set(discovery), {'tuf/metadata/timestamp.json'})
+        self.source['allow_loopback_http'] = True
+        (self.root / 'source.json').write_bytes(canonical(self.source))
+        with patch('sys.argv', arguments), \
+                patch('installer_tooling.ci_publication.storage_from_config', side_effect=[MemoryStore(), MemoryStore()]), \
+                self.assertRaisesRegex(ValueError, 'no loopback exception'):
+            main()
 
     def test_renewal_keeps_release_identity_and_refuses_missing_payload(self):
         store = MemoryStore()
