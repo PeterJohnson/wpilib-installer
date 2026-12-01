@@ -1,0 +1,111 @@
+name: Native full-catalog acceptance
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      debugger_run:
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+jobs:
+  full-catalog:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-dotnet@v4
+        if: runner.os != 'Linux'
+        with:
+          dotnet-version: '11.0.100'
+      - name: Free Linux runner space for complete catalog
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+      - uses: ./.github/actions/cache-build-tools
+      - run: python -m pip install .
+      - if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh
+      - if: runner.os == 'macOS'
+        run: brew install sevenzip
+      - run: python tools/bootstrap_ifw.py
+      - uses: ./.github/actions/build-client-images
+        if: runner.os == 'Linux'
+      - name: Receive verified Linux debugger
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-gdb-candidate
+          path: build/first-release-debugger
+          run-id: ${{ inputs.debugger_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify debugger transfer inventory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import json
+          from pathlib import Path
+          from installer_tooling.release_archive import extract
+          from installer_tooling.payload import inventory
+          extract('build/first-release-debugger/debugger.tar', 'build/first-release-debugger-input')
+          assert inventory('build/first-release-debugger-input') == json.loads(Path('build/first-release-debugger/inventory.json').read_text())
+          PYTHON
+      - name: Check locked extensions and complete publisher composition
+        run: python -m unittest -v tests.test_extension_packages tests.test_first_release
+      - name: Assemble all 24 components with disposable trust
+        shell: bash
+        run: |
+          mkdir -p build/first-release-results
+          args=()
+          if [ "$RUNNER_OS" = Linux ]; then args+=(--debugger-inputs build/first-release-debugger-input); fi
+          python -u tools/prepare_first_release.py --work "$RUNNER_TEMP/first-release-input" --cache "$RUNNER_TEMP/first-release-downloads" "${args[@]}" 2>&1 | tee build/first-release-results/prepare.log
+          python - <<'PYTHON'
+          import os, shutil
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          # The acceptance bundle and separately verified editor are now complete.
+          shutil.rmtree(root / 'first-release-downloads')
+          shutil.rmtree(root / 'first-release-input/store')
+          shutil.rmtree(root / 'first-release-input/keys')
+          shutil.copyfile(root / 'first-release-input/catalog.json', 'build/first-release-results/catalog.json')
+          PYTHON
+      - name: Build NativeAOT manager for the combined catalog
+        shell: bash
+        run: |
+          args=()
+          if [ "$RUNNER_OS" = macOS ]; then args+=(--macos-adhoc-signing); fi
+          python -u tools/build_client.py --source "$RUNNER_TEMP/first-release-input/registry-source.json" --ifw .tools/ifw --assets build/first-release-client/assets --output build/first-release-client/download "${args[@]}" 2>&1 | tee build/first-release-results/build.log
+      - name: Prepare Linux editor acceptance libraries
+        if: runner.os == 'Linux'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: tools/containers/editor-runtime.Dockerfile
+          tags: wpilib-editor-runtime:26.04
+          load: true
+          cache-from: type=gha,scope=installer-editor-runtime
+          cache-to: type=gha,scope=installer-editor-runtime,mode=max
+      - name: Require fixed-root installation, offline projects and retained maintenance
+        shell: bash
+        run: |
+          app=build/first-release-client/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/first-release-client/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/first-release-client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          python -u tools/check_first_release.py --app "$app" --fixture "$RUNNER_TEMP/first-release-input" --work "$RUNNER_TEMP/first-release-native" --report build/first-release-results/report.json 2>&1 | tee build/first-release-results/check.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-catalog-${{ inputs.runner }}-results
+          retention-days: 14
+          path: |
+            build/first-release-results/**
+            build/first-release-client/assets/sizes.json
+          if-no-files-found: warn

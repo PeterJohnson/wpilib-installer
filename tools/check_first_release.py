@@ -1,0 +1,255 @@
+"""Native full-catalog, fixed-root, managed-editor and retained maintenance gate.
+
+Run only in the disposable offline environment prepared by the orchestrator.
+Reports describe automated native checks, not manual hardware acceptance.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from installer_tooling.common import atomic_json, digest
+from installer_tooling.offline_acceptance import host_target
+from installer_tooling.payload import verify_installed
+from installer_tooling.windows_ci_firewall import windows_ci_firewall
+from installer_tooling.macos_ci_firewall import macos_ci_firewall
+
+if __package__:
+    from .native_process import run_bounded
+    from .check_sdk_packages import verify_network_isolation
+    from .check_tool_windows import linux, windows, macos, linux_screenshot
+else:
+    from native_process import run_bounded
+    from check_sdk_packages import verify_network_isolation
+    from check_tool_windows import linux, windows, macos, linux_screenshot
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def manager(root):
+    return root / ('WPILibManager.exe' if os.name == 'nt' else
+                   'WPILib Manager.app/Contents/MacOS/wpilib-manager' if sys.platform == 'darwin' else 'wpilib-manager')
+
+
+def fixed_root():
+    if os.name == 'nt':
+        return Path(os.environ.get('PUBLIC') or 'C:/Users/Public') / 'wpilib/2027_alpha7'
+    if sys.platform == 'darwin':
+        return Path.home() / 'wpilib/2027_alpha7'
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'wpilib/2027_alpha7'
+
+
+def stop_editor(pid):
+    if os.name == 'nt':
+        subprocess.run([str(Path(os.environ['SystemRoot']) / 'System32/taskkill.exe'), '/PID', str(pid), '/T', '/F'],
+                       check=True, capture_output=True, timeout=30)
+    else:
+        os.killpg(pid, signal.SIGTERM)
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            if time.monotonic() > deadline:
+                os.killpg(pid, signal.SIGKILL)
+                break
+            time.sleep(.1)
+        # The detached editor owns its profile's single-instance socket. Its
+        # termination must finish before starting an extension-test instance.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError('Managed editor did not exit after termination')
+            time.sleep(.1)
+
+
+def exercise(args):
+    verify_network_isolation(macos_sandbox=False)
+    work, fixture, report = args.work.resolve(), args.fixture.resolve(), args.report.resolve()
+    work.mkdir(parents=True, exist_ok=False)
+    report.parent.mkdir(parents=True, exist_ok=True)
+    config = json.loads((fixture / 'acceptance-input.json').read_text())
+    catalog = json.loads((fixture / 'catalog.json').read_text())
+    assert config['kind'] == 'first-release-acceptance-input' and config['target'] == host_target()
+    assert len(catalog['versions']) == 24 and len(catalog['publishers']) == 9 and len(catalog['profiles']) == 7
+    root = fixed_root()
+    if root.exists():
+        raise ValueError('Fixed-root acceptance requires a pristine disposable user: ' + str(root))
+    media = work / 'original media'; media.mkdir()
+    bundle = media / 'bundle.zip'; shutil.copyfile(fixture / config['bundle'], bundle)
+    assert digest(bundle) == config['bundle_sha256']
+    sidecar = media / config['editor']['download_name']; shutil.copyfile(fixture / sidecar.name, sidecar)
+    download = work / 'original download'
+    if sys.platform == 'darwin':
+        shutil.copytree(args.app.resolve().parents[2], download / 'WPILib Manager.app')
+    else:
+        download.mkdir(); shutil.copy2(args.app, manager(download))
+    application = manager(download)
+    application_hash = digest(application)
+    evidence = {'schema': 1, 'status': 'running', 'target': host_target(), 'application_sha256': application_hash,
+                'bundle_sha256': config['bundle_sha256'], 'checks': []}
+    def record(name, **details):
+        evidence['checks'].append({'name': name, 'passed': True, **details})
+        atomic_json(report, evidence)
+        print('Passed', name, flush=True)
+    def cli(name, command, *extra, executable=None):
+        env = dict(os.environ, PATH='/no-external-runtimes', QT_QPA_PLATFORM='offscreen')
+        result = run_bounded([executable or application, '--command', command, *extra], cwd=work, env=env, timeout=1200)
+        (report.parent / (name + '.log')).write_text(result.stdout + '\n' + result.stderr, encoding='utf-8')
+        if result.returncode:
+            raise AssertionError(name + ': ' + result.stderr[-4000:] + result.stdout[-2000:])
+        value = json.loads(result.stdout)
+        assert value['status'] == 'ok', value
+        return value
+    source = ['--bundle', bundle, '--asset', sidecar]
+    for name, closure in catalog['profile_closures'].items():
+        plan = cli('plan-' + name, 'plan', '--operation', 'install', '--profile', name, *source)
+        assert {p['id'] for p in plan['changes']} == set(closure)
+        assert plan['payload_sizes_complete'] and plan['storage']['sufficient']
+    record('seven-profile-closures-and-storage')
+    installed = cli('install-full', 'install', '--profile', 'full', *source, '--accept-licenses')
+    assert installed['inventory'] == catalog['versions'] and Path(installed['installation']) == root
+    state = json.loads((root / '.wpilib-manager.json').read_text())
+    for package in state['packages'].values():
+        verify_installed(root, package)
+    record('all-24-owned-payloads-at-fixed-root', state_bytes=(root / '.wpilib-manager.json').stat().st_size)
+    if sys.platform != 'win32':
+        alias = Path.home() / ('.wpilib' if sys.platform == 'darwin' else 'wpilib') / '2027_alpha7'
+        assert alias.is_symlink() and alias.resolve() == root.resolve()
+        record('fixed-root-compatibility-alias')
+    launch = cli('managed-editor-launch', 'launch-editor')
+    pid = launch['process_id']; probe = windows if os.name == 'nt' else macos if sys.platform == 'darwin' else linux
+    try:
+        deadline = time.monotonic() + 60
+        while True:
+            visible = [p for p in probe(pid) if p['width'] >= 200 and p['height'] >= 150]
+            if visible:
+                time.sleep(2)
+                assert probe(pid)
+                if sys.platform == 'linux': linux_screenshot(visible[0], report.parent / 'managed-editor.png')
+                record('manager-launched-native-editor', windows=visible)
+                break
+            if time.monotonic() > deadline: raise AssertionError('No managed editor window')
+            time.sleep(.1)
+    finally:
+        stop_editor(pid)
+    profile = Path.home() / '.wpilib-manager/editor' / hashlib.sha256(str(root).encode()).hexdigest()[:24]
+    projects = work / 'projects with spaces'; projects.mkdir()
+    executable = root / ('vscode/Code.exe' if os.name == 'nt' else
+                         'vscode/Visual Studio Code.app/Contents/MacOS/Code' if sys.platform == 'darwin' else 'vscode/VSCode-linux-x64/code')
+    editor_env = dict(os.environ, JAVA_HOME=str(root / 'jdk'), GRADLE_USER_HOME=str(profile / 'gradle'))
+    editor_env.pop('QT_QPA_PLATFORM', None)
+    editor_env.pop('LD_LIBRARY_PATH', None)
+    def editor_probe(phase):
+        output = report.parent / ('editor-' + phase + '.json')
+        env = dict(editor_env, WPILIB_PROBE_PHASE=phase, WPILIB_PROBE_REPORT=str(output),
+                   WPILIB_PROBE_PROJECTS=str(projects), WPILIB_EXPECTED_SDK=str(root))
+        arguments = [executable, '--user-data-dir', profile / 'user-data', '--extensions-dir', profile / 'extensions',
+                     '--disable-updates', '--disable-workspace-trust', '--extensionDevelopmentPath=' + str(REPO / 'tools/editor_probe'),
+                     '--extensionTestsPath=' + str(REPO / 'tools/editor_probe/test.js')]
+        if phase == 'java': arguments.append(projects / 'java')
+        result = run_bounded(arguments, env=env, cwd=work, timeout=240)
+        (report.parent / ('editor-' + phase + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
+        assert result.returncode == 0 and json.loads(output.read_text())['status'] == 'passed', phase
+        record('editor-' + phase)
+    editor_probe('create')
+    for language in ('java', 'cpp'):
+        command = [projects / language / ('gradlew.bat' if os.name == 'nt' else 'gradlew'),
+                   '--offline', '--no-daemon', '--max-workers=2', 'build']
+        result = run_bounded(command, env=editor_env, cwd=projects / language, timeout=600)
+        (report.parent / (language + '-wrapper-build.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
+        assert result.returncode == 0 and 'BUILD SUCCESSFUL' in result.stdout, language
+        record(language + '-generated-project-offline-wrapper-build')
+    editor_probe('java')
+    shutil.rmtree(media); shutil.rmtree(download)
+    application = manager(root)
+    assert cli('retained-verify', 'verify')['inventory'] == catalog['versions']
+    record('retained-manager-and-cache-without-original-media')
+    project_hash = digest(projects / 'java/build.gradle')
+    cli('remove-extensions', 'remove', '--package', 'org.wpilib.vscode.cpp', '--package', 'org.wpilib.vscode.java', '--accept-licenses')
+    assert not (root / 'extensions/ms-vscode.cpptools-1.34.4').exists()
+    cli('reinstall-extensions', 'install', '--package', 'org.wpilib.vscode.cpp', '--package', 'org.wpilib.vscode.java', '--accept-licenses')
+    assert digest(projects / 'java/build.gradle') == project_hash
+    record('retained-extension-removal-and-reinstall-preserves-projects')
+    cli('uninstall-full', 'uninstall', '--accept-licenses')
+    assert cli('installed-empty', 'list')['inventory'] == {}
+    assert digest(projects / 'java/build.gradle') == project_hash and (profile / 'user-data/User/settings.json').is_file()
+    record('full-uninstall-preserves-user-profile-and-projects')
+    evidence['status'] = 'passed'; atomic_json(report, evidence)
+
+
+def checked_exercise(args):
+    args.report.unlink(missing_ok=True)
+    try:
+        exercise(args)
+    except Exception as error:
+        result = json.loads(args.report.read_text()) if args.report.exists() else {'schema': 1, 'checks': []}
+        result.update(status='failed', error=str(error))
+        atomic_json(args.report, result)
+        raise
+
+
+def linux_container(args):
+    # Use disk-backed scratch on CI. RAM-backed copies of the complete catalog,
+    # Qt extraction, caches and installed SDK otherwise consume tens of GB.
+    import pwd
+    args.work.mkdir(parents=True, exist_ok=False)
+    home = args.work / 'home'; home.mkdir()
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    user = pwd.getpwuid(os.getuid())
+    passwd = args.work / 'passwd'
+    lines = Path('/etc/passwd').read_text().splitlines()
+    rewritten = []
+    for line in lines:
+        fields = line.split(':')
+        if fields[0] == user.pw_name:
+            fields[5] = '/home/wpilib'
+        rewritten.append(':'.join(fields))
+    passwd.write_text('\n'.join(rewritten) + '\n')
+    command = ['docker', 'run', '--rm', '--init', '--network', 'none', '--ulimit', 'core=0',
+        '--security-opt', 'seccomp=unconfined', '--user', f'{os.getuid()}:{os.getgid()}',
+        '-v', f'{REPO}:/work:ro', '-v', f'{args.fixture}:/fixture:ro',
+        '-v', f'{args.app.parent}:/application:ro', '-v', f'{home}:/home/wpilib',
+        '-v', f'{passwd}:/etc/passwd:ro', '-v', '/etc/group:/etc/group:ro',
+        '-v', f'{args.report.parent}:/evidence', '-e', 'HOME=/home/wpilib',
+        '-e', 'PYTHONPATH=/work/tooling', '-e', 'AVALONIA_TELEMETRY_OPTOUT=1',
+        '-w', '/work', 'wpilib-editor-runtime:26.04', 'dbus-run-session', '--', 'xvfb-run', '-a',
+        'python3', 'tools/check_first_release.py', '--worker', '--fixture', '/fixture',
+        '--app', '/application/' + args.app.name, '--work', '/home/wpilib/acceptance',
+        '--report', '/evidence/' + args.report.name]
+    subprocess.run(command, check=True, timeout=3600)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('work', 'fixture', 'app', 'report'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--worker', action='store_true')
+    args = parser.parse_args()
+    for name in ('work', 'fixture', 'app', 'report'):
+        setattr(args, name, getattr(args, name).resolve())
+    if args.worker:
+        checked_exercise(args)
+    elif os.environ.get('GITHUB_ACTIONS') != 'true':
+        parser.error('Host orchestration is restricted to disposable CI; Linux runs worker inside a network-disabled container')
+    elif sys.platform == 'darwin':
+        with macos_ci_firewall() as prefix:
+            subprocess.run([*prefix, sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
+    elif os.name == 'nt':
+        with windows_ci_firewall(max_seconds=3660, diagnostics=args.report.parent / 'firewall'):
+            checked_exercise(args)
+    elif sys.platform == 'linux':
+        linux_container(args)
+    else:
+        parser.error('Linux worker requires the network-disabled acceptance container')

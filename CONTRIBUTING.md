@@ -411,6 +411,7 @@ for client-only edits or prose-only root documentation changes.
 | `client-offline.yml`, `client-online.yml` | Explicit extended native suites retained for fixture and real-package regression work. |
 | Publisher/registry renewal and offline-bundle workflows | Deployment automation, requiring reviewed configuration and appropriate signing/storage secrets. |
 | `client-macos-release.yml` | Protected reusable Developer ID/notarization build using the existing Apple secrets; emits final signed ZIPs and evidence for later authenticated replication. |
+| `first-release.yml` / `first-release-native.yml` | Explicit combined 24-component alpha-8 catalog acceptance, fixed roots, managed editor extensions, generated offline projects and retained maintenance on four native targets. Uses disposable trust only. |
 
 Example dispatches:
 
@@ -421,7 +422,18 @@ gh workflow run editor-packages.yml -f platform=macos-15
 gh workflow run sdk-packages.yml -f runner=macos-15 -f preflight_only=true
 gh workflow run desktop-real.yml
 gh workflow run desktop-acceptance.yml -f application_run=RUN_ID -f release=all -f require_real=true
+gh workflow run first-release.yml -f platform=all -f debugger_run=SUCCESSFUL_SDK_RUN_ID
 ```
+
+The full-catalog gate can reuse a successful SDK run's `linux-gdb-candidate`
+artifact; the importer rechecks its exact locked inventory. Omitting
+`debugger_run` builds that candidate in the milestone run. Use a fresh private
+directory for `tools/prepare_first_release.py --work PATH`; it creates disposable
+signing keys that must never be uploaded with results. The native acceptance
+requires an otherwise empty release root. Linux orchestration uses a private
+disk-backed home in a network-disabled container; Windows/macOS host orchestration
+is restricted to disposable CI runners. Only reports, screenshots and logs are
+uploaded, never editor payloads, user profiles or private keys.
 
 The client, editor, SDK and tooling workflows cache hash-pinned public IFW archives and Python dependencies. Linux native client jobs also cache and share NuGet packages between the host and compiler container through `NUGET_PACKAGES`. Windows/macOS use native NuGet restore: hosted-runner measurements showed that restoring their large expanded package caches cost more than downloading packages. IFW cache hits are rehashed against `tools/ifw-lock.json` before extraction. BuildKit caches Linux compiler/runtime layers; `WPILIB_CLIENT_IMAGES_READY=1` is set only after the workflow builds and loads both exact Dockerfiles. Local builds keep building their images normally. Package payloads, editor sidecars, temporary signing keys, installations and acceptance caches are excluded from these caches.
 

@@ -1,0 +1,62 @@
+// Runs inside the real pinned editor extension host with external networking denied.
+const vscode = require('vscode');
+const fs = require('fs');
+const path = require('path');
+const bounded = (promise, message) => Promise.race([
+  promise, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), 150000))
+]);
+exports.run = async () => {
+  const report = {};
+  try {
+    const phase = process.env.WPILIB_PROBE_PHASE;
+    if (phase === 'create') {
+      report.activated = [];
+      for (const id of ['wpilibsuite.vscode-wpilib', 'ms-vscode.cpptools', 'redhat.java',
+                        'vscjava.vscode-java-debug', 'vscjava.vscode-java-dependency']) {
+        const extension = vscode.extensions.getExtension(id);
+        if (!extension) throw new Error('Missing extension: ' + id);
+        const api = await bounded(extension.activate(), 'Extension activation timed out: ' + id);
+        if (!extension.isActive) throw new Error('Extension did not activate: ' + id);
+        report.activated.push(id);
+        if (id === 'wpilibsuite.vscode-wpilib') {
+          report.sdk = api.getUtilitiesAPI().getWPILibHomeDir();
+          if (path.resolve(report.sdk) !== path.resolve(process.env.WPILIB_EXPECTED_SDK))
+            throw new Error('Incorrect fixed SDK root: ' + report.sdk);
+          const templates = api.getExampleTemplateAPI();
+          report.projects = [];
+          for (const language of ['java', 'cpp']) {
+            const selected = templates.getBases(true, language).find(item => /Timed Robot/.test(item.label));
+            if (!selected) throw new Error('Missing Timed Robot template: ' + language);
+            const folder = path.join(process.env.WPILIB_PROBE_PROJECTS, language);
+            if (!await templates.createProject(true, language, selected.label, folder, false, language, 1234))
+              throw new Error('Project creation failed: ' + language);
+            report.projects.push(language);
+          }
+        }
+      }
+    } else if (phase === 'java') {
+      const api = await vscode.extensions.getExtension('redhat.java').activate();
+      await bounded(api.serverReady(), 'Java language server did not become ready');
+      report.serverReady = true;
+      const folder = vscode.workspace.workspaceFolders[0].uri.fsPath;
+      const uri = vscode.Uri.file(path.join(folder, 'src/main/java/first/robot/Robot.java'));
+      const document = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(document);
+      report.classpaths = await bounded(api.getClasspaths(uri.toString(), {scope:'runtime'}), 'Java classpath timed out');
+      if (!JSON.stringify(report.classpaths).includes('wpilibj'))
+        throw new Error('Installed WPILib absent from Java language server classpath');
+      const line = document.getText().split('\n').findIndex(value => value.includes('extends TimedRobot'));
+      const character = document.lineAt(line).text.indexOf('TimedRobot') + 2;
+      report.definitions = await bounded(vscode.commands.executeCommand('vscode.executeDefinitionProvider',
+        uri, new vscode.Position(line, character)), 'Java definition lookup timed out');
+      if (!report.definitions || !report.definitions.length) throw new Error('No TimedRobot definition');
+    } else {
+      throw new Error('Unsupported acceptance phase');
+    }
+    report.status = 'passed';
+  } catch (error) {
+    report.status = 'failed'; report.error = String(error.stack || error); throw error;
+  } finally {
+    fs.writeFileSync(process.env.WPILIB_PROBE_REPORT, JSON.stringify(report, null, 2));
+  }
+};

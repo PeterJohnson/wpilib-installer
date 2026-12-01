@@ -46,6 +46,8 @@ Local Linux evidence covers verified legacy import/producer equivalence, all
 five real extension activations, fixed-root discovery, project creation and
 Java/C++ offline wrapper builds in a path containing spaces. Fixture tests cover
 all target recipes, corrupt inputs, publisher/ownership closure and same-version
-mutation. Native installed-package lifecycle, language-server behavior and final
-cross-platform qualification are separate gates; these checks do not yet close
-the editor milestone.
+mutation. The combined Linux NativeAOT gate also passes managed editor launch, Java
+language-server classpath/definition lookup, retained extension removal and
+reinstallation, and full uninstall while preserving the profile and projects.
+Final cross-platform qualification, C++ language-server/debugger integration and
+editor version upgrades remain separate gates.
