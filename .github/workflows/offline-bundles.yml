@@ -229,8 +229,11 @@ jobs:
             --config "$PUBLICATION_CONFIG" --candidate build/candidate \
             --acceptance build/acceptance/acceptance.json --output build/publication.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: offline-publication-${{ matrix.name }}
-          path: build/publication.json
+          path: |
+            build/publication.json
+            build/publication-generation/**
           overwrite: true
-          if-no-files-found: error
+          if-no-files-found: warn

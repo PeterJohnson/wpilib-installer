@@ -96,12 +96,16 @@ jobs:
             --config "$PUBLICATION_CONFIG" --mode "$PUBLICATION_MODE" \
             --output build/publication.json "${extra[@]}"
       - name: Name audit artifact
+        if: always()
         id: audit
         env:
           PUBLICATION_CONFIG: ${{ matrix.configuration }}
         run: echo "name=$(basename "$PUBLICATION_CONFIG" .json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: registry-${{ steps.audit.outputs.name }}
-          path: build/publication.json
-          if-no-files-found: error
+          path: |
+            build/publication.json
+            build/publication-generation/**
+          if-no-files-found: warn

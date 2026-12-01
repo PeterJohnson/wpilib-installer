@@ -221,7 +221,7 @@ def secret_key(variable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("publisher", "publisher-renew", "registry", "bundle-prepare", "bundle-publish", "identity"))
+    parser.add_argument("command", choices=("publisher", "publisher-renew", "registry", "bundle-prepare", "bundle-publish", "resume", "identity"))
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--config", required=True)
     parser.add_argument("--artifact", type=Path)
@@ -233,6 +233,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path("build/cache"))
     parser.add_argument("--candidate", type=Path, default=Path("build/candidate"))
     parser.add_argument("--acceptance", type=Path)
+    parser.add_argument("--generation", type=Path, default=Path("build/publication-generation"))
     args = parser.parse_args()
     config = json.loads(contained(args.root, args.config).read_text())
     if args.command == "identity":
@@ -247,10 +248,27 @@ def main():
     if (not public_url.startswith("https://") or not source["url"].startswith("https://")
             or not source["tuf"]["url"].startswith("https://")):
         raise ValueError("CI publication requires public HTTPS URLs")
-    if args.command == "bundle-prepare":
+    frozen = None
+    store = storage_from_config(storage)
+    destinations, stores = None, None
+    if 'replica_storage' in config:
+        from .replicated_publication import (FrozenPublication, publish_generation,
+                                             replica_destinations, verify_public_generation)
+        destinations = replica_destinations(config, source)
+        backup = storage_from_config(config['replica_storage'], serialization_key=publication_key(storage))
+        stores = (store, backup)
+        if args.command != 'resume':
+            frozen = FrozenPublication(args.generation, *stores, destinations)
+            store = frozen
+    if args.command == 'resume':
+        if stores is None:
+            parser.error('resume requires replica_storage and a sealed --generation directory')
+        result = publish_generation(args.generation, stores, destinations,
+                                    public_check=lambda files: verify_public_generation(destinations, files))
+    elif args.command == "bundle-prepare":
         from .bundle_publication import prepare_bundle
         with secret_key("BUNDLE_SIGNING_KEY") as key:
-            plan = prepare_bundle(source, storage_from_config(storage), key, args.cache,
+            plan = prepare_bundle(source, store, key, args.cache,
                                   args.candidate, public_url, initialize=args.initialize,
                                   destination_key=publication_key(storage))
         result = {"status": "prepared", "candidate": str(args.candidate),
@@ -259,9 +277,10 @@ def main():
         from .bundle_publication import publish_candidate
         if args.acceptance is None:
             parser.error("bundle-publish requires --acceptance from the native validation job")
-        result = publish_candidate(source, storage_from_config(storage), args.candidate,
+        result = publish_candidate(source, store, args.candidate,
                                    json.loads(args.acceptance.read_text()), public_url,
-                                   destination_key=publication_key(storage))
+                                   destination_key=publication_key(storage),
+                                   **({'public_check': lambda *_: None} if frozen else {}))
     elif args.command in ("publisher", "publisher-renew"):
         if args.command == "publisher" and (args.artifact is None or args.ifw is None):
             parser.error("publisher requires --artifact and --ifw")
@@ -276,7 +295,6 @@ def main():
         if registry["repositories"][publisher]["tuf"]["url"].rstrip("/") != public_url + "/tuf":
             raise ValueError("Publisher TUF URL differs from publication storage")
         with tuf_secrets() as keys:
-            store = storage_from_config(storage)
             if args.command == "publisher-renew":
                 from .tuf_repository import origin_state, publish_catalog
                 trust = registry["repositories"][publisher]["tuf"]
@@ -300,9 +318,13 @@ def main():
         approved = (json.loads(contained(args.root, config["approved_registry"]).read_text())
                     if args.mode == "apply" else None)
         with secret_key("REGISTRY_SIGNING_KEY") as key, tuf_secrets() as keys:
-            result = tuf_registry_release(source, storage_from_config(storage), key, keys, approved=approved,
+            result = tuf_registry_release(source, store, key, keys, approved=approved,
                                       initialize=args.initialize,
                                       **{k: config[k] for k in ("valid_days", "offline_days", "renew_before_days") if k in config})
+    if frozen is not None and args.command != 'bundle-prepare':
+        frozen.seal(result)
+        result = publish_generation(args.generation, stores, destinations,
+                                    public_check=lambda files: verify_public_generation(destinations, files))
     atomic_json(args.output, result)
     print(json.dumps({k: result[k] for k in ("status", "revision") if k in result}))
 

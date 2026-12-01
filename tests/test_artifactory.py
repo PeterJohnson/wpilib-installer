@@ -205,6 +205,29 @@ class ArtifactoryTests(unittest.TestCase):
                 require_serialized_writer(self.config)
         require_serialized_writer(self.config)
 
+    def test_replica_uses_primary_writer_lock_and_verifies_each_head(self):
+        from installer_tooling.replicated_publication import FrozenPublication, publish_generation
+        from tests.test_ci_publication import MemoryStore
+        primary = MemoryStore()
+        self.server.files.pop(self.head)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+                'PUBLICATION_SERIALIZATION_KEY': 'primary-lock', 'ARTIFACTORY_ACCESS_TOKEN': 'test-token'}):
+            replica = ArtifactoryStore(self.config, serialization_key='primary-lock')
+            generation = Path(tmp) / 'generation'
+            frozen = FrozenPublication(generation, primary, replica, ['primary', 'backup'])
+            files = {'releases/1/release.json': b'{"signed":"fixture"}'}
+            frozen.publish_immutable(files)
+            frozen.put('index.json', b'{"revisions":[1]}')
+            frozen.put('registry.json', b'{"revision":1}')
+            frozen.seal({'status': 'published'})
+            publish_generation(generation, (primary, replica), ['primary', 'backup'])
+            for name in ('index.json', 'registry.json', *files):
+                self.assertEqual(primary.get(name).data, replica.get(name).data)
+            # A stale backup-only lock is not permission to mutate this replica.
+            with patch.dict(os.environ, {'PUBLICATION_SERIALIZATION_KEY': publication_key(self.config)}):
+                with self.assertRaisesRegex(ValueError, 'serialized'):
+                    replica.publish_immutable(files)
+
     def credentials(self, root):
         key = root / "authority.pem"
         publisher_key = root / "publisher.pem"

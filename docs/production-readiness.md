@@ -129,9 +129,11 @@ requirements. Storage/API mappings, trust/signing ownership, protected publicati
 configuration and final acceptance remain release work. Client transport fallback
 is implemented and has passed 18 Linux NativeAOT HTTPS fixture checks, including
 payload resume and shared rollback history; the native CI matrix now includes
-these checks. Current publication workflows still publish to one backend at a
-time. Coordinated replication and final-code cross-platform/production-endpoint
-acceptance remain open. See the [deployment contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
+these checks. Publication workflows now support an opt-in frozen generation sent
+to both stores, verified public bytes before head changes, retained retry artifacts
+and recovery from partial publication without signing again. Local TUF/storage
+contracts pass. Production configuration, final-code cross-platform and real
+endpoint acceptance remain open. See the [deployment contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
 
 ### Platform signing and existing release infrastructure
 

@@ -1,0 +1,21 @@
+{
+  "source": "deployment/registries/linux-x64.json",
+  "publisher": "elastic",
+  "storage": {
+    "type": "s3",
+    "bucket": "REVIEWED_R2_BUCKET",
+    "prefix": "installer/2027/CHANNEL/linux-x64/elastic",
+    "public_url": "https://packages.wpilib.org/installer/2027/CHANNEL/linux-x64/elastic",
+    "endpoint_url": "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+    "region": "auto"
+  },
+  "replica_storage": {
+    "type": "artifactory",
+    "api_url": "https://REVIEWED_ARTIFACTORY_API_ORIGIN/artifactory",
+    "staging_repository": "REVIEWED_STAGING_REPOSITORY",
+    "release_repository": "REVIEWED_RELEASE_REPOSITORY",
+    "prefix": "2027/CHANNEL/linux-x64/elastic",
+    "public_url": "https://frcmaven.wpi.edu/installer/2027/CHANNEL/linux-x64/elastic",
+    "writer_repository": "OWNER/ELASTIC_REPOSITORY"
+  }
+}

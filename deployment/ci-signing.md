@@ -35,8 +35,9 @@ be integrated with the existing infrastructure and tested.
 
 The approved production behavior is to **publish the same signed artifacts to both
 endpoints** and have the **client automatically fall back to Artifactory when R2 is
-unavailable**. This is required first-release behavior. The current single-backend
-workflows and transport do not yet implement this contract.
+unavailable**. The client transport and opt-in replicated publication tooling now
+implement this behavior with local acceptance evidence. Production credentials,
+public path mappings and final native/live-service acceptance remain open.
 
 ### Identical publication and automatic fallback
 
@@ -112,7 +113,60 @@ including exact-plan payload fallback, resumed Range downloads, shared rollback
 floors, bad signatures/hashes/certificates, both endpoints unavailable, verified
 cache use and network-free offline operation. The native client CI now runs this
 harness on every target; final-code cross-platform and real-endpoint acceptance
-are still required. Coordinated dual publication remains separate work.
+are still required.
+
+### Frozen replicated publication and retry
+
+Publisher release/renewal, registry renewal and accepted offline-bundle publication
+support an optional `replica_storage` beside the existing R2 `storage` object.
+See the [replicated publisher example](publisher-publications/elastic-replicated-linux-x64.json.example).
+The same fields apply to authority and bundle publication configurations. Public
+URLs must match the compiled bootstrap's trusted primary/backup mapping. Both
+stores must start empty or with matching history; this does not silently adopt or
+repair an independently published backup.
+
+Preparation signs once into `build/publication-generation`, containing public
+objects, a frozen manifest and baseline fingerprints. It makes no remote changes.
+Publication uploads and verifies immutable dependencies at both stores, then
+streams their public HTTPS bytes to check lengths and hashes before changing any
+discovery head. Each head is conditionally updated (S3) or serialized (Artifactory),
+then both API and public delivery reads must match. A partial head update remains
+an explicit failed publication, with the exact generation retained for retry.
+The workflows upload that directory even after failure; it contains no private
+signing keys. Retain it until publication succeeds.
+
+Retry a sealed generation under the **same primary destination writer lock**:
+
+```sh
+python -m installer_tooling.ci_publication resume \
+  --config REVIEWED_CONFIG.json --generation RESTORED_GENERATION_DIRECTORY \
+  --output build/publication.json
+```
+
+Use the artifact from the trusted publication job, under the same protected
+environment and reviewed configuration. Do not accept arbitrary PR artifacts as
+retry input. Retry uses storage credentials only and never rebuilds or signs.
+The reusable [publication retry workflow](../.github/workflows/publication-resume.yml)
+holds the original destination lock, restricts the environment to the three
+publication environments, and accepts a trusted same-run artifact. A caller
+restoring a historical generation must review its producing run before staging
+that artifact; the reusable job does not automatically consume arbitrary run IDs.
+It accepts already-committed identical heads after a lost response, rejects
+changed/corrupt frozen files and unrelated newer heads, and rechecks both public
+replicas. A `preparing` generation is incomplete and cannot be resumed; no remote
+changes were made by that generation. If a generation's authorization has expired,
+operators must complete/reconcile the exact publication history and renew metadata
+before advertising it as usable; replay does not extend signed lifetimes.
+
+The Artifactory replica checks the primary's serialization key and its configured
+writer repository. Every writer of that replica, including administrative jobs,
+must use that same lock and restricted credentials. Do not run a separate signer
+or backup-only writer for the same feed. Existing single-backend configurations
+retain their behavior. Local contracts cover actual TUF signatures and renewal
+history, interrupted uploads, partial heads, ambiguous responses, immutable
+collisions, changed baselines, exact public bytes, Artifactory promotion and retry
+without signing keys. Live-service and root-rotation operational acceptance remain
+required.
 
 ## Existing release infrastructure reference
 
@@ -135,9 +189,9 @@ explicit mappings. The current publication helpers use `S3_*` credentials and a
 direct `ARTIFACTORY_ACCESS_TOKEN`; the exported `ARTIFACTORY_CLI_SECRET` is not that
 token. Adapt the protected workflow's credential handoff deliberately rather than
 passing the CLI export as an HTTP token. Existing uploads provide the dual-destination
-reference; coordinated TUF/registry renewal and verified head publication remain
-additional work in this repository. Client fallback is implemented with local
-fixture evidence as described above.
+reference. Coordinated TUF/registry renewal, verified head publication and client
+fallback now have local contract evidence as described above; production setup and
+live-service acceptance remain required.
 
 ## Platform signing policy
 
@@ -213,7 +267,10 @@ For example, `gh secret set REGISTRY_SIGNING_KEY --env registry-authority < /sec
 
 For AWS S3, grant `GetObject` and `PutObject` on the required prefix and sufficient `ListBucket` permission to distinguish an absent key from denied access. The helper does not list or delete objects. For ordinary R2 API tokens, use separate publisher and authority buckets: documented token scoping is by bucket, so a shared bucket does not isolate publishers just because their configured prefixes differ. [R2 credentials](https://developers.cloudflare.com/r2/api/tokens/).
 
-Current single-backend jobs take only the credentials for their selected storage backend. The required replicated production workflow must arrange scoped access to both destinations for the same frozen signed output. Artifactory additionally requires a configured authoritative GitHub writer repository and the workflow's destination-based serialization key. Signing keys retain the same separation regardless of the storage backend.
+Jobs with `replica_storage` require both the existing scoped S3 credentials and
+Artifactory access-token secret. Artifactory additionally requires a configured
+authoritative GitHub writer repository and the primary destination's serialization
+key. Signing keys retain the same separation regardless of the storage backend.
 
 ## Storage and configuration
 
@@ -221,7 +278,7 @@ Copy the checked-in `.json.example` files to `.json` after replacing placeholder
 
 - [`publisher-publications/elastic-linux-x64.json.example`](publisher-publications/elastic-linux-x64.json.example), in each producer's repository, selects the publisher, a trusted bootstrap path, and the destination storage.
 - [`registry-publications/linux-x64.json.example`](registry-publications/linux-x64.json.example), in the authority repository, selects the bootstrap, reviewed editable registry, storage, and validity policy.
-- Current single-backend Artifactory alternatives: [publisher configuration](publisher-publications/elastic-artifactory-linux-x64.json.example) and [authority configuration](registry-publications/artifactory-linux-x64.json.example). The production replication contract above requires a coordinated workflow; running the two examples as independent signers for one feed does not implement it.
+- Single-backend Artifactory alternatives: [publisher configuration](publisher-publications/elastic-artifactory-linux-x64.json.example) and [authority configuration](registry-publications/artifactory-linux-x64.json.example). For coordinated publication use [replica storage](publisher-publications/elastic-replicated-linux-x64.json.example); running two independent signers for one feed does not implement replication.
 
 All referenced file paths are relative to the corresponding repository root. The publisher bootstrap is checked-in trusted configuration, never taken from the input artifact. The actual approved registry JSON follows the [registry contract](registries/README.md); it is not the signed envelope. Add analogous configuration files for the required platforms and seasons/channels. The renewal matrix reads every `deployment/registry-publications/*.json`, so it has no publisher or platform list compiled into the job.
 

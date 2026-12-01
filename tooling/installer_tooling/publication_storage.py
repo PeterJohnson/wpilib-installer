@@ -189,7 +189,7 @@ def publication_key(config):
     return hashlib.sha256(canonical(identity)).hexdigest()
 
 
-def require_serialized_writer(config):
+def require_serialized_writer(config, serialization_key=None):
     """Guard the supported Actions entry point; this is NOT a distributed lock.
 
     Artifactory credentials must be restricted to the configured writer repository.
@@ -200,7 +200,7 @@ def require_serialized_writer(config):
         raise ValueError("Artifactory requires an authoritative writer_repository")
     if (os.environ.get("GITHUB_ACTIONS") != "true"
             or os.environ.get("GITHUB_REPOSITORY", "").lower() != writer.lower()
-            or os.environ.get("PUBLICATION_SERIALIZATION_KEY") != publication_key(config)):
+            or os.environ.get("PUBLICATION_SERIALIZATION_KEY") != (serialization_key or publication_key(config))):
         raise ValueError("Artifactory publication requires its configured serialized Actions writer")
 
 
@@ -217,8 +217,9 @@ class ArtifactoryStore:
     repository copy is used. A read-before-write check detects changed heads, but
     does not replace the required Actions serialization / single-writer policy.
     """
-    def __init__(self, config):
-        require_serialized_writer(config)
+    def __init__(self, config, *, serialization_key=None):
+        self.serialization_key = serialization_key
+        require_serialized_writer(config, self.serialization_key)
         self.config = config
         self.api = https_origin(config["api_url"])
         self.prefix = str(safe_path(config["prefix"]))
@@ -308,7 +309,7 @@ class ArtifactoryStore:
             raise ValueError("Artifactory upload verification failed")
 
     def publish_immutable(self, files):
-        require_serialized_writer(self.config)
+        require_serialized_writer(self.config, self.serialization_key)
         self.promoted = False
         if not files:
             raise ValueError("No revision files to promote")
@@ -342,7 +343,7 @@ class ArtifactoryStore:
         self.promoted = True
 
     def put(self, name, value, *, previous=None, immutable=False):
-        require_serialized_writer(self.config)
+        require_serialized_writer(self.config, self.serialization_key)
         if immutable or name not in ("index.json", "registry.json", "index.html", "tuf/metadata/timestamp.json") or not self.promoted:
             raise ValueError("Publish and verify an immutable revision before advancing its head")
         current = self.get(name)
@@ -352,11 +353,11 @@ class ArtifactoryStore:
         self.promoted = False
 
 
-def storage_from_config(config):
+def storage_from_config(config, *, serialization_key=None):
     kind = config.get("type", "s3")
     if kind == "s3":
         return S3Store(config)
     if kind == "artifactory":
-        return ArtifactoryStore(config)
+        return ArtifactoryStore(config, serialization_key=serialization_key)
     raise ValueError(f"Unknown publication storage type: {kind}")
 
