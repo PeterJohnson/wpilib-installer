@@ -8,7 +8,7 @@ from urllib.error import URLError
 
 from installer_tooling.common import atomic_json, keygen, sign
 from installer_tooling.registry_updates import (cache_directory, cache_lock, publish_registry,
-                                                refresh, registry_identity, resolve)
+                                                refresh, registry_identity, resolve, validate_source)
 
 
 class RegistryUpdateTests(unittest.TestCase):
@@ -38,6 +38,12 @@ class RegistryUpdateTests(unittest.TestCase):
 
     def current(self):
         return cache_directory(self.source, self.cache) / "current.json"
+
+    def test_release_installation_folder_is_one_portable_name(self):
+        validate_source({**self.source, "wpilib_year_folder": "2027_alpha7"})
+        for folder in (None, "", "../other", "nested/folder", "C:\\folder", "CON", "folder.", "folder ", "bad\nname"):
+            with self.subTest(folder=folder), self.assertRaises(ValueError):
+                validate_source({**self.source, "wpilib_year_folder": folder})
 
     def test_cache_refresh_lock_excludes_concurrent_writers_and_releases(self):
         directory = cache_directory(self.source, self.cache)

@@ -114,7 +114,42 @@ def worker(a):
         checks.append({'name': name, 'passed': True, 'startup_frame_ms': first['elapsed_ms'], 'startup_process_wall_ms': startup_wall_ms, 'final': final})
         return final
 
-    gui('startup')
+    startup = gui('startup')
+    if not real and startup.get('wizard'):
+        assert startup['workloads'] == {'java': True, 'cpp': True, 'tools': True}
+        assert not startup['advanced_selection_expanded']
+        wizard = gui('workload-wizard', 'verify,wizard-check', '--bundle', baseline)
+        assert wizard['result']['wizard_combinations'] == 8
+        assert wizard['result']['customization_preserved']
+
+        legacy = work / 'legacy-same-root'
+        (legacy / 'installUtils').mkdir(parents=True)
+        marker = legacy / 'installUtils/legacy.txt'
+        marker.write_text('Original legacy files')
+        project = legacy / 'my-project.txt'
+        project.write_text('User data')
+        for destination in [legacy, *( [work / 'legacy-alias'] if os.name != 'nt' else [] )]:
+            if destination != legacy:
+                destination.symlink_to(legacy, target_is_directory=True)
+            blocked = cli('legacy-blocked-' + destination.name, 'install', '--root', destination,
+                          '--bundle', baseline, '--package', primary, '--accept-licenses', ok=False)
+            assert 'Remove the previous installation' in blocked['message'], blocked
+        guidance = gui('legacy-guidance', 'verify', '--root', legacy, '--bundle', baseline, ok=False)
+        assert 'Remove the previous installation' in guidance['status_text'], guidance
+        assert marker.read_text() == 'Original legacy files' and project.read_text() == 'User data'
+        assert not (legacy / '.wpilib-manager.json').exists()
+        shutil.rmtree(legacy / 'installUtils')
+        # Removal is a user prerequisite, not automatic migration. Preserve their
+        # project outside the destination before satisfying the empty-root policy.
+        preserved = work / 'preserved-project.txt'
+        project.rename(preserved)
+        fresh = cli('legacy-removed-fresh-plan', 'plan', '--root', legacy, '--bundle', baseline,
+                    '--package', primary)
+        cli('legacy-removed-fresh-install', 'install', '--root', legacy, '--bundle', baseline,
+            '--package', primary, '--expected-plan', fresh['plan_id'], '--accept-licenses')
+        verify_installed(legacy, initial[primary])
+        cli('legacy-removed-fresh-uninstall', 'uninstall', '--root', legacy, '--accept-licenses')
+        assert preserved.read_text() == 'User data'
     failed = gui('invalid-media', 'verify,retry', '--bundle', media / 'missing.zip', ok=False)
     assert failed['retry_attempts'] == 1 and failed['retry_visible'] and failed['retry_command'] == 'verify'
     if not real:

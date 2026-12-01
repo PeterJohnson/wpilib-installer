@@ -63,10 +63,15 @@ public static class InstallationPaths
         string root,
         JsonObject before,
         JsonObject after,
-        IEnumerable<string> selected
+        IEnumerable<string> selected,
+        bool requireFresh = false
     )
     {
         CheckDirectory(root);
+        if (requireFresh)
+        {
+            InstallationDestination.RequireFresh(root);
+        }
         var previous = new Dictionary<string, JsonNode?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, package) in before)
         {

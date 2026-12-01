@@ -149,12 +149,12 @@ public sealed class Request
 
 public static class Installation
 {
-    public static Func<string, Stream?> Resource { get; set; } =
-        _ => throw new IOException("Missing compiled assets");
+    public static Func<string, Stream?> Resource { get; set; } = _ => null;
 
     public static JsonObject Source()
     {
-        using var stream = Resource("bootstrap.json")!;
+        using var stream = Resource("bootstrap.json")
+            ?? throw new IOException("Missing compiled bootstrap");
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return Storage.Object(buffer.ToArray());
@@ -211,10 +211,28 @@ public static class Installation
                 return parent;
             }
         }
+        if (ReleaseYearFolder() is { } yearFolder)
+        {
+            return InstallationDestination.ForRelease(
+                yearFolder,
+                Target.Split('-')[0],
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetEnvironmentVariable("PUBLIC"),
+                Environment.GetEnvironmentVariable("XDG_DATA_HOME")
+            );
+        }
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "wpilib-packages"
         );
+    }
+
+    public static string? ReleaseYearFolder()
+    {
+        using var bootstrap = Resource("bootstrap.json");
+        return bootstrap is null
+            ? null
+            : JsonNode.Parse(bootstrap)!["wpilib_year_folder"]?.GetValue<string>();
     }
 
     static JsonObject Binding(JsonObject source)
@@ -296,12 +314,16 @@ public static class Installation
                 "Installation belongs to a different bootstrap trust/scope"
             );
         }
+        else
+        {
+            InstallationDestination.RequireFresh(root);
+        }
         // Qt owns the installed inventory. The manager state records trust and package
         // provenance, but cannot substitute for what the worker actually installed.
         var installed = Files.Inventory(root);
         Archive.Require(
             installed.Count == 0 || state is not null,
-            "Unmanaged Qt installation; migration required"
+            "Remove the unmanaged Qt installation from this folder before installing"
         );
         if (command == "list")
         {
@@ -655,7 +677,7 @@ public static class Installation
             // Validate the complete resulting package set, including unselected packages.
             // Download and verify every needed archive before invoking the mutating worker.
             Bundle.ValidatePlan(planned);
-            InstallationPaths.Check(root, before, planned, selected);
+            InstallationPaths.Check(root, before, planned, selected, requireFresh: state is null);
             var next = new JsonObject
             {
                 ["schema"] = 1,
@@ -759,7 +781,7 @@ public static class Installation
                 }
             }
             // Recheck after downloads: a file may have appeared since the review.
-            InstallationPaths.Check(root, before, planned, selected);
+            InstallationPaths.Check(root, before, planned, selected, requireFresh: state is null);
             DiskSpace.RequireEnough(
                 SpaceForOperation(
                     root,
@@ -788,7 +810,7 @@ public static class Installation
                 retainBundle ? snapshot : null,
                 cancellationToken
             );
-            InstallationPaths.Check(root, before, planned, selected);
+            InstallationPaths.Check(root, before, planned, selected, requireFresh: state is null);
             control.BeginApply();
             journal.Start();
             control.Stage(OperationStage.ApplyingPackages);

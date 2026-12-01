@@ -30,11 +30,17 @@ public sealed class PackageSelection(JsonObject packages, IEnumerable<string> in
         }
     }
 
-    public void ChooseProfile(JsonObject profiles, string name)
+    public void ChooseProfile(JsonObject profiles, string name) => ChooseProfiles(profiles, [name]);
+
+    public void ChooseProfiles(JsonObject profiles, IEnumerable<string> names)
     {
-        var profile =
-            profiles[name] as JsonArray ?? throw new IOException("Unknown profile: " + name);
-        var next = profile.Select(Files.Text).ToArray();
+        var next = names
+            .SelectMany(name =>
+                (
+                    profiles[name] as JsonArray ?? throw new IOException("Unknown profile: " + name)
+                ).Select(Files.Text)
+            )
+            .ToHashSet(StringComparer.Ordinal);
         Expand(packages, next); // Validate before replacing the current choices.
         roots.Clear();
         roots.UnionWith(next);

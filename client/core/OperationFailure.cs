@@ -20,6 +20,8 @@ public static class OperationFailure
         }
         return error switch
         {
+            ExistingInstallationException =>
+                "This folder contains an existing installation. Remove the previous installation first, preserving your projects, then retry.",
             RootUpdatePendingException =>
                 "Package source verification needs another step. Progress is saved. Retry to continue.",
             FileNotFoundException or DirectoryNotFoundException =>

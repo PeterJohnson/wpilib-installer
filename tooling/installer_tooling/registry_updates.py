@@ -12,7 +12,7 @@ from pathlib import Path
 import time
 from urllib.error import URLError
 
-from .common import atomic_json, canonical, check_url, public_key_from_private, read_json_url, sign, verify
+from .common import atomic_json, canonical, check_url, public_key_from_private, read_json_url, safe_path, sign, verify
 from .archival import INDEFINITE_POLICY, validate_policy
 from .registry import validate_registry
 from .repository import publication_lock
@@ -66,6 +66,15 @@ def validate_source(source):
     for field in ("public_key", "season", "channel", "target"):
         if not isinstance(source.get(field), str) or not source[field]:
             raise ValueError(f"Missing registry bootstrap {field}")
+    if "wpilib_year_folder" in source:
+        folder = source["wpilib_year_folder"]
+        safe_path(folder)
+        stem = folder.split('.')[0].upper()
+        reserved = {"CON", "PRN", "AUX", "NUL"} | {
+            f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)}
+        if ('/' in folder or folder.endswith(('.', ' ')) or stem in reserved
+                or any(ord(c) < 32 for c in folder)):
+            raise ValueError("Installation year folder must be one portable name")
     if "tuf" in source:
         from .tuf_repository import validate_trust
         validate_trust(source["tuf"])

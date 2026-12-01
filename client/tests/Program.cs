@@ -92,6 +92,12 @@ if (args.FirstOrDefault() == "--recovery-operation")
     return;
 }
 
+if (args.FirstOrDefault() == "--destination-tests")
+{
+    await InstallationDestinationTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--empty-removal-tests")
 {
     await EmptyRemovalTests.Run();
@@ -326,6 +332,37 @@ Require(
 );
 Console.WriteLine("Passed editable profile and required dependency checks");
 
+var workloadProfiles = new JsonObject
+{
+    ["java"] = new JsonArray("org.example.app"),
+    ["cpp"] = new JsonArray("org.example.app", "org.example.runtime"),
+    ["tools"] = new JsonArray("org.community.tool"),
+};
+string[] workloads = ["java", "cpp", "tools"];
+for (int mask = 0; mask < 8; mask++)
+{
+    var names = workloads.Where((_, bit) => (mask & (1 << bit)) != 0).ToArray();
+    selection.ChooseProfiles(workloadProfiles, names);
+    Require(
+        selection.Included.Contains("org.community.tool") == ((mask & 4) != 0),
+        "Language workload silently selected tools"
+    );
+    Require(
+        selection.Included.Contains("org.example.runtime") == ((mask & 3) != 0),
+        "Combined workloads lost a shared dependency"
+    );
+}
+selection.Set("org.community.tool", false);
+Reject(
+    () => selection.ChooseProfiles(workloadProfiles, ["java", "missing"]),
+    "Invalid workload union was accepted"
+);
+Require(
+    !selection.Roots.Contains("org.community.tool"),
+    "Failed workload union reset customization"
+);
+Console.WriteLine("Passed all workload combinations and atomic profile union checks");
+
 var pathTest = Path.Combine(Path.GetTempPath(), "wpilib-path-test-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(pathTest);
 try
@@ -463,7 +500,7 @@ await CancellationTests.Run();
 RetryTests.Run();
 CacheCleanupTests.Run();
 PackageRemovalTests.Run();
-await EmptyRemovalTests.Run();
+await InstallationDestinationTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();

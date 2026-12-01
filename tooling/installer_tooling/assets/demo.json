@@ -15,8 +15,8 @@
     ]
   },
   "profiles": {
-    "cpp": ["org.wpilib.cpp", "org.wpilib.elastic", "org.wpilib.advantagescope"],
-    "java": ["org.wpilib.java", "org.wpilib.elastic", "org.wpilib.advantagescope"],
+    "cpp": ["org.wpilib.cpp"],
+    "java": ["org.wpilib.java"],
     "tools": ["org.wpilib.elastic", "org.wpilib.advantagescope"],
     "python": ["org.robotpy.sdk", "org.robotpy.deploy"]
   }

@@ -143,6 +143,26 @@ internal sealed class ManagerWindow : Window
     readonly StackPanel packageList = new() { Spacing = 4 };
     readonly TextBlock selectionSummary = new() { TextWrapping = TextWrapping.Wrap };
     readonly Dictionary<string, CheckBox> packageChoices = new(StringComparer.Ordinal);
+    readonly Dictionary<string, CheckBox> workloadChoices = new(StringComparer.Ordinal);
+    readonly StackPanel workloads = new() { Spacing = 8 };
+    readonly StackPanel wizardNavigation = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = 12,
+    };
+    readonly Button wizardBack = new() { Content = T("Back") };
+    readonly Button wizardNext = new() { Content = T("Next") };
+    readonly TextBlock wizardHeading = new() { FontSize = 20, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock wizardMessage = new() { TextWrapping = TextWrapping.Wrap };
+    readonly Expander advancedSelection = new()
+    {
+        Header = T("Advanced selection"),
+        IsExpanded = false,
+    };
+    readonly bool wizard;
+    int wizardStep;
+    bool workloadDefaultsApplied;
+    bool customizedWorkloads;
     PackageSelection? selection;
     JsonObject? profiles;
     JsonObject? catalog;
@@ -212,6 +232,10 @@ internal sealed class ManagerWindow : Window
     public ManagerWindow(Request request)
     {
         initial = request;
+        wizard =
+            Installation.ReleaseYearFolder() is not null
+            && request.MaintenanceAction is null
+            && !File.Exists(Path.Combine(request.Root, ".wpilib-manager.json"));
         assets.AddRange(request.Assets);
         ShowAssets();
         selected = new HashSet<string>(request.Packages);
@@ -221,6 +245,7 @@ internal sealed class ManagerWindow : Window
         MinWidth = 740;
         MinHeight = 640;
         folder.Text = request.Root;
+        folder.IsReadOnly = Installation.ReleaseYearFolder() is not null;
         media.Text = request.Bundle ?? "";
         Avalonia.Automation.AutomationProperties.SetName(folder, T("Installation folder"));
         Avalonia.Automation.AutomationProperties.SetName(media, T("Offline bundle ZIP"));
@@ -229,6 +254,7 @@ internal sealed class ManagerWindow : Window
         Avalonia.Automation.AutomationProperties.SetName(logs, T("Operation log"));
         UiAccessibility.Text(status, T("Operation status"), announce: true);
         UiAccessibility.Text(selectionSummary, T("Package selection"), announce: true);
+        UiAccessibility.Text(wizardHeading, T("Installation step"), announce: true);
         Avalonia.Automation.AutomationProperties.SetName(
             progress,
             T("Package operation in progress")
@@ -237,8 +263,10 @@ internal sealed class ManagerWindow : Window
             request.Cached ? 3
             : request.Online ? 2
             : request.Bundle is not null ? 1
+            : wizard ? 2
             : 0;
         var browseFolder = new Button { Content = T("Browse folder…") };
+        browseFolder.IsVisible = !folder.IsReadOnly;
         browseFolder.Click += async (_, _) =>
         {
             var paths = await StorageProvider.OpenFolderPickerAsync(
@@ -366,8 +394,53 @@ internal sealed class ManagerWindow : Window
         inputs.Children.Add(sourceDetails);
         inputs.Children.Add(sourceSummary);
         UpdateSourceSummary();
-        inputs.Children.Add(new TextBlock { Text = T("Use case") });
-        inputs.Children.Add(profile);
+        if (wizard)
+        {
+            foreach (
+                var (id, label) in new[]
+                {
+                    ("java", T("Java")),
+                    ("cpp", T("C++")),
+                    ("tools", T("Tools")),
+                }
+            )
+            {
+                var box = new CheckBox { Content = label, IsChecked = true };
+                Avalonia.Automation.AutomationProperties.SetName(box, label);
+                workloadChoices.Add(id, box);
+                workloads.Children.Add(box);
+                box.IsCheckedChanged += (_, _) =>
+                {
+                    if (renderingSelection)
+                    {
+                        return;
+                    }
+                    if (selection is null || profiles is null)
+                    {
+                        ShowWizardStep(wizardStep);
+                        return;
+                    }
+                    ClearRetry();
+                    selection.ChooseProfiles(
+                        profiles,
+                        workloadChoices.Where(p => p.Value.IsChecked == true).Select(p => p.Key)
+                    );
+                    customizedWorkloads = false;
+                    renderingSelection = true;
+                    profile.SelectedIndex = 0;
+                    renderingSelection = false;
+                    RefreshSelection();
+                };
+            }
+            inputs.Children.Insert(0, wizardHeading);
+            inputs.Children.Insert(1, wizardMessage);
+            inputs.Children.Insert(2, workloads);
+        }
+        else
+        {
+            inputs.Children.Add(new TextBlock { Text = T("Use case") });
+            inputs.Children.Add(profile);
+        }
         inputs.Children.Add(selectionSummary);
         profile.SelectionChanged += (_, _) =>
         {
@@ -382,6 +455,7 @@ internal sealed class ManagerWindow : Window
             }
             ClearRetry();
             selection.ChooseProfile(profiles, (string)profile.SelectedItem!);
+            customizedWorkloads = true;
             RefreshSelection();
         };
         var packageScroll = new ScrollViewer { MaxHeight = 170, Content = packageList };
@@ -392,8 +466,66 @@ internal sealed class ManagerWindow : Window
         };
         showPackages.IsCheckedChanged += (_, _) =>
             packageScroll.IsVisible = showPackages.IsChecked == true;
-        inputs.Children.Add(showPackages);
-        inputs.Children.Add(packageScroll);
+        if (wizard)
+        {
+            advancedSelection.Content = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = T("Catalog profiles") },
+                    profile,
+                    packageScroll,
+                },
+            };
+            advancedSelection.PropertyChanged += (_, change) =>
+            {
+                if (change.Property == Expander.IsExpandedProperty && advancedSelection.IsExpanded)
+                {
+                    Dispatcher.UIThread.Post(
+                        () => advancedSelection.BringIntoView(),
+                        DispatcherPriority.Loaded
+                    );
+                }
+            };
+            inputs.Children.Add(advancedSelection);
+            wizardNavigation.Children.Add(wizardBack);
+            wizardNavigation.Children.Add(wizardNext);
+            wizardBack.Click += (_, _) => ShowWizardStep(Math.Max(0, wizardStep - 1));
+            wizardNext.Click += async (_, _) =>
+            {
+                if (wizardStep == 0)
+                {
+                    ShowWizardStep(1);
+                }
+                else if (wizardStep == 1)
+                {
+                    await Launch("verify");
+                    if (error is null && catalog is not null)
+                    {
+                        ShowWizardStep(2);
+                    }
+                }
+                else if (wizardStep == 2)
+                {
+                    await Launch("install");
+                    if (error is null && result?["cancelled"]?.GetValue<bool>() != true)
+                    {
+                        ShowWizardStep(3);
+                    }
+                }
+                else
+                {
+                    Close();
+                }
+            };
+            ShowWizardStep(0);
+        }
+        else
+        {
+            inputs.Children.Add(showPackages);
+            inputs.Children.Add(packageScroll);
+        }
         cancelOperation.Click += (_, _) => CancelOperation();
         retryOperation.Click += async (_, _) => await RetryOperation();
         ToolTip.SetTip(
@@ -441,7 +573,13 @@ internal sealed class ManagerWindow : Window
                     copyProgress,
                     cancelOperation,
                     retryOperation,
-                    actions,
+                    wizard ? wizardNavigation : actions,
+                    new Expander
+                    {
+                        Header = T("Maintenance options"),
+                        IsVisible = wizard,
+                        Content = wizard ? actions : null,
+                    },
                     details,
                 },
             },
@@ -502,7 +640,14 @@ internal sealed class ManagerWindow : Window
                 async () =>
                 {
                     rendered = true;
-                    folder.Focus();
+                    if (wizard)
+                    {
+                        workloadChoices["java"].Focus();
+                    }
+                    else
+                    {
+                        folder.Focus();
+                    }
                     if (initial.UiReport is null)
                     {
                         if (initial.MaintenanceAction is not null)
@@ -635,6 +780,65 @@ internal sealed class ManagerWindow : Window
             result = new JsonObject { ["status"] = "ok" };
             return;
         }
+        if (command == "wizard-check" && initial.UiReport is not null)
+        {
+            Archive.Require(
+                wizard && selection is not null && profiles is not null,
+                "Wizard check requires a release catalog"
+            );
+            var names = workloadChoices.Keys.ToArray();
+            for (int mask = 0; mask < 8; mask++)
+            {
+                for (int bit = 0; bit < names.Length; bit++)
+                {
+                    workloadChoices[names[bit]].IsChecked = (mask & (1 << bit)) != 0;
+                }
+                var expected = names
+                    .Where((_, bit) => (mask & (1 << bit)) != 0)
+                    .SelectMany(name => profiles![name]!.AsArray().Select(Files.Text));
+                Archive.Require(
+                    selection!.Roots.SetEquals(expected),
+                    "Wizard workload combination differs from its catalog"
+                );
+                Archive.Require(
+                    wizardNext.IsEnabled == (mask != 0),
+                    "Empty wizard selection can advance"
+                );
+            }
+            var edited = selection!.Roots.First(id => !selection.Required.Contains(id));
+            packageChoices[edited].IsChecked = false;
+            var customized = selection.Roots.ToHashSet(StringComparer.Ordinal);
+            ShowWizardStep(1);
+            await Task.Delay(150);
+            Capture("wizard-source");
+            ShowWizardStep(2);
+            await Task.Delay(150);
+            Capture("wizard-ready");
+            ShowWizardStep(0);
+            Archive.Require(
+                customizedWorkloads && selection.Roots.SetEquals(customized),
+                "Wizard navigation reset advanced choices"
+            );
+            advancedSelection.IsExpanded = true;
+            await Task.Delay(150);
+            Capture("wizard-advanced");
+            var normalWidth = Width;
+            var normalHeight = Height;
+            Width = MinWidth;
+            Height = MinHeight;
+            await Task.Delay(150);
+            Capture("wizard-advanced-compact");
+            Width = normalWidth;
+            Height = normalHeight;
+            advancedSelection.IsExpanded = false;
+            result = new JsonObject
+            {
+                ["status"] = "ok",
+                ["wizard_combinations"] = 8,
+                ["customization_preserved"] = true,
+            };
+            return;
+        }
         if (command == "network-settings")
         {
             var saved = await new NetworkSettingsWindow(initial.UiReport).ShowDialog<bool>(this);
@@ -672,6 +876,7 @@ internal sealed class ManagerWindow : Window
         cancelOperation.IsEnabled = true;
         inputs.IsEnabled = false;
         actions.IsEnabled = false;
+        wizardNavigation.IsEnabled = false;
         cancelOperation.Focus();
         progress.IsVisible = true;
         error = null;
@@ -953,6 +1158,7 @@ internal sealed class ManagerWindow : Window
                         }
                         ClearRetry();
                         selection.Set(id, box.IsChecked == true);
+                        customizedWorkloads = true;
                         // Customizing a profile preserves its other explicit choices.
                         renderingSelection = true;
                         profile.SelectedIndex = 0;
@@ -977,6 +1183,31 @@ internal sealed class ManagerWindow : Window
                     selection.ChooseProfile(profiles, initial.Profile);
                     profile.SelectedIndex = Array.IndexOf(names, initial.Profile);
                     initialProfileApplied = true;
+                    customizedWorkloads = true;
+                }
+                if (wizard && !workloadDefaultsApplied && !installedCatalog)
+                {
+                    foreach (var (id, box) in workloadChoices)
+                    {
+                        box.IsEnabled = profiles.ContainsKey(id);
+                        if (!box.IsEnabled)
+                        {
+                            box.IsChecked = false;
+                        }
+                    }
+                    if (initial.Profile is null && initial.Packages.Count == 0)
+                    {
+                        selection.ChooseProfiles(
+                            profiles,
+                            workloadChoices.Where(p => p.Value.IsChecked == true).Select(p => p.Key)
+                        );
+                    }
+                    else
+                    {
+                        customizedWorkloads = true;
+                    }
+                    workloadDefaultsApplied = true;
+                    advancedSelection.IsVisible = true;
                 }
                 renderingSelection = false;
                 RefreshSelection();
@@ -1044,6 +1275,7 @@ internal sealed class ManagerWindow : Window
             busy = false;
             inputs.IsEnabled = true;
             actions.IsEnabled = true;
+            wizardNavigation.IsEnabled = true;
             progress.IsVisible = false;
             copyProgress.IsVisible = false;
             if (
@@ -1186,6 +1418,8 @@ internal sealed class ManagerWindow : Window
         upstreamDownloads.IsVisible = false;
         selection = null;
         profiles = null;
+        workloadDefaultsApplied = false;
+        customizedWorkloads = false;
         selected.Clear();
         packageChoices.Clear();
         packageList.Children.Clear();
@@ -1238,6 +1472,93 @@ internal sealed class ManagerWindow : Window
             selection.Roots.Count,
             required.Count
         );
+        if (wizard)
+        {
+            selectionSummary.Text = F(
+                "{0} packages selected, including {1} required dependencies.",
+                included.Count,
+                required.Count
+            );
+            if (customizedWorkloads)
+            {
+                selectionSummary.Text = T("Customized selection. ") + selectionSummary.Text;
+            }
+            ShowWizardStep(wizardStep);
+        }
+    }
+
+    void ShowWizardStep(int step)
+    {
+        bool changed = wizardStep != step;
+        wizardStep = step;
+        wizardHeading.Text = step switch
+        {
+            0 => T("1. Choose workloads"),
+            1 => T("2. Choose a package source"),
+            2 => T("3. Review your installation"),
+            _ => T("Installation complete"),
+        };
+        wizardMessage.Text = step switch
+        {
+            0 => T(
+                "Choose one or more workloads. Check a source to enable Advanced selection for individual packages."
+            ),
+            1 => T(
+                "Select online repositories or an offline bundle. This release uses the folder shown below. Add any separately downloaded editor archive."
+            ),
+            2 => T(
+                "Continue to review changes, storage and licenses. Use Back to change workloads or the source."
+            ),
+            _ => T(
+                "Your selected packages are installed. You can use the retained manager for updates and maintenance."
+            ),
+        };
+        workloads.IsVisible = step == 0;
+        sourceDetails.IsVisible = step == 1;
+        if (step == 1)
+        {
+            sourceDetails.IsExpanded = true;
+        }
+        sourceSummary.IsVisible = step == 2;
+        selectionSummary.IsVisible = step is 0 or 2;
+        advancedSelection.IsVisible = step == 0;
+        advancedSelection.IsEnabled = catalog is not null;
+        wizardBack.IsVisible = step is 1 or 2;
+        wizardNext.Content = step switch
+        {
+            1 => T("Check source"),
+            2 => T("Review installation…"),
+            3 => T("Finish"),
+            _ => T("Next"),
+        };
+        wizardNext.IsEnabled =
+            step is 1 or 3
+            || (
+                selection is not null
+                    ? selection.Roots.Count > 0
+                    : workloadChoices.Values.Any(b => b.IsChecked == true)
+            );
+        if (changed)
+        {
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    if (wizardStep != step)
+                    {
+                        return;
+                    }
+                    Control focus = step switch
+                    {
+                        0 => workloadChoices.Values.FirstOrDefault(box => box.IsEnabled)
+                            ?? (Control)wizardNext,
+                        1 => source,
+                        _ => wizardNext,
+                    };
+                    focus.Focus();
+                },
+                DispatcherPriority.Loaded
+            );
+        }
     }
 
     int WaylandSurfaceCount()
@@ -1307,6 +1628,17 @@ internal sealed class ManagerWindow : Window
             ["source_details_expanded"] = sourceDetails.IsExpanded,
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
             ["profile_visible"] = WithinClient(profile),
+            ["wizard"] = wizard,
+            ["wizard_step"] = wizardStep,
+            ["wizard_heading_visible"] = wizard && WithinClient(wizardHeading),
+            ["accessible_wizard_step"] = wizard ? UiAccessibility.Name(wizardHeading) : null,
+            ["advanced_selection_expanded"] = wizard && advancedSelection.IsExpanded,
+            ["workloads"] = new JsonObject(
+                workloadChoices.Select(p => new KeyValuePair<string, JsonNode?>(
+                    p.Key,
+                    JsonValue.Create(p.Value.IsChecked == true)
+                ))
+            ),
             ["catalog_kind"] =
                 catalog is null ? null
                 : installedCatalog ? "installed"
@@ -1318,7 +1650,7 @@ internal sealed class ManagerWindow : Window
             ["cancel_visible"] = cancelOperation.IsVisible && WithinClient(cancelOperation),
             ["cancel_enabled"] = cancelOperation.IsEnabled,
             ["cancellation_test_triggered"] = cancellationTestTriggered,
-            ["actions_visible"] = WithinClient(actions),
+            ["actions_visible"] = WithinClient(wizard ? wizardNavigation : actions),
             ["details_expanded"] = details.IsExpanded,
             ["details_visible"] = details.IsExpanded && WithinClient(logs),
             ["package_labels"] = new JsonObject(
@@ -1356,7 +1688,7 @@ internal sealed class ManagerWindow : Window
                     ["profile"] = profile.SelectedItem as string,
                 },
         };
-        if (phase == "compact-details")
+        if (phase is "compact-details" or "wizard-advanced-compact")
         {
             value["keyboard_accessibility"] = UiAccessibility.Audit(
                 this,
@@ -1369,8 +1701,11 @@ internal sealed class ManagerWindow : Window
                     logs,
                     cancelOperation,
                     retryOperation,
+                    wizardBack,
+                    wizardNext,
                 }
                     .Concat(actions.Children.OfType<Control>())
+                    .Concat(workloadChoices.Values)
                     .Concat(packageChoices.Values)
             );
         }

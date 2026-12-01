@@ -13,6 +13,10 @@ def prepare(ifw, work):
     work = Path(work).resolve()
     registry = create(work / 'demo', host_target(), ifw, enable_tuf=True, mac_metadata=True)
     source = json.loads((work / 'demo/registry-source.json').read_text())
+    # Exercise release destinations and the guided first-install flow. This is
+    # alpha-8's actual folder setting; all acceptance operations override the root.
+    source['wpilib_year_folder'] = '2027_alpha7'
+    (work / 'demo/registry-source.json').write_text(json.dumps(source, indent=2) + '\n')
     view = refresh(source, work / 'cache')
     # refresh returns a registry envelope plus evidence; preserve the signed pin.
     for name, rev in [('baseline', 1), ('candidate', 2)]:
