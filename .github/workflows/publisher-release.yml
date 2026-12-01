@@ -47,6 +47,14 @@ on:
         required: false
       ARTIFACTORY_ACCESS_TOKEN:
         required: false
+      ARTIFACTORY_CLI_SECRET:
+        required: false
+      CLOUDFLARE_ENDPOINT:
+        required: false
+      CLOUDFLARE_ACCESS_KEY_ID:
+        required: false
+      CLOUDFLARE_SECRET_ACCESS_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -138,6 +146,10 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.S3_SESSION_TOKEN }}
           ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.ARTIFACTORY_ACCESS_TOKEN }}
+          ARTIFACTORY_CLI_SECRET: ${{ secrets.ARTIFACTORY_CLI_SECRET }}
+          CLOUDFLARE_ENDPOINT: ${{ secrets.CLOUDFLARE_ENDPOINT }}
+          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_ACCESS_KEY_ID }}
+          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_SECRET_ACCESS_KEY }}
           PUBLICATION_SERIALIZATION_KEY: ${{ needs.prepare.outputs.publication_key }}
           PUBLICATION_CONFIG: ${{ inputs.publication_config }}
           SPEC_PATH: ${{ inputs.spec_path }}

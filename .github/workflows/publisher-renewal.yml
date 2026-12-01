@@ -26,6 +26,14 @@ on:
         required: false
       ARTIFACTORY_ACCESS_TOKEN:
         required: false
+      ARTIFACTORY_CLI_SECRET:
+        required: false
+      CLOUDFLARE_ENDPOINT:
+        required: false
+      CLOUDFLARE_ACCESS_KEY_ID:
+        required: false
+      CLOUDFLARE_SECRET_ACCESS_KEY:
+        required: false
 permissions:
   contents: read
 jobs:

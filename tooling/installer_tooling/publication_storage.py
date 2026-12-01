@@ -53,6 +53,7 @@ class S3Store:
             raise ValueError("Storage API endpoint must use HTTPS")
         self.client = boto3.client(
             "s3", endpoint_url=endpoint, region_name=config.get("region", "us-east-1"),
+            **cloudflare_credentials(endpoint),
             config=Config(retries={"mode": "standard", "max_attempts": 3},
                           request_checksum_calculation="when_required",
                           response_checksum_validation="when_required"))
@@ -175,6 +176,72 @@ def https_origin(url):
     return urlunsplit(("https", host, path, "", ""))
 
 
+def cloudflare_credentials(endpoint, env=None):
+    """Consume the legacy installer's secrets without overriding reviewed routing."""
+    env = os.environ if env is None else env
+    values = [env.pop(name, '') for name in ('CLOUDFLARE_ENDPOINT',
+        'CLOUDFLARE_ACCESS_KEY_ID', 'CLOUDFLARE_SECRET_ACCESS_KEY')]
+    if not any(values):
+        return {}
+    if not all(isinstance(value, str) and value.strip() and not any(ord(c) < 32 for c in value)
+               for value in values):
+        raise ValueError('Incomplete or invalid Cloudflare credential handoff')
+    if any(env.get(name) for name in ('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN')):
+        raise ValueError('Choose either scoped AWS credentials or the Cloudflare credential handoff')
+    try:
+        matching = bool(endpoint) and https_origin(values[0]) == https_origin(endpoint)
+    except ValueError:
+        matching = False
+    if not matching:
+        raise ValueError('Cloudflare secret endpoint differs from reviewed storage configuration')
+    return {'aws_access_key_id': values[1], 'aws_secret_access_key': values[2]}
+
+
+def artifactory_authorization(api, env=None):
+    """Read JFrog's base64 JSON export in memory; never log decoded credentials.
+
+    Format and auth selection follow jfrog/setup-jfrog-cli src/utils.ts. An
+    export supplies credentials only, not permission to redirect publication.
+    """
+    env = os.environ if env is None else env
+    direct = env.pop('ARTIFACTORY_ACCESS_TOKEN', '')
+    exports = {value for name in ('ARTIFACTORY_CLI_SECRET', 'JF_ENV_1') if (value := env.pop(name, ''))}
+    if (direct and exports) or len(exports) > 1:
+        raise ValueError('Choose one Artifactory credential handoff')
+    def checked(value):
+        if (not isinstance(value, str) or not value.strip() or len(value) > 65536
+                or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+            raise ValueError('Missing or invalid Artifactory credential')
+        return value
+    if direct:
+        return 'Bearer ' + checked(direct)
+    if not exports:
+        raise ValueError('Missing Artifactory credential handoff')
+    encoded = exports.pop()
+    try:
+        if len(encoded) > 131072:
+            raise ValueError()
+        # Do not include parser errors or input snippets in CI diagnostics.
+        value = json.loads(base64.b64decode(encoded, validate=True))
+        if not isinstance(value, dict):
+            raise ValueError()
+    except (ValueError, UnicodeError):
+        raise ValueError('Invalid JFrog exported configuration') from None
+    address = value.get('artifactoryUrl')
+    try:
+        matching = isinstance(address, str) and bool(address) and https_origin(address) == https_origin(api)
+    except ValueError:
+        matching = False
+    if not matching:
+        raise ValueError('JFrog export endpoint differs from reviewed storage configuration')
+    if value.get('accessToken'):
+        return 'Bearer ' + checked(value['accessToken'])
+    user, password = checked(value.get('user')), checked(value.get('password'))
+    if ':' in user:
+        raise ValueError('Invalid JFrog basic-auth username')
+    return 'Basic ' + base64.b64encode((user + ':' + password).encode()).decode()
+
+
 def publication_key(config):
     """Same destination => same Actions lock, regardless of config file or branch."""
     kind = config.get("type", "s3")
@@ -230,9 +297,7 @@ class ArtifactoryStore:
                 raise ValueError("Invalid Artifactory repository key")
         if self.staging == self.release:
             raise ValueError("Staging and release repositories must be distinct")
-        self.token = os.environ.pop("ARTIFACTORY_ACCESS_TOKEN", "")
-        if not self.token.strip() or any(c in self.token for c in "\r\n"):
-            raise ValueError("Missing or invalid ARTIFACTORY_ACCESS_TOKEN")
+        self.authorization = artifactory_authorization(self.api)
         self.opener = build_opener(NoRedirect())
         self.promoted = False
         # Check repository existence/access before interpreting an artifact 404.
@@ -245,7 +310,7 @@ class ArtifactoryStore:
         url = self.api + "/" + path
         if query:
             url += "?" + urlencode(query)
-        request_headers = {"Authorization": "Bearer " + self.token, "Accept": "application/json",
+        request_headers = {"Authorization": self.authorization, "Accept": "application/json",
                            "Cache-Control": "no-cache"}
         request_headers.update(headers or {})
         body = value.open("rb") if isinstance(value, Path) else value

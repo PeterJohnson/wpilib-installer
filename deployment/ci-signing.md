@@ -188,10 +188,16 @@ rebuild or re-sign separately for the two destinations.
 Reuse these established services and provisioning conventions when wiring the new
 release workflow. The existing client-download path convention is evidence for
 versioned installer delivery; the new registry/publisher/TUF namespaces still need
-explicit mappings. The current publication helpers use `S3_*` credentials and a
-direct `ARTIFACTORY_ACCESS_TOKEN`; the exported `ARTIFACTORY_CLI_SECRET` is not that
-token. Adapt the protected workflow's credential handoff deliberately rather than
-passing the CLI export as an HTTP token. Existing uploads provide the dual-destination
+explicit mappings. Protected publication now supports either scoped `S3_*`
+credentials or the three existing `CLOUDFLARE_*` secrets. The secret endpoint must
+match the reviewed storage configuration; it cannot override routing. For
+Artifactory, choose a direct `ARTIFACTORY_ACCESS_TOKEN` or the exported
+`ARTIFACTORY_CLI_SECRET` (`JF_ENV_1` is also accepted by the tooling). The adapter
+decodes the [documented base64 JSON export](https://docs.jfrog.com/integrations/docs/jf-config-export)
+in memory, checks its `artifactoryUrl` against the reviewed API endpoint, then
+uses its access token or username/password authentication. It never passes the
+whole export as an HTTP token, writes decoded secrets to disk or prints them.
+Ambiguous credential sources fail before requests. Existing uploads provide the dual-destination
 reference. Coordinated TUF/registry renewal, verified head publication and client
 fallback now have local contract evidence as described above; production setup and
 live-service acceptance remain required.
@@ -295,8 +301,12 @@ For example, `gh secret set REGISTRY_SIGNING_KEY --env registry-authority < /sec
 
 For AWS S3, grant `GetObject` and `PutObject` on the required prefix and sufficient `ListBucket` permission to distinguish an absent key from denied access. The helper does not list or delete objects. For ordinary R2 API tokens, use separate publisher and authority buckets: documented token scoping is by bucket, so a shared bucket does not isolate publishers just because their configured prefixes differ. [R2 credentials](https://developers.cloudflare.com/r2/api/tokens/).
 
-Jobs with `replica_storage` require both the existing scoped S3 credentials and
-Artifactory access-token secret. Artifactory additionally requires a configured
+Jobs with `replica_storage` require both an S3/R2 credential handoff and an
+Artifactory credential handoff. Reusable publisher/renewal/retry workflows accept
+the four legacy secret names explicitly; callers can map their existing secrets.
+Registry and bundle jobs use `REGISTRY_` and `BUNDLE_` prefixes respectively for
+these alternative names, preserving authority separation. Supply one handoff per
+backend, not both legacy and direct credentials. Artifactory additionally requires a configured
 authoritative GitHub writer repository and the primary destination's serialization
 key. Signing keys retain the same separation regardless of the storage backend.
 
