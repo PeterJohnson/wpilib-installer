@@ -23,11 +23,11 @@ from installer_tooling.macos_ci_firewall import macos_ci_firewall
 if __package__:
     from .native_process import run_bounded
     from .check_sdk_packages import verify_network_isolation
-    from .check_tool_windows import linux, windows, macos, linux_screenshot
+    from .check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
 else:
     from native_process import run_bounded
     from check_sdk_packages import verify_network_isolation
-    from check_tool_windows import linux, windows, macos, linux_screenshot
+    from check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -162,11 +162,20 @@ def exercise(args):
         try:
             deadline = time.monotonic() + 60
             while True:
+                if time.monotonic() > deadline: raise AssertionError('No stable managed application window: ' + name)
                 visible = [p for p in probe(pid) if p['width'] >= 200 and p['height'] >= 150]
                 if visible:
                     time.sleep(2)
-                    assert probe(pid)
-                    if sys.platform == 'linux': linux_screenshot(visible[0], report.parent / ('managed-' + name + '.png'))
+                    # Tools may replace a startup window. Never reuse a window
+                    # identifier or dimensions captured before the settling wait.
+                    visible = [p for p in probe(pid) if p['width'] >= 200 and p['height'] >= 150]
+                    if not visible:
+                        continue
+                    if sys.platform == 'linux':
+                        try:
+                            linux_screenshot(visible[0], report.parent / ('managed-' + name + '.png'))
+                        except WindowUnavailable:
+                            continue
                     record('manager-launched-native-' + name, windows=visible)
                     if name == 'glass':
                         env = dict(os.environ, PATH='/no-external-runtimes', QT_QPA_PLATFORM='offscreen')

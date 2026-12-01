@@ -16,6 +16,10 @@ import sys
 import time
 
 
+class WindowUnavailable(ValueError):
+    """A verified window was replaced or closed before its pixels were read."""
+
+
 def windows(pid):
     from ctypes import wintypes as W
     user = C.WinDLL('user32', use_last_error=True)
@@ -211,14 +215,27 @@ def linux_screenshot(window, destination):
     x.XGetImage.restype = C.POINTER(XImage)
     x.XDestroyImage.argtypes = [C.POINTER(XImage)]
     x.XCloseDisplay.argtypes = [C.c_void_p]
+    x.XSync.argtypes = [C.c_void_p, C.c_int]
+    x.XSetErrorHandler.argtypes, x.XSetErrorHandler.restype = [C.c_void_p], C.c_void_p
+    errors = []
+    @C.CFUNCTYPE(C.c_int, C.c_void_p, C.POINTER(XError))
+    def on_error(_, event):
+        errors.append(event.contents.code)
+        return 0
     display = x.XOpenDisplay(None)
     if not display:
         raise ValueError('Cannot capture the verified X11 window')
+    previous = x.XSetErrorHandler(C.cast(on_error, C.c_void_p))
     captured = None
     try:
         captured = x.XGetImage(display, window['id'], 0, 0, window['width'], window['height'], C.c_ulong(-1).value, 2)
+        x.XSync(display, 0)
+        if errors:
+            if all(code in (3, 9) for code in errors):
+                raise WindowUnavailable('X11 window disappeared before capture')
+            raise ValueError('X11 screenshot failed: ' + str(errors))
         if not captured:
-            raise ValueError('X11 returned no window pixels')
+            raise WindowUnavailable('X11 returned no window pixels')
         info = captured.contents
         if info.bits_per_pixel not in (16, 24, 32) or not all((info.red_mask, info.green_mask, info.blue_mask)):
             raise ValueError('Unsupported X11 screenshot pixel format')
@@ -239,6 +256,7 @@ def linux_screenshot(window, destination):
         if captured:
             x.XDestroyImage(captured)
         x.XCloseDisplay(display)
+        x.XSetErrorHandler(previous)
 
 
 def check(executable, work, *, title_hint=None, settings_flag=None, timeout=30, stable_seconds=3):
@@ -274,7 +292,11 @@ def check(executable, work, *, title_hint=None, settings_flag=None, timeout=30, 
                     evidence = candidates
                     if time.monotonic() - visible_since >= stable_seconds:
                         if sys.platform == 'linux':
-                            linux_screenshot(evidence[0], work / 'window.png')
+                            try:
+                                linux_screenshot(evidence[0], work / 'window.png')
+                            except WindowUnavailable:
+                                visible_since = None
+                                continue
                         return {'executable': str(executable), 'arguments': arguments[1:], 'pid': process.pid, 'windows': evidence,
                                 'startup_ms': round((visible_since - start) * 1000), 'stable_seconds': stable_seconds}
                 else:
