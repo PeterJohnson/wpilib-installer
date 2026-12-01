@@ -79,7 +79,11 @@ class ClientProvenanceTests(unittest.TestCase):
     def test_archive_paths_are_checked_without_extraction(self):
         for name in ('../escape', '/absolute', 'a\\b', 'a/./b'):
             with zipfile.ZipFile(self.archive, 'w') as archive:
-                archive.writestr(name, 'untrusted path')
+                # ZipInfo normalizes host separators on Windows. Set the raw
+                # member name afterwards so every host tests the same bad ZIP.
+                member = zipfile.ZipInfo('placeholder')
+                member.filename = name
+                archive.writestr(member, 'untrusted path')
             with self.subTest(name=name), self.assertRaises(ValueError):
                 archive_files(self.archive, 'test:')
         self.assertFalse((self.root / 'escape').exists())
