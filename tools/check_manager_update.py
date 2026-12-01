@@ -157,7 +157,17 @@ def check(args):
         (work / 'handoff.stderr').write_text(result.stderr, encoding='utf-8')
         assert result.returncode == 0, result.stderr
         deadline = time.monotonic() + 60
-        while not report.exists() and time.monotonic() < deadline:
+        frames = [report, report.with_suffix('.compact.json'), report.with_suffix('.compact-details.json')]
+        # The detached GUI writes its initial report before rendering the two
+        # minimum-size layouts. Wait for all atomic report writes, not just the
+        # first one; the handoff process exiting does not mean the GUI has exited.
+        while not all(path.exists() for path in frames):
+            if report.exists():
+                initial = json.loads(report.read_bytes())
+                assert initial.get('status') != 'error' and not initial.get('error'), initial
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Restarted GUI did not finish reports: ' + ', '.join(
+                    path.name for path in frames if not path.exists()))
             time.sleep(.2)
         value = json.loads(report.read_bytes())
         assert value.get('status') != 'error' and not value.get('error'), value

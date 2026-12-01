@@ -195,6 +195,11 @@ jobs:
           retention-days: 14
           path: |
             build/windows-contrast-preflight-report.json
+            build/online-fixture/manager-update-report.json
+            build/online-fixture/manager-update/*.stdout
+            build/online-fixture/manager-update/*.stderr
+            build/online-fixture/manager-update/restarted-gui*.json
+            build/online-fixture/manager-update/restarted-gui*.png
             build/online-fixture/mirrors-report.json
             build/online-fixture/mirrors/*.log
             build/online-fixture/sidecar-*-report.json
