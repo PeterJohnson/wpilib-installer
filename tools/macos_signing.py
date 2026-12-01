@@ -119,6 +119,12 @@ class MacSigning:
         for source in sorted(path.iterdir()):
             if source.suffix in ('.pdb', '.dbg', '.dSYM'):
                 continue
+            # Project-reference publication includes Avalonia's compiler XML
+            # documentation. NativeAOT does not load it; keep these development
+            # sidecars out of the executable bundle just like debug symbols.
+            if (source.is_file() and not source.is_symlink()
+                    and re.fullmatch(r'Avalonia(?:\.[A-Za-z0-9]+)*\.xml', source.name)):
+                continue
             if macho(source):
                 shutil.copy2(source, binaries / source.name)
             elif source.name == 'avalonia-notices' and source.is_dir():

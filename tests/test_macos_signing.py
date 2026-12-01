@@ -89,6 +89,8 @@ class MacSigningTests(unittest.TestCase):
         (inputs / 'avalonia-notices').mkdir()
         (inputs / 'avalonia-notices/LICENSE').write_text('test notice')
         (inputs / 'wpilib-client.pdb').write_text('excluded symbols')
+        (inputs / 'Avalonia.Base.xml').write_text('<doc>compiler documentation</doc>')
+        (inputs / 'Avalonia.xml').write_text('<doc>compiler documentation</doc>')
         stage = self.root / 'payload'
         with self.commands():
             signing = MacSigning(adhoc=True)
@@ -96,6 +98,7 @@ class MacSigningTests(unittest.TestCase):
         app = stage / 'WPILib Client.app'
         self.assertEqual((app / 'Contents/Resources/avalonia-notices/LICENSE').read_text(), 'test notice')
         self.assertFalse(list(app.rglob('*.pdb')))
+        self.assertFalse(list(app.rglob('*.xml')))
         archive = self.root / 'application.zip'
         zip_tree(stage, archive)
         def verify(path):
