@@ -129,7 +129,7 @@ history across hosts. Verification failures must not become availability fallbac
 Endpoint roles, identical publication and automatic client fallback are settled
 requirements. Storage/API mappings, trust/signing ownership, protected publication
 configuration and final acceptance remain release work. Client transport fallback
-is implemented and has passed 18 Linux NativeAOT HTTPS fixture checks, including
+is implemented and has passed 23 Linux NativeAOT HTTPS fixture checks, including
 payload resume and shared rollback history; the native CI matrix now includes
 these checks. Publication workflows now support an opt-in frozen generation sent
 to both stores, verified public bytes before head changes, retained retry artifacts

@@ -51,7 +51,8 @@ internal static class PackageMirrorTests
         var log = new List<string>();
         var requests = new List<Uri>();
         var timeout = TimeSpan.FromSeconds(2);
-        foreach (var status in new[] { 404, 408, 429, 500, 502, 503, 504 })
+        int[] availabilityStatuses = [404, 408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524];
+        foreach (var status in availabilityStatuses)
         {
             using var scope = PackageMirrors.Begin(Source(), log.Add);
             requests.Clear();
@@ -87,7 +88,10 @@ internal static class PackageMirrorTests
             );
             Require(requests.SequenceEqual([Backup]), "Operation retried an unavailable primary");
         }
-        Require(log.Count == 7, "Fallback diagnostics were repeated or missing");
+        Require(
+            log.Count == availabilityStatuses.Length,
+            "Fallback diagnostics were repeated or missing"
+        );
         using (PackageMirrors.Begin(Source(), _ => { }))
         {
             requests.Clear();
@@ -125,6 +129,8 @@ internal static class PackageMirrorTests
                 new HttpRequestException("Denied", null, HttpStatusCode.Unauthorized),
                 new HttpRequestException("Denied", null, HttpStatusCode.Forbidden),
                 new HttpRequestException("Unsupported", null, HttpStatusCode.NotImplemented),
+                new HttpRequestException("Origin TLS handshake failed", null, (HttpStatusCode)525),
+                new HttpRequestException("Origin certificate invalid", null, (HttpStatusCode)526),
                 new HttpRequestException(
                     HttpRequestError.SecureConnectionError,
                     "Invalid certificate"

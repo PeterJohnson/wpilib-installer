@@ -143,6 +143,13 @@ def check(args):
         cli('next-operation-prefers-primary', 'verify', '--online', root='fallback')
         assert requests['primary'] and not requests['backup']
 
+        for status in (520, 521, 522, 523, 524):
+            reset()
+            modes['primary']['status'] = status
+            edge = cli(f'cloudflare-{status}-uses-trusted-backup', 'verify', '--online', root='fallback')
+            assert len(requests['primary']) == 1 and requests['backup']
+            assert edge['registry']['registry_sha256'] == mirrored['registry']['registry_sha256']
+
         reset()
         plan = cli('review-before-payload-outage', 'plan', '--online', '--package', component, root='payload')
         reset()

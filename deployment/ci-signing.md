@@ -100,15 +100,16 @@ trusted bootstrap. Production configuration uses:
 
 The native transport preserves signed URLs as logical identities and substitutes
 only their delivery prefix. Eligible HTTP statuses are 404 (required objects),
-408, 429, 500, 502, 503 and 504; DNS/connectivity failure, interrupted response
+408, 429, 500, 502, 503, 504 and Cloudflare 520–524; DNS/connectivity failure, interrupted response
 bodies and attempt timeouts also select the backup. Metadata has a 120-second
 attempt deadline and payloads a 10-minute deadline per endpoint. An unavailable
 primary selects the backup for the rest of that operation; the next operation
 prefers the primary again. Missing next-root metadata remains normal TUF protocol
 absence. Verification, authorization, certificate failures and user cancellation
-do not select a mirror. External upstream archives are unaffected.
+do not select a mirror. Cloudflare TLS errors 525 and 526 are also excluded.
+External upstream archives are unaffected.
 
-`tools/check_client_mirrors.py` passed 18 Linux NativeAOT HTTPS fixture checks,
+`tools/check_client_mirrors.py` passed 23 Linux NativeAOT HTTPS fixture checks,
 including exact-plan payload fallback, resumed Range downloads, shared rollback
 floors, bad signatures/hashes/certificates, both endpoints unavailable, verified
 cache use and network-free offline operation. The native client CI now runs this

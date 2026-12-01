@@ -131,6 +131,10 @@ internal static class PackageMirrors
                     or HttpStatusCode.ServiceUnavailable
                     or HttpStatusCode.GatewayTimeout
             } => true,
+            // Cloudflare's retryable origin-availability responses. Its TLS
+            // handshake/certificate responses (525/526) are deliberately absent.
+            HttpRequestException { StatusCode: { } status } when (int)status is >= 520 and <= 524 =>
+                true,
             HttpRequestException
             {
                 StatusCode: null,
