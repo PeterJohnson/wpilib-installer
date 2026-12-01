@@ -100,13 +100,26 @@ def check(args):
             modes[role].clear()
 
     def cli(name, command='verify', *extra, root='installation', ok=True):
-        result = subprocess.run([str(args.app.resolve()), '--root', str(work / root), '--command', command, *map(str, extra)],
-                                env=env, capture_output=True, text=True, timeout=300)
-        (work / (name + '.log')).write_text(result.stdout + '\n' + result.stderr)
-        value = json.loads(result.stdout)
+        catchup = []
+        # The normal CI fixture exceeds the client's per-operation root budget.
+        # Continue only its explicit authenticated-history progress response;
+        # never retry a transport, signature, or other verification failure.
+        for attempt in range((config['roots'] + 1023) // 1024 + 1):
+            result = subprocess.run([str(args.app.resolve()), '--root', str(work / root), '--command', command, *map(str, extra)],
+                                    env=env, capture_output=True, text=True, timeout=300)
+            (work / (name + f'-{attempt}.log')).write_text(result.stdout + '\n' + result.stderr)
+            value = json.loads(result.stdout)
+            if value.get('message') != 'root-update-pending':
+                break
+            assert result.returncode != 0 and value['status'] == 'error', value
+            catchup.append({role: list(paths) for role, paths in requests.items()})
+            for paths in requests.values():
+                paths.clear()
+        else:
+            raise AssertionError('Authenticated root catch-up did not finish: ' + name)
         assert (result.returncode == 0) == ok and (value['status'] == 'ok') == ok, (name, value, result.stderr)
         checks.append({'name': name, 'passed': True, 'primary_requests': list(requests['primary']),
-                       'backup_requests': list(requests['backup'])})
+                       'backup_requests': list(requests['backup']), 'root_catchup': catchup})
         atomic_json(args.report, {'schema': 1, 'status': 'running', 'application_sha256': digest(args.app), 'checks': checks})
         print('PASS', name, flush=True)
         return value
