@@ -25,7 +25,7 @@ class ExtensionPackageTests(unittest.TestCase):
         for identity in sorted(set.union(*(value[1] for value in GROUPS.values()))):
             publisher, name = identity.split('.', 1)
             path = 'vsCodeExtensions/' + identity + '.vsix'
-            manifest = {'publisher': publisher, 'name': name, 'version': '1.0.0'}
+            manifest = {'publisher': publisher, 'name': name, 'version': '1.0.0', 'main': './out/extension'}
             with zipfile.ZipFile(self.inputs / path, 'w') as zipped:
                 zipped.writestr('extension/package.json', json.dumps(manifest))
                 zipped.writestr('extension/LICENSE.txt', identity + ' fixture notice')
@@ -33,7 +33,7 @@ class ExtensionPackageTests(unittest.TestCase):
                 zipped.writestr('extension/resources/gradle/shared/settings.gradle', MAC_SETTINGS_BEFORE)
             self.definition['legacy_files'][path] = entry(self.inputs, path)
             self.definition['extensions'].append({'id': identity, 'version': '1.0.0',
-                'installed_version': '1.0.0.installer.1' if identity == 'wpilibsuite.vscode-wpilib' else '1.0.0',
+                'installed_version': '1.0.0.installer.2' if identity == 'wpilibsuite.vscode-wpilib' else '1.0.0',
                 'archive': path, 'executables': []})
         reviewed = self.root / 'reviewed'
         populate(self.definition, self.inputs, reviewed)
@@ -78,7 +78,11 @@ class ExtensionPackageTests(unittest.TestCase):
             patched = producer / extension_root(extension)
             self.assertIn(MAC_ROOT_AFTER, (patched / 'out/extension.js').read_text())
             self.assertIn(MAC_SETTINGS_AFTER, (patched / 'resources/gradle/shared/settings.gradle').read_text())
-            self.assertEqual(json.loads((patched / 'package.json').read_text())['version'], '1.0.0.installer.1')
+            manifest = json.loads((patched / 'package.json').read_text())
+            self.assertEqual(manifest['version'], '1.0.0.installer.2')
+            self.assertEqual(manifest['main'], './installer-integration.js')
+            self.assertEqual(manifest['wpilibInstallerIntegration']['revision'], 2)
+            self.assertTrue((patched / 'installer-integration.js').is_file())
             self.assertEqual((producer / extension['archive']).read_bytes(), (self.inputs / extension['archive']).read_bytes())
 
     def test_changed_vsix_fails_before_promoting_normalized_output(self):

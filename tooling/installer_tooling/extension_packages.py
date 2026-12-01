@@ -25,6 +25,7 @@ MAC_ROOT_BEFORE = 'return i.join(t,".wpilib",n)'
 MAC_ROOT_AFTER = 'return i.join(t,"wpilib",n)'
 MAC_SETTINGS_BEFORE = 'def homeRoot = new File(userFolder, ".wpilib")'
 MAC_SETTINGS_AFTER = 'def homeRoot = new File(userFolder, "wpilib")'
+EDITOR_ADAPTER = Path(__file__).with_name('assets') / 'wpilib_editor_adapter.js'
 
 
 def extension_root(extension):
@@ -121,6 +122,8 @@ def populate(definition, inputs, output):
                     or manifest.get('extensionDependencies') or manifest.get('extensionPack')):
                 raise ValueError('Extension identity or dependency closure changed')
             if extension['id'] == 'wpilibsuite.vscode-wpilib':
+                if manifest.get('main') != './out/extension':
+                    raise ValueError('WPILib activation entry differs from the reviewed alpha-8 extension')
                 script = source / 'out/extension.js'
                 text = script.read_text(encoding='utf-8')
                 if text.count(MAC_ROOT_BEFORE) != 1:
@@ -132,7 +135,9 @@ def populate(definition, inputs, output):
                     raise ValueError('WPILib project template no longer matches the reviewed root adapter')
                 settings.write_text(text.replace(MAC_SETTINGS_BEFORE, MAC_SETTINGS_AFTER), encoding='utf-8', newline='')
                 manifest['version'] = extension['installed_version']
-                manifest['wpilibInstallerIntegration'] = {'revision': 1, 'sourceVersion': extension['version'],
+                manifest['main'] = './installer-integration.js'
+                (source / 'installer-integration.js').write_bytes(EDITOR_ADAPTER.read_bytes())
+                manifest['wpilibInstallerIntegration'] = {'revision': 2, 'sourceVersion': extension['version'],
                                                           'sdkFolder': definition['wpilib_year_folder']}
                 manifest_path.write_bytes(canonical(manifest))
             elif extension['installed_version'] != extension['version']:

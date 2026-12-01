@@ -6,3 +6,6 @@ packaging/editor/*.txt text eol=lf
 
 # The Avalonia patch is authenticated by its byte hash before application.
 client/vendor/avalonia/*.patch text eol=lf
+
+# Installed extension adapters are authenticated by the package inventory.
+tooling/installer_tooling/assets/wpilib_editor_adapter.js text eol=lf

@@ -23,6 +23,18 @@ child succeeded but output delivery failed. This can happen after package change
 were committed. Correct the output destination and inspect the installation with
 `--command list --root PATH` before repeating a modifying command.
 
+Installed applications can be opened with `launch-editor`, `launch-glass`,
+`launch-outlineviewer`, `launch-sysid`, `launch-datalogtool`, `launch-wpical`,
+`launch-elastic` and `launch-advantagescope`. These commands use installed inventory
+and accept `--root`, without package/source options. Completion and maintenance
+offer the same actions. The editor receives a per-user profile with the installed
+language extensions and an offline Gradle wrapper cache; native tools receive
+per-user settings directories. Dashboard preferences keep their normal OS
+locations. Package-owned executables are verified before launch, and user settings
+and projects remain outside the package payloads. The WPILib extension discovers
+installed tools through the retained manager, so its tool picker uses these same
+verified launch commands.
+
 Install, update, removal and uninstall run in a private copy of the same application.
 If the front end exits during preparation, the operation stops before changing
 packages. After the apply acknowledgment, the coordinator keeps the installation
