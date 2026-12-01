@@ -49,6 +49,12 @@ must schedule it before timestamp expiry.
 Focused tests exercise real TUF signing and replicated publication with disposable
 keys, exact hash binding, sequence rejection, renewal, changed acceptance,
 unsafe ZIP entries and rejection of unsigned macOS release inputs. No production
-keys or live endpoints were used. Client-side authenticated update discovery,
-restart/handoff, atomic replacement and recovery are separate implementation work;
-adding this publication workflow does not establish self-update acceptance.
+keys or live endpoints were used. The client discovery/staging layer now verifies
+the independent authority, scope/bootstrap binding, monotonic release identity,
+platform-signing declaration, exact archive bytes and a fixed extraction layout.
+Managed and Linux NativeAOT interoperation tests exercise real TUF signatures,
+expiry, rollback rejection, changed downloads and cache re-verification using inert
+fixture executables. These tests never execute a candidate and do not establish
+platform signature or replacement acceptance. User-facing restart/handoff, atomic
+replacement and recovery remain implementation work; this is not yet a working
+self-update flow.

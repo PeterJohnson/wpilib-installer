@@ -470,7 +470,7 @@ public static class OnlinePackages
         }
     }
 
-    static async Task VerifiedFile(
+    internal static async Task VerifiedFile(
         string baseUrl,
         string name,
         JsonNode record,

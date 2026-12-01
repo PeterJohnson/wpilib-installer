@@ -1,6 +1,54 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--manager-update-probe")
+{
+    try
+    {
+        var source = Storage.Object(args[1]);
+        bool managerCached = args[3] == "cache";
+        var managerCatalog = await ManagerUpdates.Discover(
+            source,
+            args[2],
+            managerCached,
+            Console.Error.WriteLine
+        );
+        string archive = args[4] + ".zip";
+        await ManagerUpdates.Download(
+            source,
+            managerCatalog,
+            args[2],
+            archive,
+            managerCached,
+            Console.Error.WriteLine
+        );
+        string application = ManagerUpdates.Stage(
+            source,
+            managerCatalog.Value.AsObject(),
+            archive,
+            args[4]
+        );
+        Console.WriteLine(
+            new JsonObject
+            {
+                ["status"] = managerCatalog.Status,
+                ["sequence"] = managerCatalog.Value["sequence"]!.DeepClone(),
+                ["sha256"] = Files.Hash(application),
+            }.ToJsonString()
+        );
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error.Message);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+if (args.FirstOrDefault() == "--manager-update-tests")
+{
+    ManagerUpdateTests.Run();
+    return;
+}
 if (args.FirstOrDefault() == "--installation-lease")
 {
     Environment.ExitCode = await InstallationLeaseTests.Probe(args);
@@ -559,6 +607,7 @@ EditorIntegrationTests.Run();
 ToolIntegrationTests.Run();
 ShortcutTests.Run();
 RunningApplicationsTests.Run();
+ManagerUpdateTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();

@@ -316,6 +316,14 @@ python tools/benchmark_client.py --app before=/path/to/old/wpilib-manager --app 
 
 The benchmark performs one warmup, alternates application order, rejects different plan fingerprints, and reports three measured runs with native phase timings. It creates no installation. Its local warm-cache timings include the public launcher but do not predict cold USB or network performance. Add repeated `--asset PATH` arguments to measure sidecar prerequisite checks too.
 
+For focused manager-update discovery/staging checks, run the core contract
+executable with `--manager-update-tests`. Set `WPILIB_CORE_TESTS` to its absolute
+DLL or NativeAOT executable path and run `python -m unittest -v
+tests.test_manager_updates_client` for real signed-feed, expiry, rollback and
+cache interoperation. The native client matrix runs these checks on all targets.
+Their staged executables contain inert fixture bytes; these checks do not execute
+an updater or establish platform-signing, restart or replacement acceptance.
+
 ## Contrast development checks
 
 The managed runner accepts `--contrast light` or `--contrast dark` with

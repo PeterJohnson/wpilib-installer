@@ -42,6 +42,10 @@ jobs:
         run: python -m unittest -v tests.test_windows_ci_firewall
       - name: Verify core planning and license contracts
         run: dotnet run --project client/tests/Tests.csproj -c Release
+      - name: Verify authenticated manager discovery and staging
+        env:
+          WPILIB_CORE_TESTS: client/tests/bin/Release/net11.0/Tests.dll
+        run: python -m unittest -v tests.test_manager_updates_client
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core orca speech-dispatcher x11-utils
       - if: runner.os == 'macOS'
