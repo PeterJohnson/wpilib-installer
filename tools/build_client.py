@@ -69,7 +69,14 @@ def publish(assets, work, mac_signing=None):
         mac_signing.verify_archive(work / 'application.zip')
     project('launcher/Launcher.csproj', work / 'launcher', f'-p:Payload={work / "application.zip"}')
 
-def build(source, ifw, output, assets, *, mac_signing=None):
+def build(source, ifw, output, assets, *, mac_signing=None, require_release_evidence=False):
+    if __package__:
+        from .client_provenance import generate, source_identity
+    else:
+        from client_provenance import generate, source_identity
+    source_record = source_identity(REPO)
+    if require_release_evidence and source_record['modified']:
+        raise ValueError('Release builds require a clean committed source checkout')
     from installer_tooling.qt_engine import build_installer
     from installer_tooling.offline_acceptance import host_target
     from installer_tooling.registry_updates import validate_source
@@ -78,6 +85,9 @@ def build(source, ifw, output, assets, *, mac_signing=None):
     pin=json.loads(source.read_text());validate_source(pin)
     if pin['target'] != host_target(): raise ValueError('Bootstrap must match build host')
     assets.mkdir(parents=True, exist_ok=True);shutil.copy2(source, assets / 'bootstrap.json')
+    # A failed rebuild must not leave evidence describing an older application.
+    for name in ('manager-sbom.cdx.json', 'manager-provenance.json', 'build-source-identity.json'):
+        (assets / name).unlink(missing_ok=True)
     suffix='.exe' if os.name=='nt' else '.app' if sys.platform=='darwin' else ''
     engine=build_installer(ifw,assets / ('engine'+suffix),maintenance_name='.wpilib-engine')
     if mac_signing:
@@ -125,10 +135,16 @@ def build(source, ifw, output, assets, *, mac_signing=None):
     with (output.parent / 'manager-application.zip').open('rb') as archive:
         download_hash = hashlib.file_digest(archive, 'sha256').hexdigest()
     (assets / 'sizes.json').write_text(json.dumps({'application_bytes':exe.stat().st_size,'download_zip_bytes':(output.parent / 'manager-application.zip').stat().st_size,'download_zip_sha256':download_hash,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'private_files':{f.name:f.stat().st_size for f in (work / 'private').iterdir() if f.is_file() and f.suffix not in ('.pdb','.dbg')}},indent=2)+'\n')
+    if not source_record['modified']:
+        generate(REPO, assets, work, output.parent / 'manager-application.zip', source_record)
+        (assets / 'build-source-identity.json').write_text(json.dumps(source_record, indent=2) + '\n')
+    # Development builds may contain uncommitted inputs. Never describe them
+    # as a release built from the named commit.
     print(exe,flush=True);return exe
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--require-release-evidence', action='store_true')
     p.add_argument('--source',type=Path,required=True);p.add_argument('--ifw',type=Path,required=True)
     p.add_argument('--output',type=Path,default=Path('build/client/download'));p.add_argument('--assets',type=Path,default=Path('build/client/assets'))
     p.add_argument('--macos-signing-identity')
@@ -141,4 +157,4 @@ if __name__=='__main__':
         from macos_signing import MacSigning
         signing=MacSigning(a.macos_signing_identity, a.macos_notarization_profile,
                            adhoc=a.macos_adhoc_signing, bundle_version=a.macos_bundle_version)
-    build(a.source,a.ifw,a.output,a.assets,mac_signing=signing)
+    build(a.source,a.ifw,a.output,a.assets,mac_signing=signing,require_release_evidence=a.require_release_evidence)

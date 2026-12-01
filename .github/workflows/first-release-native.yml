@@ -108,4 +108,7 @@ jobs:
           path: |
             build/first-release-results/**
             build/first-release-client/assets/sizes.json
+            build/first-release-client/assets/manager-provenance.json
+            build/first-release-client/assets/manager-sbom.cdx.json
+            build/first-release-client/assets/build-source-identity.json
           if-no-files-found: warn

@@ -23,7 +23,24 @@ The Linux client has a private OpenSSL 3 pair for hashing/TLS, with its distribu
 
 Immediately before invoking Qt, `Installation.Qt` extracts the worker runtime and sets library/font paths on that process only. Verification and CLI discovery do not extract or load Qt dependencies. Retained maintenance uses the same path after original downloads are deleted. Worker/runtime packaging still comes from the minimal Ubuntu 22.04 image, with its hash/file and license manifests. Temporary storage must allow executable mappings; `TMPDIR` can choose it. Manager updates are needed to refresh private dependencies.
 
-This is not a bit-for-bit reproducible build. Production macOS signing/notarization, authenticated distribution metadata, SBOM, source/relinking obligations and authenticated manager self-update remain required release work. Windows Authenticode signing is deferred beyond the first milestone; the [platform signing policy](../deployment/ci-signing.md#platform-signing-policy) records the scope and macOS GitHub Actions secret convention. An AppImage is optional wrapping; it would not remove the desktop graphics contract.
+This is not a bit-for-bit reproducible build. Production macOS signing/notarization, authenticated distribution metadata, complete SBOM/source/relinking obligations and authenticated manager self-update remain required release work. Windows Authenticode signing is deferred beyond the first milestone; the [platform signing policy](../deployment/ci-signing.md#platform-signing-policy) records the scope and macOS GitHub Actions secret convention. An AppImage is optional wrapping; it would not remove the desktop graphics contract.
+
+Clean committed builds emit `manager-provenance.json` and `manager-sbom.cdx.json`
+beside the dependency audit. The provenance uses the
+[SLSA provenance predicate](https://slsa.dev/provenance/v1) to bind the delivered
+ZIP and BOM hashes to the source identity, public bootstrap, tool locks and actual
+NuGet restore inventories. The source is checked again after building. These are
+unsigned local build statements, not a verified build-platform attestation or a
+SLSA level claim. The protected macOS release requires this evidence; development
+builds with uncommitted inputs omit it and remove any stale copies.
+
+The [CycloneDX 1.6 BOM](https://cyclonedx.org/docs/1.6/json/) records resolved NuGet
+package hashes and the files in the private application, Qt worker and embedded
+Linux runtime archives. Build dependencies may be trimmed from NativeAOT output.
+Its composition is explicitly marked incomplete: file hashes do not establish
+all upstream component identities, licenses or corresponding-source obligations.
+Release publication must authenticate these sidecars together with the final
+manager bytes; generating them does not close that delivery gate.
 
 ## Dependency updates
 

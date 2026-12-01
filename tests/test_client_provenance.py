@@ -1,0 +1,85 @@
+"""Build evidence binds exact outputs and refuses stale/dirty source identities."""
+import base64
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from tools.client_provenance import archive_files, digest, generate, nuget_components
+
+
+class ClientProvenanceTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.assets, self.work = self.root / 'assets', self.root / 'work'
+        self.assets.mkdir(); self.work.mkdir()
+        self.source = {'revision': 'a' * 40, 'tracked_tree_sha256': 'b' * 64, 'modified': False}
+        self.identity = patch('tools.client_provenance.source_identity', return_value=self.source)
+        self.identity.start(); self.addCleanup(self.identity.stop)
+        for name in ('client/global.json', 'tools/ifw-lock.json', 'client/vendor/avalonia/source-lock.json'):
+            path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('{}')
+        (self.assets / 'bootstrap.json').write_text('{"target":"linux-x64"}')
+        self.inputs = []
+        for name in ('App', 'Launcher'):
+            path = self.work / 'artifacts/obj' / name / 'project.assets.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'version': 4, 'libraries': {
+                'Example/1.2.3': {'type': 'package', 'sha512': base64.b64encode(b'a' * 64).decode()},
+                'Core/1.0.0': {'type': 'project'}}}))
+            self.inputs.append(path)
+        self.archive = self.root / 'manager-application.zip'
+        for path, name in ((self.archive, 'wpilib-manager'), (self.work / 'application.zip', 'wpilib-client'),
+                           (self.assets / 'engine.zip', 'engine'), (self.assets / 'runtime.zip', 'lib/library.so')):
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr(name, b'fixture')
+
+    def generate(self):
+        return generate(self.root, self.assets, self.work, self.archive, self.source)
+
+    def test_exact_output_digests_and_explicit_incomplete_inventory(self):
+        bom, provenance = self.generate()
+        self.assertEqual(bom['compositions'][0]['aggregate'], 'incomplete')
+        self.assertEqual(len(bom['components']), 4)
+        self.assertEqual(provenance['subject'][0]['digest']['sha256'], digest(self.archive))
+        self.assertEqual(provenance['subject'][1]['digest']['sha256'], digest(self.assets / 'manager-sbom.cdx.json'))
+        self.assertNotIn(str(self.root), json.dumps(provenance))
+        first = digest(self.assets / 'manager-provenance.json')
+        self.generate()
+        self.assertEqual(first, digest(self.assets / 'manager-provenance.json'))
+        with self.archive.open('ab') as stream:
+            stream.write(b'changed delivered bytes')
+        _, changed = self.generate()
+        self.assertNotEqual(changed['subject'][0], provenance['subject'][0])
+
+    def test_dirty_or_changed_source_cannot_receive_release_evidence(self):
+        for change in ({'modified': True}, {'revision': 'c' * 40}, {'tracked_tree_sha256': 'd' * 64}):
+            with self.subTest(change=change), patch('tools.client_provenance.source_identity', return_value={**self.source, **change}):
+                with self.assertRaisesRegex(ValueError, 'unchanged, clean source'):
+                    self.generate()
+        self.assertFalse((self.assets / 'manager-provenance.json').exists())
+
+    def test_conflicting_or_invalid_nuget_digests_fail(self):
+        for hashed in (base64.b64encode(b'b' * 64).decode(), base64.b64encode(b'a').decode(), 'not base64'):
+            self.inputs[1].write_text(json.dumps({'version': 4, 'libraries': {
+                'Example/1.2.3': {'type': 'package', 'sha512': hashed}}}))
+            with self.subTest(hashed=hashed), self.assertRaises(ValueError):
+                nuget_components(self.inputs)
+
+    def test_release_build_refuses_uncommitted_inputs_before_qt(self):
+        from tools.build_client import build
+        with patch('tools.client_provenance.source_identity', return_value={**self.source, 'modified': True}):
+            with self.assertRaisesRegex(ValueError, 'clean committed source'):
+                build('absent-bootstrap', 'absent-ifw', self.root / 'download', self.assets,
+                      require_release_evidence=True)
+
+    def test_archive_paths_are_checked_without_extraction(self):
+        for name in ('../escape', '/absolute', 'a\\b', 'a/./b'):
+            with zipfile.ZipFile(self.archive, 'w') as archive:
+                archive.writestr(name, 'untrusted path')
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                archive_files(self.archive, 'test:')
+        self.assertFalse((self.root / 'escape').exists())
