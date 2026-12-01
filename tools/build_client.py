@@ -6,8 +6,10 @@ from pathlib import Path
 
 if __package__:
     from .bootstrap_avalonia import build_environment, build_properties
+    from .collect_nuget_notices import collect as collect_nuget_notices
 else:
     from bootstrap_avalonia import build_environment, build_properties
+    from collect_nuget_notices import collect as collect_nuget_notices
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -60,6 +62,14 @@ def publish(assets, work, mac_signing=None):
         with zipfile.ZipFile(assets / 'runtime.zip') as z:
             for name in ('libxcb-xkb.so.1','libxkbcommon.so.0','libxkbcommon-x11.so.0'):
                 (compat / name).write_bytes(z.read('lib/'+name))
+
+    # Resolve the launcher before packaging so both applications' upstream notices
+    # are embedded in the public executable. Restore does not consume the payload.
+    subprocess.run(['dotnet', 'restore', str(REPO / 'client/launcher/Launcher.csproj'),
+                    '-r', rid, '--artifacts-path', str(work / 'artifacts'),
+                    f'-p:Payload={work / "application.zip"}'], cwd=REPO / 'client', env=env, check=True)
+    collect_nuget_notices([work / 'artifacts/obj' / project / 'project.assets.json'
+                           for project in ('App', 'Launcher')], work / 'private/nuget-notices')
 
     payload = work / 'private'
     if mac_signing:

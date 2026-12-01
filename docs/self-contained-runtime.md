@@ -42,6 +42,18 @@ all upstream component identities, licenses or corresponding-source obligations.
 Release publication must authenticate these sidecars together with the final
 manager bytes; generating them does not close that delivery gate.
 
+The private application also carries `nuget-notices/inventory.json`, upstream
+NuGet specifications and their packaged license/notice files. Collection checks
+restore content hashes against NuGet metadata and archive SHA-512 against its
+restore sidecar (signed package content hashes differ from archive hashes), then
+copies the original bytes without fetching mutable license URLs. The inventory
+records package-declared source repositories, commits, licenses and file hashes;
+these are upstream declarations, not license clearance. It explicitly identifies
+packages with no bundled notices and excludes a claim of complete native
+transitive attribution, SDK-pack inventory or corresponding-source/relinking
+coverage. Avalonia/DBus notices, pinned source/patch records and Linux runtime
+copyright files remain alongside this inventory.
+
 ## Dependency updates
 
 Treat a private runtime update as a new manager release. Review the .NET SDK and
