@@ -32,6 +32,9 @@ wpi.java.configureApplication(application)
 application.mainClass = 'frc.robot.Main'
 
 dependencies {
+    if (System.getenv('TRAINING_SUPPORT') == '1') {
+        implementation wpi.java.vendor.java()
+    }
     annotationProcessor wpi.java.deps.wpilibAnnotations()
     implementation wpi.java.deps.wpilib()
     implementation "org.wpilib.commandsv2:commandsv2-java:${System.getenv('SDK_VERSION')}"
@@ -50,6 +53,7 @@ wpi.sim.addGui()
 wpi.sim.addDriverstation()
 wpi.sim.addWebsocketsServer()
 wpi.sim.addWebsocketsClient()
+if (System.getenv('TRAINING_SUPPORT') == '1') { wpi.sim.addXRPClient() }
 test { useJUnitPlatform() }
 // Exercise the installed host JNI closure as well as the Java classpath. The
 // plugin extracts the matching native libraries and sets the test library path.

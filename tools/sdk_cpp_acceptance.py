@@ -29,6 +29,11 @@ def build_cpp(root, project, target, release, definition, run):
 def _build_cpp(root, project, target, release, definition, run, gradle_home):
     shutil.copytree(REPO / 'packaging/cpp/acceptance', project,
                     ignore=shutil.ignore_patterns('build', '.gradle', 'closure.json'))
+    if __package__:
+        from .training_acceptance import prepare_project
+    else:
+        from training_acceptance import prepare_project
+    training = prepare_project(root, project, 'cpp')
     (project / 'home').mkdir()
     gradle = root / 'gradle/distributions' / definition['gradle']['directory']
     java = root / ('jdk/bin/java.exe' if os.name == 'nt' else 'jdk/bin/java')
@@ -36,6 +41,8 @@ def _build_cpp(root, project, target, release, definition, run, gradle_home):
     values = {'SDK_ROOT':str(root), 'SDK_VERSION':release[1:], 'JAVA_HOME':str(root / 'jdk'),
               'GRADLE_USER_HOME':str(gradle_home),
               'PATH':str(root / 'systemcore/bin') + os.pathsep + path}
+    if training:
+        values['TRAINING_SUPPORT'] = '1'
     if sys.platform == 'darwin':
         values['JAVA_TOOL_OPTIONS'] = '-Djava.net.preferIPv4Stack=true'
     result = run([java, '-Xmx256m', f'-Duser.home={project / "home"}',
@@ -63,6 +70,8 @@ def _build_cpp(root, project, target, release, definition, run, gradle_home):
     if not {'GradleRIO', 'wpilibc-cpp', 'commandsv2-cpp', 'catch2-cpp'} <= {row['name'] for row in resolved}:
         raise AssertionError('C++ acceptance did not resolve its required framework and native tests')
 
+    if training and not {'romiVendordep-cpp', 'xrpVendordep-cpp'} <= {row['name'] for row in resolved}:
+        raise AssertionError('Training C++ vendor libraries were not resolved')
     checks = []
     for variant in ('debug', 'release'):
         target_binary = project / f'build/exe/wpilibUserProgram/{controller}/{variant}/wpilibUserProgram'
@@ -81,10 +90,14 @@ def _build_cpp(root, project, target, release, definition, run, gradle_home):
         (project / f'{variant}-runtime.log').write_text(result.stdout + result.stderr, encoding='utf-8')
         if result.returncode or 'All tests passed' not in result.stdout:
             raise AssertionError('Native C++ HAL/command-scheduler test failed: ' + result.stdout + result.stderr)
+        # The fixture has one base-SDK case and one optional training case. Do
+        # not accept a successful build that compiled the training case away.
+        if training and 'in 2 test cases' not in result.stdout:
+            raise AssertionError('The native Romi/XRP simulated-HAL case did not execute')
         checks.append({'variant':variant, 'desktop_architectures':sorted(architectures),
                        'desktop_sha256':digest(native_binary), 'controller_sha256':digest(target_binary),
                        'controller_architecture':'arm64', 'native_hal':True})
-    report = {'resolved_artifacts':len(resolved), 'variants':checks}
+    report = {'resolved_artifacts':len(resolved), 'training':training, 'variants':checks}
     atomic_json(project / 'cpp-report.json', report)
     # Each phase has already executed its binaries and recorded their hashes.
     # Retain logs/closure/report, not several GiB of disposable Gradle extracts.

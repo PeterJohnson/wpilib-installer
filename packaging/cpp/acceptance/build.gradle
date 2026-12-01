@@ -44,6 +44,14 @@ model {
             wpi.cpp.deps.wpilib(it)
             wpi.cpp.deps.catch2(it)
             wpi.cpp.deps.useLibrary(it, 'wpilibcommandsv2')
+            if (System.getenv('TRAINING_SUPPORT') == '1') {
+                wpi.cpp.vendor.cpp(it)
+                binaries.all {
+                    if (targetPlatform.name == wpi.platforms.desktop) {
+                        cppCompiler.define 'WPILIB_TRAINING_SUPPORT'
+                    }
+                }
+            }
         }
     }
 }

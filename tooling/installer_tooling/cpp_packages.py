@@ -9,13 +9,12 @@ import json
 from pathlib import Path
 import re
 import shutil
-import tarfile
 import tempfile
-import zipfile
 
 from .common import atomic_json, canonical, digest, safe_path, version
 from .dependencies import bounds, satisfies
 from .package_licenses import collect as collect_licenses
+from .legacy_payload import select_legacy_files
 from .payload import entry, inventory, validate_ownership, validate_records
 from .sdk_packages import TARGETS, extract_artifacts, release_tar, verified_archive
 
@@ -104,51 +103,6 @@ def normalize(lock_path, release, target, inputs, output):
     return output
 
 
-def _select_legacy(inner, definition, output):
-    """Never mount or execute the old installer; copy exact regular members only."""
-    selected = definition['legacy_files']
-    seen = set()
-    output.mkdir()
-
-    def copy(name, size, stream):
-        if name in seen or size != selected[name]['size']:
-            raise ValueError('Duplicate or resized C++ legacy member')
-        seen.add(name)
-        destination = output / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with destination.open('xb') as target:
-            remaining = size
-            while data := stream.read(min(1024 * 1024, remaining + 1)):
-                remaining -= len(data)
-                if remaining < 0:
-                    raise ValueError('C++ legacy member exceeds its locked size')
-                target.write(data)
-            if remaining:
-                raise ValueError('Truncated C++ legacy member')
-        destination.chmod(0o644)
-
-    if definition['artifacts_member'].endswith('.zip'):
-        with zipfile.ZipFile(inner) as archive:
-            for member in archive.infolist():
-                if member.filename not in selected:
-                    continue
-                if member.is_dir() or ((member.external_attr >> 16) & 0o170000) not in (0, 0o100000):
-                    raise ValueError('C++ legacy ZIP member must be a regular file')
-                with archive.open(member) as stream:
-                    copy(member.filename, member.file_size, stream)
-    else:
-        with tarfile.open(inner, 'r|gz') as archive:
-            for member in archive:
-                if member.name not in selected:
-                    continue
-                if not member.isfile():
-                    raise ValueError('C++ legacy tar member must be a regular file')
-                with archive.extractfile(member) as stream:
-                    copy(member.name, member.size, stream)
-    if seen != set(selected) or inventory(output) != selected:
-        raise ValueError('Selected C++ legacy contents differ from the lock')
-
-
 def import_legacy(lock_path, release, target, output, cache, *, archive=None, offline=False):
     _, definition = release_definition(lock_path, release, target)
     output = Path(output).resolve()
@@ -161,7 +115,7 @@ def import_legacy(lock_path, release, target, output, cache, *, archive=None, of
         inner = tmp / 'artifacts'
         extract_artifacts(source, definition, inner)
         selected = tmp / 'selected'
-        _select_legacy(inner, definition, selected)
+        select_legacy_files(inner, definition, selected)
         tree = tmp / 'tree'
         _normalize(definition, selected, tree)
         tree.rename(output)

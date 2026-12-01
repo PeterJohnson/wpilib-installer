@@ -1,0 +1,60 @@
+name: Package Romi and XRP support
+description: Package normalized allwpilib Romi/XRP outputs for composition into the complete core publisher release
+inputs:
+  lock:
+    description: Reviewed C++ SDK input and installed-layout lock
+    required: true
+  inputs:
+    description: Normalized producer output directory
+    required: true
+  release:
+    description: Release key in the lock
+    required: true
+  revision:
+    description: Core publisher repository revision shared by all recipe fragments
+    required: true
+  target:
+    description: Accepted native target
+    required: true
+  source-revision:
+    description: Immutable producer source revision
+    required: true
+  output:
+    description: New output directory
+    default: build/training-release
+  season:
+    description: Registry season
+    default: '2027'
+  channel:
+    description: Registry channel
+    default: sdk-development
+outputs:
+  spec:
+    description: Recipe fragment to compose with the other core components before publication
+    value: ${{ steps.package.outputs.spec }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install packaging tooling
+      shell: bash
+      env:
+        TOOLING: ${{ github.action_path }}/../../..
+      run: python -m pip install "$TOOLING"
+    - id: package
+      shell: bash
+      env:
+        TRAINING_LOCK: ${{ inputs.lock }}
+        TRAINING_INPUTS: ${{ inputs.inputs }}
+        TRAINING_RELEASE: ${{ inputs.release }}
+        TRAINING_REVISION: ${{ inputs.revision }}
+        TRAINING_TARGET: ${{ inputs.target }}
+        TRAINING_SOURCE: ${{ inputs.source-revision }}
+        TRAINING_OUTPUT: ${{ inputs.output }}
+        TRAINING_SEASON: ${{ inputs.season }}
+        TRAINING_CHANNEL: ${{ inputs.channel }}
+      run: |
+        python -m installer_tooling.training_packages package --lock "$TRAINING_LOCK" --inputs "$TRAINING_INPUTS" --release "$TRAINING_RELEASE" --revision "$TRAINING_REVISION" --target "$TRAINING_TARGET" --source-revision "$TRAINING_SOURCE" --output "$TRAINING_OUTPUT" --season "$TRAINING_SEASON" --channel "$TRAINING_CHANNEL"
+        echo "spec=$TRAINING_OUTPUT/spec.json" >> "$GITHUB_OUTPUT"

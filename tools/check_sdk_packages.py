@@ -33,7 +33,7 @@ from installer_tooling.qt_engine import inventory as installed_packages
 from installer_tooling.registry_updates import publish_registry, refresh
 from installer_tooling.repository import publish
 from installer_tooling.sdk_packages import import_legacy, package_inputs, release_definition, release_tar
-from installer_tooling import native_tool_packages, documentation_packages, static_documentation, cpp_packages, toolchain_packages
+from installer_tooling import native_tool_packages, documentation_packages, static_documentation, cpp_packages, toolchain_packages, training_packages
 from installer_tooling.release_composition import compose
 from installer_tooling.dashboard_packages import verify_app, binary_architectures
 from installer_tooling.windows_dependencies import verify_private_runtime
@@ -71,6 +71,9 @@ def prepare(args):
                    for kind in static_documentation.KINDS} if args.static_docs_lock else {}
     catalog = definition['packages'] + (tool_definition['packages'] if tool_definition else []) + (docs_definition['packages'] if docs_definition else [])
     catalog += list(static_docs.values())
+    training_definition = training_packages.release_definition(args.training_lock, releases[0], target)[1] if args.training_lock else None
+    if training_definition:
+        catalog += training_definition['packages']
     compiler_release = 'v2027-1-gdb2' if target == 'linux-x64' else 'v2027-1'
     cpp_definition = cpp_packages.release_definition(args.cpp_lock, releases[0], target)[1] if args.cpp_lock else None
     compiler_definition = None
@@ -112,6 +115,9 @@ def prepare(args):
         atomic_json(work / 'docs-lock.json', json.loads(args.docs_lock.read_text()))
     if static_docs:
         atomic_json(work / 'static-docs-lock.json', json.loads(args.static_docs_lock.read_text()))
+    if training_definition:
+        registry['profiles']['training'] = [p['id'] for p in training_definition['packages']]
+        atomic_json(work / 'training-lock.json', json.loads(args.training_lock.read_text()))
     source = {'kind': 'registry-source', 'schema': 1, 'registry_id': f'sdk-{target}-acceptance',
               'target': target, 'season': '2027', 'channel': 'sdk-development', 'minimum_revision': 1,
               'archive_policy': dict(INDEFINITE_POLICY), 'public_key': keygen(keys / 'registry.pem'),
@@ -183,6 +189,13 @@ def prepare(args):
             tools_spec = native_tool_packages.package_inputs(args.tools_lock, release, target, tool_inputs, work / f'tool-release-{revision}', revision=publication_revision)
             shutil.rmtree(tool_inputs)
         docs_spec = None
+        training_spec = None
+        if training_definition:
+            training_inputs = training_packages.import_legacy(args.training_lock, release, target,
+                               work / f'training-inputs-{revision}', args.cache, offline=args.offline)
+            training_spec = training_packages.package_inputs(args.training_lock, release, target, training_inputs,
+                               work / f'training-release-{revision}', revision=publication_revision)
+            shutil.rmtree(training_inputs)
         if docs_definition:
             docs_inputs = documentation_packages.import_legacy(args.docs_lock, release, work / f'docs-inputs-{revision}', args.cache, offline=args.offline)
             docs_spec = documentation_packages.package_inputs(args.docs_lock, release, target, docs_inputs, work / f'docs-release-{revision}', revision=publication_revision)
@@ -205,7 +218,7 @@ def prepare(args):
             else:
                 spec = package_inputs(args.lock, release, target, inputs, out,
                                       publisher=publisher, revision=publication_revision)
-            fragments = [value for value in (tools_spec, docs_spec, cpp_spec) if value is not None]
+            fragments = [value for value in (tools_spec, docs_spec, cpp_spec, training_spec) if value is not None]
             if publisher == 'core' and fragments:
                 composed = work / f'composed-{revision}'
                 spec = compose([spec, *fragments], composed, registry['repositories']['core']['components'])
@@ -360,6 +373,10 @@ def worker(args):
     tool_definitions = [native_tool_packages.release_definition(tool_lock, tag, target)[1] for tag in releases] if tool_lock.exists() else []
     for index, tools in enumerate(tool_definitions):
         definitions[index]['packages'].extend(tools['packages'])
+    training_lock = work / 'training-lock.json'
+    training_definitions = [training_packages.release_definition(training_lock, tag, target)[1] for tag in releases] if training_lock.exists() else []
+    for index, training in enumerate(training_definitions):
+        definitions[index]['packages'].extend(training['packages'])
 
     docs_lock = work / 'docs-lock.json'
     docs_definitions = [documentation_packages.release_definition(docs_lock, tag) for tag in releases] if docs_lock.exists() else []
@@ -459,6 +476,13 @@ def worker(args):
         gradle = root / 'gradle/distributions' / definitions[releases.index(tag)]['gradle']['directory']
         java = root / ('jdk/bin/java.exe' if os.name == 'nt' else 'jdk/bin/java')
         java_options = {}
+        if __package__:
+            from .training_acceptance import prepare_project
+        else:
+            from training_acceptance import prepare_project
+        training = prepare_project(root, project, 'java')
+        if training:
+            java_options['TRAINING_SUPPORT'] = '1'
         if sys.platform == 'darwin':
             # Seatbelt's localhost matcher does not recognize IPv4-mapped IPv6
             # peers. Use real AF_INET sockets in every child JVM for local IPC.
@@ -477,10 +501,19 @@ def worker(args):
         resolved = json.loads((project / 'closure.json').read_text())
         coordinates = sorted({':'.join(str(row[key] or '') for key in
                                       ('group', 'name', 'version', 'classifier', 'extension')) for row in resolved})
-        expected = definitions[releases.index(tag)]['resolution']['artifacts']
+        expected = list(definitions[releases.index(tag)]['resolution']['artifacts'])
+        if training:
+            classifier = 'windowsx86-64' if target == 'windows-x64' else 'osxuniversal' if target.startswith('macos-') else 'linuxx86-64'
+            expected += [f'org.wpilib.{kind}Vendordep:{kind}Vendordep-java:{tag[1:]}::jar' for kind in ('romi', 'xrp')]
+            expected += [f'org.wpilib.halsim:halsim_xrp:{tag[1:]}:{classifier}{variant}:zip' for variant in ('', 'debug')]
         if coordinates != sorted(expected):
             raise AssertionError(f'{name}: resolved SDK closure differs from target lock')
-        checks.append({'name': name, 'passed': True})
+        if training:
+            import xml.etree.ElementTree as ET
+            result = ET.parse(project / 'build/test-results/test/TEST-frc.robot.TrainingTest.xml').getroot()
+            assert result.get('tests') == '1' and result.get('failures') == result.get('errors') == result.get('skipped') == '0'
+            assert result.find("testcase[@name='installedTrainingApisUseTheSimulatedHal()']") is not None
+        checks.append({'name': name, 'passed': True, 'training': training})
         print('Passed ' + name, flush=True)
 
     def cpp_project(name, index):
@@ -525,6 +558,13 @@ def worker(args):
         assert installed_packages(root) == {p['id']: p['version'] for p in tool_definitions[0]['packages'] + (docs_definitions[0]['packages'] if docs_definitions else [])}
         assert not (root / 'jdk').exists() and not (root / 'maven').exists()
         tool_windows('tools-only-windows', 0)
+    if training_definitions:
+        before_training = installed_packages(root)
+        cli('independent-training-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'training', '--accept-licenses')
+        required = [p for p in definitions[0]['packages'] if p['id'] in
+                    {'org.wpilib.sdk.common', 'org.wpilib.support.romi', 'org.wpilib.support.xrp'}]
+        assert installed_packages(root) == before_training | {p['id']: p['version'] for p in required}
+        assert not (root / 'jdk').exists()
     if cpp_definitions:
         cli('independent-cpp-install', 'install', '--bundle', media / 'baseline.zip', '--profile', 'cpp', '--accept-licenses')
         expected = [p for p in definitions[0]['packages'] if p['id'] != 'org.wpilib.java']
@@ -566,6 +606,12 @@ def worker(args):
         Path(path).unlink()
     application = app_path(root)
     cli('retained-cache-verify', 'verify')
+    if training_definitions:
+        selected = [value for p in training_definitions[1]['packages'] for value in ('--package', p['id'])]
+        cli('remove-training-support', 'remove', *selected, '--accept-licenses')
+        assert all(not (root / name).exists() for p in training_definitions[1]['packages'] for name in p['files'])
+        cli('reinstall-training-support-from-cache', 'install', '--profile', 'training', '--accept-licenses')
+        installed(1)
     blocked = cli('dependency-removal-blocked', 'remove', '--package', 'org.wpilib.jdk', '--accept-licenses', ok=False)
     assert blocked.get('message', '').startswith('Cannot remove dependency of installed package ')
     cli('remove-java', 'remove', '--package', 'org.wpilib.java', '--accept-licenses')
@@ -639,6 +685,7 @@ def main():
     parser.add_argument('--tools-lock', type=Path, help='Compose all five native tools into the same core publisher and test their lifecycle')
     parser.add_argument('--docs-lock', type=Path, help='Compose the two API documentation packages and test offline rendering through maintenance')
     parser.add_argument('--static-docs-lock', type=Path, help='Include alpha-8 user guide and Python API documentation as independent publishers')
+    parser.add_argument('--training-lock', type=Path, help='Include Romi/XRP support and exercise the vendor APIs in offline Java/C++ builds')
     parser.add_argument('--cpp-lock', type=Path, help='Include C++ libraries and the Systemcore compiler in native acceptance')
     parser.add_argument('--toolchain-lock', type=Path, default=REPO / 'packaging/wpilib-toolchain-lock.json')
     parser.add_argument('--debugger-inputs', type=Path, help='Locked Linux debugger payload from the source build')
