@@ -143,6 +143,16 @@ def exercise(args):
                     assert probe(pid)
                     if sys.platform == 'linux': linux_screenshot(visible[0], report.parent / ('managed-' + name + '.png'))
                     record('manager-launched-native-' + name, windows=visible)
+                    if name == 'glass':
+                        env = dict(os.environ, PATH='/no-external-runtimes', QT_QPA_PLATFORM='offscreen')
+                        refused = run_bounded([application, '--command', 'remove', '--package', 'org.wpilib.glass',
+                                               '--accept-licenses'], cwd=work, env=env, timeout=120)
+                        text = refused.stdout + refused.stderr
+                        (report.parent / 'running-tool-removal.log').write_text(text, encoding='utf-8')
+                        assert refused.returncode != 0 and 'Close running installed applications' in text
+                        assert cli('running-tool-inventory', 'list')['inventory'] == catalog['versions']
+                        assert probe(pid), 'Preflight must leave the user application running'
+                        record('running-tool-blocks-removal-without-changes')
                     break
                 if time.monotonic() > deadline: raise AssertionError('No managed application window: ' + name)
                 time.sleep(.1)

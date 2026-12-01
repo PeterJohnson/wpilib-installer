@@ -35,6 +35,13 @@ and projects remain outside the package payloads. The WPILib extension discovers
 installed tools through the retained manager, so its tool picker uses these same
 verified launch commands.
 
+Before changing installed packages, the manager checks for running executables
+owned by the affected components and rechecks immediately before Qt starts.
+Changing a language extension also checks the installed editor. A detected process
+blocks the operation with guidance to close it; the manager never terminates user
+applications. This inspection is limited to processes the OS allows the current
+user to inspect, and supplements the OS's file-locking behavior.
+
 Install, update, removal and uninstall run in a private copy of the same application.
 If the front end exits during preparation, the operation stops before changing
 packages. After the apply acknowledgment, the coordinator keeps the installation

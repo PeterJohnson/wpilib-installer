@@ -186,6 +186,7 @@ internal sealed class OperationJournal : IDisposable
     {
         Guard(root);
         InstallationCompatibilityLink.Require(root, before, after);
+        RunningApplications.RequireClosed(root, before?["packages"]?.AsObject(), selected);
         token.ThrowIfCancellationRequested();
         var active = Location(root);
         var staging = active + ".staging-" + Guid.NewGuid().ToString("N");
@@ -327,6 +328,7 @@ internal sealed class OperationJournal : IDisposable
     public void Start()
     {
         VerifyPrepared();
+        RunningApplications.RequireClosed(root, BeforePackages, Selected);
         RecoverySnapshot.VerifySaved(directory, Files.Text(intent["snapshot_sha256"]));
         started = true; // A failed barrier must preserve the evidence conservatively.
         Save(FilePath("started.json"), new JsonObject { ["intent"] = identity });

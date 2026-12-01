@@ -6,6 +6,11 @@ if (args.FirstOrDefault() == "--installation-lease")
     Environment.ExitCode = await InstallationLeaseTests.Probe(args);
     return;
 }
+if (args.FirstOrDefault() == "--running-applications-tests")
+{
+    RunningApplicationsTests.Run();
+    return;
+}
 if (args.FirstOrDefault() == "--installation-lease-tests")
 {
     await InstallationLeaseTests.Run();
@@ -538,6 +543,7 @@ PackageRemovalTests.Run();
 await InstallationDestinationTests.Run();
 EditorIntegrationTests.Run();
 ToolIntegrationTests.Run();
+RunningApplicationsTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();
