@@ -83,7 +83,7 @@ internal static class EditorIntegrationTests
         }
         var start = EditorIntegration.Prepare(root, packages, profile);
         Require(
-            start.FileName == Path.Combine(root, exe)
+            start.FileName == Path.GetFullPath(Path.Combine(root, exe))
                 && start.StartDetached
                 && !start.UseShellExecute,
             "Wrong launch contract"
