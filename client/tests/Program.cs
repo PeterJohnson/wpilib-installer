@@ -100,6 +100,26 @@ if (args.FirstOrDefault() == "--mirror-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--editor-integration-tests")
+{
+    EditorIntegrationTests.Run();
+    return;
+}
+
+if (args.FirstOrDefault() == "--prepare-editor-profile")
+{
+    var launch = EditorIntegration.Prepare(args[1], InstallationState.Read(args[2]), args[3]);
+    Console.WriteLine(
+        new JsonObject
+        {
+            ["executable"] = launch.FileName,
+            ["java_home"] = launch.Environment["JAVA_HOME"],
+            ["gradle_user_home"] = launch.Environment["GRADLE_USER_HOME"],
+        }.ToJsonString()
+    );
+    return;
+}
+
 if (args.FirstOrDefault() == "--destination-tests")
 {
     await InstallationDestinationTests.Run();
@@ -510,6 +530,7 @@ RetryTests.Run();
 CacheCleanupTests.Run();
 PackageRemovalTests.Run();
 await InstallationDestinationTests.Run();
+EditorIntegrationTests.Run();
 
 InstallationStateTests.Run();
 await ExternalAssetTests.Run();

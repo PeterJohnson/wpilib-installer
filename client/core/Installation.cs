@@ -339,6 +339,51 @@ public static class Installation
                 ["updates"] = new JsonArray(),
             };
         }
+        if (command == "launch-editor")
+        {
+            Archive.Require(
+                request.Bundle is null
+                    && request.Assets.Count == 0
+                    && request.Packages.Count == 0
+                    && request.Profile is null
+                    && !request.Online
+                    && !request.Cached,
+                "Launch uses the installed editor and does not accept package or source options"
+            );
+            var records = InstalledRecords(state, installed);
+            if (records["org.wpilib.vscode.wpilib"] is not null)
+                Archive.Require(
+                    ReleaseYearFolder() is { } year
+                        && root
+                            == Path.GetFullPath(
+                                InstallationDestination.ForRelease(
+                                    year,
+                                    Target.Split('-')[0],
+                                    Environment.GetFolderPath(
+                                        Environment.SpecialFolder.UserProfile
+                                    ),
+                                    Environment.GetEnvironmentVariable("PUBLIC"),
+                                    Environment.GetEnvironmentVariable("XDG_DATA_HOME")
+                                )
+                            ),
+                    "The WPILib editor requires the release's fixed installation root"
+                );
+            string profile = RecoveryFiles.Under(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".wpilib-manager/editor/"
+                    + Storage.Hash(System.Text.Encoding.UTF8.GetBytes(root))[..24]
+            );
+            var start = EditorIntegration.Prepare(root, records, profile);
+            cancellationToken.ThrowIfCancellationRequested();
+            using var process = Process.Start(start)
+                ?? throw new IOException("Could not start Visual Studio Code");
+            return new JsonObject
+            {
+                ["status"] = "ok",
+                ["application"] = "Visual Studio Code",
+                ["process_id"] = process.Id,
+            };
+        }
         Archive.Require(
             command
                 is "verify"

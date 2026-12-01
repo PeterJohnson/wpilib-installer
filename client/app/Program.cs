@@ -152,6 +152,12 @@ internal sealed class ManagerWindow : Window
     };
     readonly Button wizardBack = new() { Content = T("Back") };
     readonly Button wizardNext = new() { Content = T("Next") };
+    readonly Button launchEditor = new()
+    {
+        Content = T("Open Visual Studio Code"),
+        IsVisible = false,
+    };
+    bool editorInstalled;
     readonly TextBlock wizardHeading = new() { FontSize = 20, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock wizardMessage = new() { TextWrapping = TextWrapping.Wrap };
     readonly Expander advancedSelection = new()
@@ -255,6 +261,7 @@ internal sealed class ManagerWindow : Window
         UiAccessibility.Text(status, T("Operation status"), announce: true);
         UiAccessibility.Text(selectionSummary, T("Package selection"), announce: true);
         UiAccessibility.Text(wizardHeading, T("Installation step"), announce: true);
+        launchEditor.Click += async (_, _) => await Launch("launch-editor");
         Avalonia.Automation.AutomationProperties.SetName(
             progress,
             T("Package operation in progress")
@@ -573,6 +580,7 @@ internal sealed class ManagerWindow : Window
                     copyProgress,
                     cancelOperation,
                     retryOperation,
+                    launchEditor,
                     wizard ? wizardNavigation : actions,
                     new Expander
                     {
@@ -828,8 +836,17 @@ internal sealed class ManagerWindow : Window
             Height = MinHeight;
             await Task.Delay(150);
             Capture("wizard-advanced-compact");
+            bool priorEditor = editorInstalled;
+            editorInstalled = true;
+            ShowWizardStep(3);
+            await Task.Delay(150);
+            Capture("wizard-complete-compact");
             Width = normalWidth;
             Height = normalHeight;
+            await Task.Delay(150);
+            Capture("wizard-complete");
+            editorInstalled = priorEditor;
+            ShowWizardStep(0);
             advancedSelection.IsExpanded = false;
             result = new JsonObject
             {
@@ -876,6 +893,7 @@ internal sealed class ManagerWindow : Window
         cancelOperation.IsEnabled = true;
         inputs.IsEnabled = false;
         actions.IsEnabled = false;
+        launchEditor.IsEnabled = false;
         wizardNavigation.IsEnabled = false;
         cancelOperation.Focus();
         progress.IsVisible = true;
@@ -915,6 +933,8 @@ internal sealed class ManagerWindow : Window
                         ? (initial.UiReport is not null ? initial.Profile : null)
                         : null,
             };
+        if (command == "launch-editor")
+            req = new Request { Command = command, Root = req.Root };
         try
         {
             // GUI and CLI share the operation layer. Run disk/network/Qt work off the UI
@@ -1105,6 +1125,16 @@ internal sealed class ManagerWindow : Window
                 }
             }
             result = await Execute(req);
+            if (result["inventory"] is JsonObject installedResult)
+            {
+                editorInstalled = installedResult.ContainsKey("org.wpilib.vscode");
+                launchEditor.IsVisible = editorInstalled && (!wizard || wizardStep == 3);
+            }
+            if (command == "launch-editor")
+            {
+                status.Text = T("Opened Visual Studio Code.");
+                return;
+            }
             status.Text =
                 result["changed"]?.GetValue<bool>() == false
                     ? T("No package changes were needed.")
@@ -1275,6 +1305,7 @@ internal sealed class ManagerWindow : Window
             busy = false;
             inputs.IsEnabled = true;
             actions.IsEnabled = true;
+            launchEditor.IsEnabled = true;
             wizardNavigation.IsEnabled = true;
             progress.IsVisible = false;
             copyProgress.IsVisible = false;
@@ -1491,6 +1522,7 @@ internal sealed class ManagerWindow : Window
     {
         bool changed = wizardStep != step;
         wizardStep = step;
+        launchEditor.IsVisible = editorInstalled && step == 3;
         wizardHeading.Text = step switch
         {
             0 => T("1. Choose workloads"),

@@ -1,0 +1,170 @@
+using System.Text.Json.Nodes;
+using Wpilib.Installer;
+
+internal static class EditorIntegrationTests
+{
+    internal static void Run()
+    {
+        using var work = new Workspace();
+        string root = Path.Combine(work.Path, "SDK with spaces % and é");
+        string profile = Path.Combine(work.Path, "profile");
+        var packages = new JsonObject();
+        JsonObject Package(string id, string version)
+        {
+            var package = new JsonObject
+            {
+                ["id"] = id,
+                ["version"] = version,
+                ["file_records"] = new JsonObject(),
+            };
+            packages[id] = package;
+            return package;
+        }
+        void FileRecord(JsonObject package, string name, string text)
+        {
+            string path = Path.Combine(root, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+            package["file_records"]![name] = new JsonObject
+            {
+                ["type"] = "file",
+                ["size"] = new FileInfo(path).Length,
+                ["sha256"] = Files.Hash(path),
+                ["executable"] = false,
+            };
+        }
+        void Require(bool condition, string message)
+        {
+            if (!condition)
+                throw new Exception(message);
+        }
+        void Reject(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (IOException)
+            {
+                return;
+            }
+            throw new Exception("Invalid editor integration accepted");
+        }
+        var editor = Package("org.wpilib.vscode", "1.134.0");
+        string exe =
+            OperatingSystem.IsWindows() ? "vscode/Code.exe"
+            : OperatingSystem.IsMacOS() ? "vscode/Visual Studio Code.app/Contents/MacOS/Code"
+            : "vscode/VSCode-linux-x64/code";
+        FileRecord(editor, exe, "native editor fixture");
+        Package("org.wpilib.jdk", "25.0.4.1002");
+        var gradle = Package("org.wpilib.gradle", "9.4.1");
+        FileRecord(
+            gradle,
+            "gradle/distributions/gradle-9.4.1-bin.zip",
+            "verified distribution fixture"
+        );
+        foreach (var (component, extensions) in EditorIntegration.Extensions)
+        {
+            var package = Package(component, "2027.0.8.1");
+            foreach (var id in extensions)
+            {
+                string[] parts = id.Split('.');
+                FileRecord(
+                    package,
+                    "extensions/" + id + "-1.0.0/package.json",
+                    new JsonObject
+                    {
+                        ["publisher"] = parts[0],
+                        ["name"] = parts[1],
+                        ["version"] = "1.0.0",
+                    }.ToJsonString()
+                );
+            }
+        }
+        var start = EditorIntegration.Prepare(root, packages, profile);
+        Require(
+            start.FileName == Path.Combine(root, exe)
+                && start.StartDetached
+                && !start.UseShellExecute,
+            "Wrong launch contract"
+        );
+        Require(
+            start.Environment["JAVA_HOME"] == Path.Combine(root, "jdk"),
+            "Missing installed JDK"
+        );
+        Require(
+            start.Environment["GRADLE_USER_HOME"] == Path.Combine(profile, "gradle"),
+            "Wrong Gradle user home"
+        );
+        string key = EditorIntegration.WrapperKey(
+            "https://services.gradle.org/distributions/gradle-9.4.1-bin.zip"
+        );
+        Require(key == "arn2x92ynaizyzdaamcbpbhtj", "Gradle wrapper cache identity changed");
+        string seed = Path.Combine(
+            profile,
+            "gradle/permwrapper/dists/gradle-9.4.1-bin",
+            key,
+            "gradle-9.4.1-bin.zip"
+        );
+        Require(File.ReadAllText(seed) == "verified distribution fixture", "Wrong cache seed");
+        string list = Path.Combine(profile, "extensions/extensions.json");
+        var entries = JsonNode.Parse(File.ReadAllText(list))!.AsArray();
+        Require(entries.Count == 5, "Missing language extensions");
+        Require(
+            Files.Text(entries[0]!["location"]!["path"]).Contains("spaces % and é"),
+            "Profile URI must be unescaped"
+        );
+        entries.Add(
+            (JsonNode)
+                new JsonObject
+                {
+                    ["identifier"] = new JsonObject { ["id"] = "user.custom" },
+                    ["version"] = "2.0.0",
+                }
+        );
+        File.WriteAllText(list, entries.ToJsonString());
+        string settings = Path.Combine(profile, "user-data/User/settings.json");
+        File.WriteAllText(settings, "// User JSONC\n{\"editor.fontSize\": 17,}");
+        packages.Remove("org.wpilib.vscode.cpp");
+        EditorIntegration.Prepare(root, packages, profile);
+        entries = JsonNode.Parse(File.ReadAllText(list))!.AsArray();
+        Require(
+            entries.Count == 5
+                && entries.Any(p => Files.Text(p!["identifier"]!["id"]) == "user.custom"),
+            "Lost user extension"
+        );
+        Require(
+            entries.All(p => Files.Text(p!["identifier"]!["id"]) != "ms-vscode.cpptools"),
+            "Removed package still active"
+        );
+        Require(File.ReadAllText(settings).StartsWith("// User JSONC"), "Changed user settings");
+        File.WriteAllText(seed, "foreign cache entry");
+        Reject(() => EditorIntegration.Prepare(root, packages, profile));
+        Require(File.ReadAllText(seed) == "foreign cache entry", "Replaced foreign cache bytes");
+        File.Delete(seed);
+        var managed = entries.First(p => Files.Text(p!["identifier"]!["id"]) == "redhat.java")!;
+        managed["metadata"]!.AsObject().Remove("wpilibManaged");
+        File.WriteAllText(list, entries.ToJsonString());
+        byte[] before = File.ReadAllBytes(list);
+        Reject(() => EditorIntegration.Prepare(root, packages, profile));
+        Require(
+            File.ReadAllBytes(list).SequenceEqual(before),
+            "Overwrote a user language extension"
+        );
+        if (!OperatingSystem.IsWindows())
+        {
+            string foreign = Path.Combine(work.Path, "foreign");
+            Directory.CreateDirectory(foreign);
+            string linked = Path.Combine(work.Path, "linked");
+            Directory.CreateSymbolicLink(linked, foreign);
+            Reject(() => EditorIntegration.Prepare(root, packages, linked));
+            Require(
+                !Directory.EnumerateFileSystemEntries(foreign).Any(),
+                "Wrote through linked profile"
+            );
+        }
+        Console.WriteLine(
+            "Passed editor profile, user preservation and verified wrapper-cache contracts"
+        );
+    }
+}
