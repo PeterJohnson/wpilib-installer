@@ -53,6 +53,7 @@ internal static class CoordinatorProcessTests
         var role = args[1];
         var phase = args[2];
         var root = args[3];
+        File.WriteAllText(root + "." + role + "-entered", "entered");
         Installation.Resource = _ => new MemoryStream(Encoding.UTF8.GetBytes("{}"));
         if (role == "worker")
         {
@@ -117,6 +118,7 @@ internal static class CoordinatorProcessTests
             "fixture-user",
             CredentialVariable
         );
+        File.WriteAllText(root + ".parent-network-ready", "ready");
         await Coordinator.Execute(
             new Request
             {
@@ -220,6 +222,47 @@ internal static class CoordinatorProcessTests
                     {
                         throw new IOException("Session credentials escaped into process output");
                     }
+                }
+                catch (Exception error)
+                {
+                    // Preserve startup stages before removing the fixture. The
+                    // markers distinguish runtime startup from coordinator work.
+                    if (!parent.HasExited)
+                    {
+                        parent.Kill();
+                        await parent.WaitForExitAsync();
+                    }
+                    string detail;
+                    try
+                    {
+                        detail = await stderr.WaitAsync(TimeSpan.FromSeconds(5));
+                    }
+                    catch (TimeoutException)
+                    {
+                        detail = "Frontend diagnostics did not close";
+                    }
+                    detail = detail.Replace(
+                        "fixture-session-secret",
+                        "[redacted]",
+                        StringComparison.Ordinal
+                    );
+                    var stages = new[]
+                    {
+                        "parent-entered",
+                        "parent-network-ready",
+                        "worker-entered",
+                        "prepared",
+                        "applying",
+                        "worker-finished",
+                    };
+                    var observed = string.Join(
+                        ", ",
+                        stages.Select(stage => stage + "=" + File.Exists(root + "." + stage))
+                    );
+                    throw new IOException(
+                        $"Coordinator fixture {phase}: {observed}; stderr: {detail[..Math.Min(detail.Length, 4000)]}",
+                        error
+                    );
                 }
                 finally
                 {

@@ -74,7 +74,9 @@ def archive_files(path, prefix):
     with zipfile.ZipFile(path) as archive:
         names = set()
         for member in sorted(archive.infolist(), key=lambda item: item.filename):
-            name = member.filename
+            name = member.orig_filename
+            if name != member.filename:
+                raise ValueError('Normalized build archive member')
             if member.is_dir():
                 continue
             if (name in names or name.startswith('/') or '\\' in name

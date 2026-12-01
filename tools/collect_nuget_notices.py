@@ -78,7 +78,9 @@ def collect(inputs, destination, *, package_folders=None):
                     for member in archive.infolist():
                         if member.is_dir():
                             continue
-                        safe_path(member.filename)
+                        safe_path(member.orig_filename)
+                        if member.orig_filename != member.filename:
+                            raise ValueError('Normalized NuGet member path')
                         folded = member.filename.casefold()
                         if folded in members:
                             raise ValueError('Duplicate NuGet member path')
