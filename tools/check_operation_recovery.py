@@ -319,10 +319,11 @@ def check(a):
             root = data / 'installation with spaces'
             download = data / 'download'
             local_app = executable(download)
-            local_app.parent.mkdir(parents=True)
-            shutil.copy2(app, local_app)
             if sys.platform == 'darwin':
-                shutil.copy2(app.parent.parent / 'Info.plist', local_app.parent.parent / 'Info.plist')
+                shutil.copytree(app.parents[2], local_app.parents[2])
+            else:
+                local_app.parent.mkdir(parents=True)
+                shutil.copy2(app, local_app)
             bundle = data / 'bundle.zip'
             shutil.copy2(a.baseline if operation != 'update' else a.candidate, bundle)
             before = None
@@ -338,7 +339,9 @@ def check(a):
             if operation in ('install', 'update'):
                 arguments += ['--bundle', str(bundle)]
                 if operation == 'install':
-                    arguments += ['--profile', 'cpp']
+                    # Elastic also owns the synthetic macOS signature metadata
+                    # exercised after a completed fresh install.
+                    arguments += ['--profile', 'cpp', '--package', 'org.wpilib.elastic']
             elif operation == 'remove':
                 arguments += ['--package', 'org.wpilib.cpp']
             marker = data / 'checkpoint'

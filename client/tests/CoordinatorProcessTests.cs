@@ -22,12 +22,12 @@ internal static class CoordinatorProcessTests
         return start;
     }
 
-    static async Task Until(Func<bool> ready, string message)
+    static async Task Until(Func<bool> ready, string message, int seconds = 20)
     {
         var timeout = Stopwatch.StartNew();
         while (!ready())
         {
-            if (timeout.Elapsed > TimeSpan.FromSeconds(20))
+            if (timeout.Elapsed > TimeSpan.FromSeconds(seconds))
             {
                 throw new IOException(message);
             }
@@ -159,8 +159,30 @@ internal static class CoordinatorProcessTests
                 try
                 {
                     await Until(
-                        () => File.Exists(root + (phase == "apply" ? ".applying" : ".prepared")),
-                        "Coordinator did not reach the requested phase"
+                        () =>
+                        {
+                            if (parent.HasExited)
+                            {
+                                var detail = stderr.IsCompletedSuccessfully
+                                    ? stderr.Result
+                                    : "Diagnostics still draining";
+                                detail = detail.Replace(
+                                    "fixture-session-secret",
+                                    "[redacted]",
+                                    StringComparison.Ordinal
+                                );
+                                throw new IOException(
+                                    $"Coordinator frontend exited {parent.ExitCode} during {phase}: {detail[..Math.Min(detail.Length, 4000)]}"
+                                );
+                            }
+                            return File.Exists(
+                                root + (phase == "apply" ? ".applying" : ".prepared")
+                            );
+                        },
+                        "Coordinator did not reach the requested phase: " + phase,
+                        // The real startup contract allows 60 seconds. Let it
+                        // report its own timeout before terminating this fixture.
+                        seconds: 75
                     );
                     if (Available(root))
                     {
