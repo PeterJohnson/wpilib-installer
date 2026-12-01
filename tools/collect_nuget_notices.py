@@ -67,7 +67,10 @@ def collect(inputs, destination, *, package_folders=None):
                 raise ValueError('Invalid NuGet archive digest')
             # Use the same opened file for hashing and ZIP reads.
             with archive_path.open('rb') as stream:
-                if hashlib.file_digest(stream, 'sha512').digest() != archive_expected:
+                archive_hash = hashlib.sha512()
+                for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                    archive_hash.update(chunk)
+                if archive_hash.digest() != archive_expected:
                     raise ValueError('NuGet archive digest mismatch: ' + identity)
                 stream.seek(0)
                 with zipfile.ZipFile(stream) as archive:
