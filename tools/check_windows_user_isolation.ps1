@@ -91,9 +91,15 @@ try {
         $child = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
             -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $work `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        # Retain the native process handle before it can exit; a later PID lookup
+        # cannot recover an exit code for a process that has already disappeared.
+        $child.Handle | Out-Null
         if (-not $child.WaitForExit(60000)) { throw 'User isolation child timed out' }
         if ($child.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $output)) {
-            throw ('User isolation probe failed: ' + (Get-Content -LiteralPath $stderr -Raw))
+            $result.child = @{exit_code=$child.ExitCode; report_exists=(Test-Path -LiteralPath $output);
+                              stdout=(Get-Content -LiteralPath $stdout -Raw);
+                              stderr=(Get-Content -LiteralPath $stderr -Raw)}
+            throw ('User isolation probe failed: ' + ($result.child | ConvertTo-Json -Compress))
         }
         $result.checks += Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
         $result | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding utf8
