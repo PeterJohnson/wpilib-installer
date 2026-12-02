@@ -2,6 +2,7 @@
 
 Linux checks use Ubuntu 26.04 containers; macOS/Windows checks use native OS
 network isolation. The installer itself has broader support than this alpha SDK.
+An explicit Windows network diagnostic never qualifies as offline acceptance.
 """
 import argparse
 import copy
@@ -20,9 +21,11 @@ from contextlib import nullcontext
 if __package__:
     from .native_process import run_bounded
     from .sdk_cpp_acceptance import build_cpp, check_debugger
+    from .windows_resources import snapshot as resource_snapshot
 else:
     from native_process import run_bounded
     from sdk_cpp_acceptance import build_cpp, check_debugger
+    from windows_resources import snapshot as resource_snapshot
 
 from installer_tooling.archival import INDEFINITE_POLICY
 from installer_tooling.bundle import assemble
@@ -278,6 +281,9 @@ def verify_network_isolation(*, macos_sandbox=True):
 
 
 def worker(args):
+    diagnostic = getattr(args, 'network_diagnostic', False)
+    if diagnostic and (os.name != 'nt' or os.environ.get('GITHUB_ACTIONS') != 'true'):
+        raise ValueError('Network diagnostics require a disposable Windows GitHub runner')
     target = args.target
     if target != host_target():
         raise ValueError('SDK native acceptance target differs from host')
@@ -313,6 +319,16 @@ def worker(args):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(('JAVA_', 'JDK_', 'GRADLE_', 'PYTHON', 'VIRTUAL_ENV', 'WPILIB_ASSET'))}
     env.update(HOME=str(home), QT_QPA_PLATFORM='offscreen')
+    checks = []
+    progress = {'status': 'diagnostic-running' if diagnostic else 'running',
+                'target': target, 'network': args.isolation, 'checks': checks}
+
+    def checkpoint(operation, stage):
+        if os.name == 'nt':
+            progress.update(operation=operation, stage=stage,
+                            resources=resource_snapshot(state, Path.home(), tempfile.gettempdir()))
+            atomic_json(work / 'sdk-progress.json', progress)
+            print('Windows SDK checkpoint: ' + json.dumps(progress), flush=True)
 
     def run(command, values=None, *, manager=False, timeout=300, image='ubuntu:26.04'):
         values = dict(values or {})
@@ -330,12 +346,12 @@ def worker(args):
         # Keep the Windows agent connected between operations; each manager/JVM
         # and all its children still run with all external traffic blocked.
         context = nullcontext()
-        if os.name == 'nt':
+        if os.name == 'nt' and not diagnostic:
             context = (windows_ci_firewall(max_seconds=timeout + 60, diagnostics=state / 'firewall') if os.environ.get('GITHUB_ACTIONS') == 'true'
                        else windows_firewall([], all_outbound=True))
         try:
             with context:
-                if os.name == 'nt':
+                if os.name == 'nt' and not diagnostic:
                     verify_network_isolation()
                 return run_bounded(command, env=env | values, cwd=state, timeout=timeout)
         finally:
@@ -345,10 +361,9 @@ def worker(args):
                 subprocess.run([shutil.which('docker') or 'docker', 'rm', '-f', container_name],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
 
-    checks = []
-
     def cli(name, command, *extra, ok=True):
         print('Running ' + name, flush=True)
+        checkpoint(name, 'starting')
         # The complete SDK includes large toolchain preimages and tens of thousands
         # of documented files. On hosted Intel macOS, authenticated staging and
         # commit verification can exceed the five-minute small-fixture budget.
@@ -363,6 +378,7 @@ def worker(args):
         if (result.returncode == 0) != ok or (value['status'] == 'ok') != ok:
             raise AssertionError(f'{name}: {value}')
         checks.append({'name': name, 'passed': True})
+        checkpoint(name, 'completed')
         print('Passed ' + name, flush=True)
         return value
 
@@ -651,7 +667,8 @@ def worker(args):
     cli('uninstall', 'uninstall', '--accept-licenses')
     assert (root / 'user-project.txt').read_text() == 'not package owned'
     assert all(not (root / f).exists() for f in new_files)
-    atomic_json(work / 'sdk-report.json', {'target': target, 'network': args.isolation, 'checks': checks})
+    atomic_json(work / 'sdk-report.json', {'status': 'diagnostic' if diagnostic else 'passed',
+                                         'target': target, 'network': args.isolation, 'checks': checks})
     print(f'{len(checks)} real SDK checks passed', flush=True)
 
 
@@ -662,7 +679,8 @@ def app_path(root):
 
 def check(args):
     if sys.platform == 'linux' or os.name == 'nt':
-        args.isolation = 'per-operation-test-application-firewall' if os.name == 'nt' else 'docker-network-none'
+        args.isolation = ('enabled-diagnostic' if getattr(args, 'network_diagnostic', False) else
+                          'per-operation-test-application-firewall' if os.name == 'nt' else 'docker-network-none')
         worker(args)
         return
     command = [sys.executable, str(Path(__file__).resolve()), 'worker', '--work', str(args.work.resolve()),
@@ -693,6 +711,8 @@ def main():
     parser.add_argument('--ifw', type=Path, default=REPO / '.tools/ifw')
     parser.add_argument('--cache', type=Path, default=REPO / 'build/upstream-cache')
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--network-diagnostic', action='store_true',
+                        help='Windows GitHub runner diagnosis only; never offline release acceptance')
     parser.add_argument('--discard-downloads', action='store_true', help='Delete each locked cache archive after import (disposable CI caches only)')
     parser.add_argument('--target', default=host_target())
     parser.add_argument('--isolation', default='none')
@@ -700,6 +720,9 @@ def main():
     parser.add_argument('--candidate-inputs', type=Path)
     parser.add_argument('--app', type=Path)
     args = parser.parse_args()
+    if args.network_diagnostic and (os.name != 'nt' or os.environ.get('GITHUB_ACTIONS') != 'true'
+                                    or args.action == 'prepare'):
+        parser.error('Network diagnostics require check/worker on a disposable Windows GitHub runner')
     if args.action in ('check', 'worker') and args.app is None:
         parser.error('check requires --app built with this workspace registry-source.json')
     {'prepare': prepare, 'check': check, 'worker': worker}[args.action](args)

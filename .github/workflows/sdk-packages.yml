@@ -1,4 +1,5 @@
 name: Real WPILib SDK, tools and documentation
+run-name: ${{ inputs.network_diagnostic && 'Windows SDK diagnostics (network enabled)' || 'Real WPILib SDK, tools and documentation' }}
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +10,10 @@ on:
         options: [all, ubuntu-24.04, windows-2025, macos-15-intel, macos-15]
       preflight_only:
         description: Check test prerequisites without assembling SDK bundles
+        type: boolean
+        default: false
+      network_diagnostic:
+        description: Windows-only diagnosis with networking enabled; never release acceptance
         type: boolean
         default: false
   pull_request:
@@ -175,6 +180,7 @@ jobs:
     with:
       runner: ubuntu-24.04
       preflight_only: ${{ inputs.preflight_only == true }}
+      network_diagnostic: ${{ inputs.network_diagnostic == true }}
 
   native-sdk:
     if: ${{ inputs.runner != 'ubuntu-24.04' }}
@@ -186,3 +192,4 @@ jobs:
     with:
       runner: ${{ matrix.os }}
       preflight_only: ${{ inputs.preflight_only == true }}
+      network_diagnostic: ${{ inputs.network_diagnostic == true }}

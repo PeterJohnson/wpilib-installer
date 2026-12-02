@@ -434,6 +434,13 @@ gh workflow run desktop-acceptance.yml -f application_run=RUN_ID -f release=all 
 gh workflow run first-release.yml -f platform=all -f debugger_run=SUCCESSFUL_SDK_RUN_ID
 ```
 
+For a Windows runner-loss investigation only, the SDK and full-catalog workflows
+accept `network_diagnostic=true` with their Windows selector. This runs the real
+lifecycle with networking enabled and labels the workflow and reports as
+diagnostics. Such results do not qualify as offline or release acceptance. Normal
+dispatches and push/PR checks retain network isolation. Windows SDK progress
+records include memory and volume capacity before and after manager operations.
+
 The full-catalog gate can reuse a successful SDK run's `linux-gdb-candidate`
 artifact; the importer rechecks its exact locked inventory. Omitting
 `debugger_run` builds that candidate in the milestone run. Use a fresh private

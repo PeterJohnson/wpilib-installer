@@ -8,6 +8,9 @@ on:
       preflight_only:
         type: boolean
         default: false
+      network_diagnostic:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -15,6 +18,10 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     steps:
+      - name: Reject unsupported diagnostic selection
+        if: inputs.network_diagnostic && (inputs.runner != 'windows-2025' || inputs.preflight_only)
+        shell: bash
+        run: echo 'Network diagnostics require the full Windows SDK job'; exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -40,7 +47,7 @@ jobs:
       - uses: ./.github/actions/build-client-images
         if: runner.os == 'Linux' && inputs.preflight_only != true
       - name: Verify SDK recipe and archive security regressions
-        run: python -m unittest tests.test_windows_ci_firewall tests.test_documentation_browser tests.test_native_process tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_static_documentation tests.test_payloads tests.test_package_licenses tests.test_dependencies tests.test_cpp_packages tests.test_training_packages tests.test_toolchain_packages tests.test_gdb_rebuild
+        run: python -m unittest tests.test_windows_ci_firewall tests.test_documentation_browser tests.test_native_process tests.test_sdk_diagnostics tests.test_sdk_packages tests.test_native_tool_packages tests.test_documentation_packages tests.test_static_documentation tests.test_payloads tests.test_package_licenses tests.test_dependencies tests.test_cpp_packages tests.test_training_packages tests.test_toolchain_packages tests.test_gdb_rebuild
       - name: Install pinned macOS headless test browser
         if: runner.os == 'macOS'
         shell: bash
@@ -177,7 +184,9 @@ jobs:
           app=build/sdk-client/download/wpilib-manager
           if [ "$RUNNER_OS" = Windows ]; then app=build/sdk-client/download/WPILibManager.exe; fi
           if [ "$RUNNER_OS" = macOS ]; then app='build/sdk-client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
-          python -u tools/check_sdk_packages.py check --work build/sdk-check --app "$app" 2>&1 | tee build/sdk-check.log
+          diagnostic=()
+          if [ "${{ inputs.network_diagnostic }}" = true ]; then diagnostic+=(--network-diagnostic); fi
+          python -u tools/check_sdk_packages.py check --work build/sdk-check --app "$app" "${diagnostic[@]}" 2>&1 | tee build/sdk-check.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -190,6 +199,7 @@ jobs:
             build/sdk-client-build.log
             build/sdk-check.log
             build/sdk-check/sdk-report.json
+            build/sdk-check/sdk-progress.json
             build/sdk-check/native/*.log
             build/sdk-check/native/*/closure.json
             build/sdk-check/native/*/*.log

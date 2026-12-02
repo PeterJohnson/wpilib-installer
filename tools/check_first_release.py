@@ -26,10 +26,12 @@ if __package__:
     from .native_process import run_bounded
     from .check_sdk_packages import verify_network_isolation
     from .check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
+    from .windows_resources import snapshot as resource_snapshot
 else:
     from native_process import run_bounded
     from check_sdk_packages import verify_network_isolation
     from check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
+    from windows_resources import snapshot as resource_snapshot
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -48,23 +50,7 @@ def fixed_root():
 
 
 def windows_resources():
-    if os.name != 'nt':
-        return {}
-    import ctypes as C
-    # https://learn.microsoft.com/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex
-    class Memory(C.Structure):
-        _fields_ = [('length', C.c_uint32), ('load', C.c_uint32),
-                    *[(name, C.c_uint64) for name in ('total_physical', 'available_physical',
-                        'commit_limit', 'available_commit', 'total_virtual', 'available_virtual', 'reserved')]]
-    memory = Memory(); memory.length = C.sizeof(memory)
-    kernel = C.WinDLL('kernel32', use_last_error=True)
-    kernel.GlobalMemoryStatusEx.argtypes = [C.POINTER(Memory)]
-    kernel.GlobalMemoryStatusEx.restype = C.c_int
-    if not kernel.GlobalMemoryStatusEx(C.byref(memory)):
-        raise C.WinError(C.get_last_error())
-    return {'memory_load_percent': memory.load, 'physical_bytes': memory.total_physical,
-            'available_physical_bytes': memory.available_physical, 'available_commit_bytes': memory.available_commit,
-            'installation_volume_free_bytes': shutil.disk_usage(fixed_root().anchor).free}
+    return resource_snapshot(fixed_root(), Path.cwd(), Path.home())
 
 
 def stop_editor(pid):
