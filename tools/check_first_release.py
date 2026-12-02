@@ -341,6 +341,17 @@ def checked_exercise(args):
         raise
 
 
+def windows_worker(args):
+    # Grant the acceptance user its dedicated workspace, never RUNNER_TEMP itself
+    # (which also contains the runner's scripts and the controller request).
+    command = [sys.executable, '-u', str(Path(__file__).resolve()), '--worker',
+               '--fixture', str(args.fixture), '--app', str(args.app),
+               '--work', str(args.work / 'acceptance'), '--report', str(args.report)]
+    windows_offline(command, cwd=REPO, read_paths=[REPO, args.fixture, args.app.parent],
+                    write_paths=[args.work, args.report.parent, fixed_root().parent],
+                    report=args.report.parent / 'windows-isolation.json', timeout=3600)
+
+
 def linux_container(args):
     # Use disk-backed scratch on CI. RAM-backed copies of the complete catalog,
     # Qt extraction, caches and installed SDK otherwise consume tens of GB.
@@ -394,10 +405,7 @@ if __name__ == '__main__':
         if args.network_diagnostic:
             subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
         else:
-            windows_offline([sys.executable, '-u', str(Path(__file__).resolve()), *sys.argv[1:], '--worker'],
-                            cwd=REPO, read_paths=[REPO, args.fixture, args.app.parent],
-                            write_paths=[args.work.parent, args.report.parent, fixed_root().parent],
-                            report=args.report.parent / 'windows-isolation.json', timeout=3600)
+            windows_worker(args)
     elif sys.platform == 'linux':
         linux_container(args)
     else:

@@ -41,6 +41,14 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     result = {'status': 'running', 'checks': []}
     try:
+        try:
+            run([sys.executable, '-c', 'pass'], cwd=repo, read_paths=[repo],
+                write_paths=[os.environ['RUNNER_TEMP']], report=args.report.parent / 'invalid.json', timeout=30)
+        except ValueError as error:
+            assert 'dedicated writable subdirectories' in str(error)
+        else:
+            raise AssertionError('Controller accepted broad access to the runner temporary directory')
+        result['checks'].append({'name': 'runner-directory-grant-rejected', 'passed': True})
         for mode in ('normal', 'timeout'):
             work = args.work / mode; work.mkdir()
             controller_report = args.report.parent / (mode + '-controller.json')

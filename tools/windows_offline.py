@@ -17,11 +17,15 @@ def run(command, *, cwd, read_paths, write_paths, report, timeout):
         raise ValueError('Invalid Windows offline acceptance deadline')
     if not command or not Path(command[0]).is_file():
         raise ValueError('Windows offline acceptance needs an explicit executable')
+    writable = [Path(p).resolve() for p in write_paths]
+    protected = {Path(os.environ['RUNNER_TEMP']).resolve(), Path(cwd).resolve(), Path.home().resolve()}
+    if any(path in protected or path == Path(path.anchor) for path in writable):
+        raise ValueError('Windows offline acceptance requires dedicated writable subdirectories')
     report = Path(report).resolve()
     report.parent.mkdir(parents=True, exist_ok=True)
     request = {'executable': str(Path(command[0]).resolve()), 'arguments': list(map(str, command[1:])),
                'cwd': str(Path(cwd).resolve()), 'read_paths': [str(Path(p).resolve()) for p in read_paths],
-               'write_paths': [str(Path(p).resolve()) for p in write_paths], 'timeout_seconds': timeout}
+               'write_paths': list(map(str, writable)), 'timeout_seconds': timeout}
     with tempfile.TemporaryDirectory(prefix='wpilib-offline-control-', dir=os.environ['RUNNER_TEMP']) as temporary:
         path = Path(temporary) / 'request.json'
         path.write_text(json.dumps(request), encoding='utf-8')
