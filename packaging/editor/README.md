@@ -82,8 +82,10 @@ private caches and installations are never uploaded.
 
 The second gate builds the delivered C# application with disposable editor trust.
 With external networking blocked, it checks missing/wrong browser downloads,
-GUI prerequisite and license review, installation and real editor CLI/window
-startup. It then deletes the original installer and all input files, uses the
+GUI prerequisite and license review, installation of Microsoft's prior 1.133.0
+release, and an actual upgrade to 1.134.0. Both versions must start a native
+window and report their exact version/commit. The upgrade must remove obsolete
+owned files while preserving user JSONC settings. It then deletes the original installer and all input files, uses the
 retained manager to remove and reinstall from verified cache, starts the editor
 again, and uninstalls while preserving user files and settings. The manager runs
 with an empty executable search path. Editor startup permits only the stock
@@ -99,9 +101,13 @@ flags. This validates the contained desktop library closure and editor sandbox.
 A pristine Ubuntu host's authorization for user namespaces at a custom install
 path still needs a production integration decision and separate desktop testing.
 
-Both pinned SDK releases use this editor version, so this gate explicitly reports
-`initial-reinstall`. It does **not** invent a second editor version to claim upgrade
-coverage. A real editor version pair, extension activation/offline language-server
-closure, SDK-root discovery and offline project builds remain required. The
-metadata-only recipe is not production profile activation. See the
+Both pinned SDK releases use 1.134.0, so the publication gate still reports
+`initial-reinstall`. The native client gate separately uses Microsoft's real
+1.133.0 archives as an acceptance-only baseline. Its direct URLs, published
+SHA-256 values, extracted inventories and commit are pinned in the lock; original
+license bytes match 1.134.0 on every platform. This older release is not selected
+by the alpha-8 catalog. The new upgrade gate requires its own successful native
+matrix before it establishes acceptance. Extension activation, offline language
+servers, SDK-root discovery and offline builds are covered by the combined
+first-release gate. The metadata-only recipe alone is not production profile activation. See the
 [editor layout contract](../../docs/package-catalog.md#editor-layout-and-activation-contract).

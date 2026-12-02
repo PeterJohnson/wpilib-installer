@@ -10,6 +10,112 @@
     "legacy_sdk_lock": "wpilib-sdk-lock.json"
   },
   "versions": {
+    "1.133.0": {
+      "commit": "a5b500951314efd502d07465bd138dfbd714a960",
+      "license_conversion": "striprtf 0.0.29; original RTF files remain unchanged in the upstream archives",
+      "license_text": {
+        "path": "editor/LICENSE-vscode-1.134.0.txt",
+        "sha256": "b7e0c30870330659bd476a7aba5b2b9136b1936451b478cd2c862ca5edebe68c",
+        "size": 9379
+      },
+      "metadata_sources": {
+        "darwin-universal": {
+          "commit": "a5b500951314efd502d07465bd138dfbd714a960",
+          "sha256hash": "455fb03d68e8d470aea9e84c2a6e804d071d7f2ca9614c24db04c21d713885e3",
+          "url": "https://update.code.visualstudio.com/api/versions/1.133.0/darwin-universal/stable"
+        },
+        "linux-x64": {
+          "commit": "a5b500951314efd502d07465bd138dfbd714a960",
+          "sha256hash": "2bf1a90d2f008af009eb3c4a7bd0849b9247a0588cd39a404a0b1e691be68161",
+          "url": "https://update.code.visualstudio.com/api/versions/1.133.0/linux-x64/stable"
+        },
+        "win32-x64-archive": {
+          "commit": "a5b500951314efd502d07465bd138dfbd714a960",
+          "sha256hash": "2073ae64f09564ab76c583c5553e2c76de96e4d78efc27e4e9aaec8430bf5229",
+          "url": "https://update.code.visualstudio.com/api/versions/1.133.0/win32-x64-archive/stable"
+        }
+      },
+      "purpose": "Acceptance-only prior Microsoft release; not part of the alpha-8 release catalog",
+      "release_date": "2026-08-11",
+      "targets": {
+        "linux-x64": {
+          "executable": "vscode/VSCode-linux-x64/code",
+          "external_archive": {
+            "download_name": "VSCode-1.133.0-Linux.tar.gz",
+            "prefix": "vscode",
+            "sha256": "2bf1a90d2f008af009eb3c4a7bd0849b9247a0588cd39a404a0b1e691be68161",
+            "size": 347821409,
+            "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/a5b500951314efd502d07465bd138dfbd714a960/code-stable-x64-1786487790.tar.gz"
+          },
+          "inventory": {
+            "path": "editor/vscode-1.133.0-linux-x64.json",
+            "sha256": "1616d89594ad6e51f39f7c5fd842bba2e2f51c3d01d93fff0e053fc50331739f",
+            "size": 594782
+          },
+          "license_source": "vscode/VSCode-linux-x64/resources/app/LICENSE.rtf",
+          "package_manifest": "vscode/VSCode-linux-x64/resources/app/package.json",
+          "product_manifest": "vscode/VSCode-linux-x64/resources/app/product.json",
+          "third_party_notices": "vscode/VSCode-linux-x64/resources/app/ThirdPartyNotices.txt"
+        },
+        "macos-arm64": {
+          "executable": "vscode/Visual Studio Code.app/Contents/MacOS/Code",
+          "external_archive": {
+            "download_name": "VSCode-1.133.0-Mac.zip",
+            "prefix": "vscode",
+            "sha256": "455fb03d68e8d470aea9e84c2a6e804d071d7f2ca9614c24db04c21d713885e3",
+            "size": 555685401,
+            "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/a5b500951314efd502d07465bd138dfbd714a960/VSCode-darwin-universal.zip"
+          },
+          "inventory": {
+            "path": "editor/vscode-1.133.0-macos-universal.json",
+            "sha256": "6b65ca4eac8afdbfc5b1b5f3f35c14d3b2cc927a025d4d4fc77970761b2300f3",
+            "size": 737442
+          },
+          "license_source": "vscode/Visual Studio Code.app/Contents/Resources/app/LICENSE.rtf",
+          "package_manifest": "vscode/Visual Studio Code.app/Contents/Resources/app/package.json",
+          "product_manifest": "vscode/Visual Studio Code.app/Contents/Resources/app/product.json",
+          "third_party_notices": "vscode/Visual Studio Code.app/Contents/Resources/app/ThirdPartyNotices.txt"
+        },
+        "macos-x64": {
+          "executable": "vscode/Visual Studio Code.app/Contents/MacOS/Code",
+          "external_archive": {
+            "download_name": "VSCode-1.133.0-Mac.zip",
+            "prefix": "vscode",
+            "sha256": "455fb03d68e8d470aea9e84c2a6e804d071d7f2ca9614c24db04c21d713885e3",
+            "size": 555685401,
+            "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/a5b500951314efd502d07465bd138dfbd714a960/VSCode-darwin-universal.zip"
+          },
+          "inventory": {
+            "path": "editor/vscode-1.133.0-macos-universal.json",
+            "sha256": "6b65ca4eac8afdbfc5b1b5f3f35c14d3b2cc927a025d4d4fc77970761b2300f3",
+            "size": 737442
+          },
+          "license_source": "vscode/Visual Studio Code.app/Contents/Resources/app/LICENSE.rtf",
+          "package_manifest": "vscode/Visual Studio Code.app/Contents/Resources/app/package.json",
+          "product_manifest": "vscode/Visual Studio Code.app/Contents/Resources/app/product.json",
+          "third_party_notices": "vscode/Visual Studio Code.app/Contents/Resources/app/ThirdPartyNotices.txt"
+        },
+        "windows-x64": {
+          "executable": "vscode/Code.exe",
+          "external_archive": {
+            "download_name": "VSCode-1.133.0-Windows.zip",
+            "prefix": "vscode",
+            "sha256": "2073ae64f09564ab76c583c5553e2c76de96e4d78efc27e4e9aaec8430bf5229",
+            "size": 341762054,
+            "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/a5b500951314efd502d07465bd138dfbd714a960/VSCode-win32-x64-1.133.0.zip"
+          },
+          "inventory": {
+            "path": "editor/vscode-1.133.0-windows-x64.json",
+            "sha256": "845ce7a51b6b380a875b59623a0a04629e9c70825b2a2ab517107a8f08ad7e69",
+            "size": 593015
+          },
+          "license_source": "vscode/a5b5009513/resources/app/LICENSE.rtf",
+          "package_manifest": "vscode/a5b5009513/resources/app/package.json",
+          "product_manifest": "vscode/a5b5009513/resources/app/product.json",
+          "third_party_notices": "vscode/a5b5009513/resources/app/ThirdPartyNotices.txt"
+        }
+      }
+    },
     "1.134.0": {
       "commit": "110a328ea54b42367b803ec53ee0bf52ef26b419",
       "license_conversion": "striprtf 0.0.29; original RTF files remain unchanged in the upstream archives",

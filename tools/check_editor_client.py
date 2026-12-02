@@ -55,14 +55,18 @@ def exercise(args, profile):
     if work.exists() or work.is_relative_to(REPO) or report.is_relative_to(work):
         raise ValueError('Native editor workspace must be new and private; retain reports separately')
     config = json.loads((fixture / 'client-input.json').read_text())
-    if (config.get('kind') != 'real-editor-acceptance-input' or config.get('schema') != 1
+    if (config.get('kind') != 'real-editor-acceptance-input' or config.get('schema') != 2
             or config['target'] != host_target() or fixture.is_relative_to(REPO)):
         raise ValueError('Invalid private native editor input workspace')
-    required = {'client-input.json', 'registry-source.json', 'bundle.zip', config['archive']}
+    baseline = config['baseline']
+    required = {'client-input.json', 'registry-source.json', 'bundle.zip', config['archive'],
+                'baseline.zip', baseline['archive']}
     if {p.name for p in fixture.iterdir()} != required or any(not p.is_file() or p.is_symlink() for p in fixture.iterdir()):
         raise ValueError('Unexpected editor input files; refusing destructive media-removal test')
     if digest(fixture / 'bundle.zip') != config['bundle_sha256']:
         raise ValueError('Editor bundle changed after preparation')
+    if digest(fixture / 'baseline.zip') != baseline['bundle_sha256']:
+        raise ValueError('Editor baseline bundle changed after preparation')
     work.mkdir(parents=True)
     report.parent.mkdir(parents=True, exist_ok=True)
     report.unlink(missing_ok=True)
@@ -80,10 +84,16 @@ def exercise(args, profile):
     asset = media / 'original browser download'
     shutil.copyfile(fixture / 'bundle.zip', bundle)
     shutil.copyfile(fixture / config['archive'], asset)
+    baseline_bundle, baseline_asset = media / 'baseline.zip', media / 'previous browser download'
+    shutil.copyfile(fixture / 'baseline.zip', baseline_bundle)
+    shutil.copyfile(fixture / baseline['archive'], baseline_asset)
     packages = unpack_manifest(bundle)
     if set(packages) != {COMPONENT}:
         raise ValueError('Editor acceptance requires the real editor component only')
     package = packages[COMPONENT]
+    old_packages = unpack_manifest(baseline_bundle)
+    if set(old_packages) != {COMPONENT} or old_packages[COMPONENT]['version'] != baseline['release']:
+        raise ValueError('Editor baseline does not contain the expected older release')
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(('PYTHON', 'CARGO', 'RUSTUP', 'VIRTUAL_ENV', 'WPILIB_ASSET', 'VSCODE', 'ELECTRON'))}
     env.update(PATH=str(work / 'no-external-runtimes'), QT_QPA_PLATFORM='offscreen')
@@ -93,7 +103,9 @@ def exercise(args, profile):
     result = {'schema': 1, 'status': 'running', 'target': config['target'], 'version': config['release'],
               'network_isolation': args.isolation, 'application_sha256': application_hash,
               'bundle_sha256': config['bundle_sha256'],
-              'upstream_sha256': config['recipe']['external_archive']['sha256'], 'checks': checks}
+              'upstream_sha256': config['recipe']['external_archive']['sha256'],
+              'upgrade_from': baseline['release'], 'baseline_bundle_sha256': baseline['bundle_sha256'],
+              'checks': checks}
 
     def record(name, value):
         checks.append({'name': name, 'passed': True, 'response': value})
@@ -135,9 +147,9 @@ def exercise(args, profile):
         _, evidence = verify_package(root, package, config['target'])
         return record(name, evidence)
 
-    def startup(name):
+    def startup(name, selected=config):
         try:
-            data = editor_startup(root, config['recipe'], work / 'editor user profile', config['release'], config['commit'], profile)
+            data = editor_startup(root, selected['recipe'], work / 'editor user profile', selected['release'], selected['commit'], profile)
         finally:
             output = report.parent / name
             output.mkdir(exist_ok=True)
@@ -160,17 +172,36 @@ def exercise(args, profile):
     cli('wrong-archive-rejected', 'install', '--bundle', bundle, '--profile', 'editor', '--asset', bad, '--accept-licenses', ok=False)
     if root.exists():
         raise ValueError('Rejected archive changed the installation')
-    preview = cli('verified-local-archive-preview', 'plan', '--operation', 'install', '--bundle', bundle,
+    cli('baseline-editor-install', 'install', '--bundle', baseline_bundle, '--profile', 'editor',
+        '--asset', baseline_asset, '--accept-licenses')
+    if inventory(root) != {COMPONENT: baseline['release']}:
+        raise ValueError('Upgrade baseline was not installed')
+    _, old_evidence = verify_package(root, old_packages[COMPONENT], config['target'])
+    record('baseline-editor-files', old_evidence)
+    startup('baseline-editor-startup', baseline)
+    settings = profile / 'User/settings.json'
+    settings.write_text('// User settings must survive editor upgrades.\n{\n'
+                        '  "editor.fontSize": 17, "update.mode": "none",\n'
+                        '  "extensions.autoUpdate": false, "telemetry.telemetryLevel": "off",\n}\n')
+    settings_hash = digest(settings)
+    preview = cli('verified-local-archive-preview', 'plan', '--operation', 'update', '--bundle', bundle,
                   '--profile', 'editor', '--asset', asset)
     if not preview['archive_prerequisites']['ready'] or not preview['storage']['sufficient']:
         raise ValueError('Verified archive did not satisfy the installation prerequisites')
-    gui('offline-editor-install', 'verify,install', '--bundle', bundle, '--profile', 'editor', '--asset', asset,
+    gui('offline-editor-upgrade', 'verify,update', '--bundle', bundle, '--profile', 'editor', '--asset', asset,
         '--expected-plan', preview['plan_id'], '--accept-licenses')
-    review = json.loads((report.parent / 'offline-editor-install.review-ui.json').read_text())
+    review = json.loads((report.parent / 'offline-editor-upgrade.review-ui.json').read_text())
     if not review['license_text_loaded'] or not review['apply_enabled'] or not review['archives_ready']:
         raise ValueError('Editor installation bypassed prerequisite/license review')
     installed('installed-editor-files')
     startup('installed-editor-startup')
+    obsolete = set(old_packages[COMPONENT]['owned_files']) - set(package['owned_files'])
+    if any((root / name).exists() or (root / name).is_symlink() for name in obsolete):
+        raise ValueError('Editor upgrade retained obsolete package files')
+    if digest(settings) != settings_hash:
+        raise ValueError('Editor upgrade changed user JSONC settings')
+    record('editor-version-upgrade-preserves-profile', {'from': baseline['release'], 'to': config['release'],
+           'settings_sha256': settings_hash, 'obsolete_files_removed': len(obsolete)})
     if {'vscode/' + name: value for name, value in file_inventory(root / 'vscode').items()} != package['file_records']:
         raise ValueError('Editor startup created or modified files inside its immutable package')
     # Remove the delivered copy and every exported original input. Mounted empty

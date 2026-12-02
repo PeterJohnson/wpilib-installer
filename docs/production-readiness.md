@@ -176,14 +176,26 @@ reading unchanged user JSONC settings. This verifies profile refresh through the
 retained manager after original media is removed; it does not substitute for an
 upgrade between different editor versions. All 26 expanded checks pass locally
 with network isolation using both the existing `5fc1ff1` application and the
-rebuilt `17ad4b0` application, and in Linux CI at `c039475`. Their Windows/macOS
-matrix remains pending. The long Windows SDK/catalog gates now use a disposable
+rebuilt `17ad4b0` application, in Linux CI at `c039475`, and on macOS ARM at
+`f30fd55` ([26-check run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46789804307)).
+Windows passes its corresponding 25 checks at `7e9d332`
+([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46793180140));
+the extra Linux/macOS check covers their compatibility alias. Intel macOS remains
+pending. The long Windows SDK/catalog gates now use a disposable
 non-administrator account with an account-scoped outbound block. Native probes
 verify parent/child network denial, GUI access, local IPC, user-profile separation
 and complete job-tree cleanup after success and timeout while the runner remains
 connected. This replaces machine-wide isolation for those long suites; the
-original runner-loss cause is not yet established, and the new full Windows gates
-must still pass.
+original runner-loss cause is not yet established. The full Windows catalog now
+passes, while the separate offline SDK lifecycle gate remains pending.
+
+At the `7e9d332` checkpoint, the four-platform editor, launcher, recovery and
+publishing/tooling matrices pass, as do the UI checks and both Ubuntu Desktop
+versions. Native client checks pass on Linux, Windows and macOS ARM; Intel macOS
+and the SDK matrix are still running. The earlier Windows SDK diagnostic completed
+all 44 checks with networking enabled; its report remains explicitly diagnostic
+and does not establish offline acceptance. These results validate their recorded
+source revisions and artifact hashes, not a production-signed release.
 
 ### Production HTTPS endpoints
 

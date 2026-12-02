@@ -12,17 +12,18 @@ import tempfile
 
 from installer_tooling.archival import INDEFINITE_POLICY
 from installer_tooling.bundle_publication import prepare_bundle
+from installer_tooling.bundle import assemble
 from installer_tooling.common import atomic_json, keygen, digest
 from installer_tooling.editor_packages import COMPONENT, definition, package_archive
 from installer_tooling.external_assets import acquire
 from installer_tooling.offline_acceptance import check_candidate, host_target
-from installer_tooling.registry_updates import publish_registry
+from installer_tooling.registry_updates import publish_registry, refresh
 from installer_tooling.release_composition import compose
 from installer_tooling.repository import publish
 from installer_tooling.tuf_repository import demo_trust
 
 
-def check(lock, release, legacy_config, ifw, report, client_work=None):
+def check(lock, release, legacy_config, ifw, report, client_work=None, baseline='1.133.0', cache=None):
     target = host_target()
     _, recipe, _, _ = definition(lock, release, target)
     report = Path(report).resolve()
@@ -35,10 +36,10 @@ def check(lock, release, legacy_config, ifw, report, client_work=None):
         root = Path(tmp)
         descriptor = recipe['external_archive']
         archive = acquire(descriptor, {k: descriptor[k] for k in ('size', 'sha256')},
-                          root / 'private-input', online=True)
-        producer = package_archive(lock, release, target, archive, root / 'producer', revision=1,
+                          cache or root / 'private-input', online=True)
+        producer = package_archive(lock, release, target, archive, root / 'producer', revision=2,
                                    channel='editor-development')
-        legacy = package_archive(lock, release, target, archive, root / 'legacy', revision=1,
+        legacy = package_archive(lock, release, target, archive, root / 'legacy', revision=2,
                                  legacy_config=legacy_config, channel='editor-development')
         if json.loads(producer.read_text()) != json.loads(legacy.read_text()):
             raise ValueError('Legacy and producer editor packages differ')
@@ -65,8 +66,27 @@ def check(lock, release, legacy_config, ifw, report, client_work=None):
                              source_url.rsplit('/', 1)[0] + '/tuf')}
         source_path = root / 'registry-source.json'
         atomic_json(source_path, source)
-        publish(spec, store, root / 'keys/distribution.pem', registry, ifw)
         publish_registry(registry, source, registry_key, 1, store / target / 'registry')
+        baseline_input = None
+        if client_work is not None:
+            if tuple(map(int, baseline.split('.'))) >= tuple(map(int, release.split('.'))):
+                raise ValueError('Editor upgrade baseline must precede the candidate')
+            old_selected, old_recipe, _, _ = definition(lock, baseline, target)
+            old_descriptor = old_recipe['external_archive']
+            old_archive = acquire(old_descriptor, {k: old_descriptor[k] for k in ('size', 'sha256')},
+                                  cache or root / 'private-input', online=True)
+            old_fragment = package_archive(lock, baseline, target, old_archive, root / 'old-producer',
+                                           revision=1, channel='editor-development')
+            old_spec = compose([old_fragment], root / 'old-release', [COMPONENT])
+            publish(old_spec, store, root / 'keys/distribution.pem', registry, ifw,
+                    external_inputs={old_descriptor['sha256']: old_archive})
+            view = refresh(source, root / 'assembly-cache')
+            old_bundle = assemble(registry, root / 'old-bundle', bundle_key, root / 'assembly-cache',
+                                  registry_record=view.record, registry_evidence=view.tuf_evidence)
+            baseline_input = {'release': baseline, 'commit': old_selected['commit'], 'recipe': old_recipe,
+                              'bundle_sha256': digest(old_bundle), 'archive': old_descriptor['download_name']}
+        publish(spec, store, root / 'keys/distribution.pem', registry, ifw,
+                external_inputs={descriptor['sha256']: archive})
 
         class EmptyOrigin:
             def get(self, name):
@@ -91,12 +111,15 @@ def check(lock, release, legacy_config, ifw, report, client_work=None):
             bundle = candidate / 'current' / (publication['id'] + '.zip')
             shutil.copyfile(bundle, client_work / 'bundle.zip')
             shutil.copyfile(archive, client_work / descriptor['download_name'])
+            shutil.copyfile(old_bundle, client_work / 'baseline.zip')
+            shutil.copyfile(old_archive, client_work / baseline_input['archive'])
             atomic_json(client_work / 'client-input.json', {
-                'kind': 'real-editor-acceptance-input', 'schema': 1, 'target': target,
+                'kind': 'real-editor-acceptance-input', 'schema': 2, 'target': target,
                 'release': release, 'commit': json.loads(Path(lock).read_text())['versions'][release]['commit'],
-                'recipe': recipe, 'bundle_sha256': digest(bundle), 'archive': descriptor['download_name']})
-        # No second editor release is fabricated: both pinned legacy SDK releases
-        # use this editor version. Extension/SDK upgrade tests are a separate gate.
+                'recipe': recipe, 'bundle_sha256': digest(bundle), 'archive': descriptor['download_name'],
+                'baseline': baseline_input})
+        # The previous Microsoft release is used only by the native upgrade gate;
+        # the release catalog keeps the editor pinned by WPILib alpha-8.
         print(json.dumps({'target': target, 'status': result['status'], 'version': release,
                           'upgrade_mode': result['upgrade_mode'],
                           'package_validation': result['package_validation']}, indent=2))
@@ -111,8 +134,10 @@ def main():
     parser.add_argument('--ifw', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--client-work', type=Path, help='Export temporary inputs outside the repository for the C# manager gate')
+    parser.add_argument('--cache', type=Path, help='Reuse verified upstream archive downloads')
     args = parser.parse_args()
-    check(args.lock.resolve(), args.release, args.legacy_config.resolve(), args.ifw.resolve(), args.report, args.client_work)
+    check(args.lock.resolve(), args.release, args.legacy_config.resolve(), args.ifw.resolve(), args.report,
+          args.client_work, cache=args.cache)
 
 
 if __name__ == '__main__':

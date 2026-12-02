@@ -131,7 +131,7 @@ jobs:
           load: true
           cache-from: type=gha,scope=installer-editor-runtime
           cache-to: type=gha,scope=installer-editor-runtime,mode=max
-      - name: Require offline GUI installation, editor startup and retained maintenance
+      - name: Require offline editor version upgrade, startup and retained maintenance
         shell: bash
         run: |
           app=build/editor-client/download/wpilib-manager

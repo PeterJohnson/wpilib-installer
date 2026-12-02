@@ -165,6 +165,17 @@ class EditorRecipeTests(unittest.TestCase):
             self.assertIn('share, publish, rent or lease', licenses[0]['text'])
             self.assertIn(recipe['license_source'], records)
 
+    def test_upgrade_baseline_is_a_distinct_original_release_on_every_target(self):
+        lock = Path(__file__).resolve().parents[1] / 'packaging/wpilib-editor-lock.json'
+        for target in ('linux-x64', 'windows-x64', 'macos-x64', 'macos-arm64'):
+            old, recipe, records, _ = definition(lock, '1.133.0', target)
+            current, next_recipe, next_records, _ = definition(lock, '1.134.0', target)
+            self.assertNotEqual(old['commit'], current['commit'])
+            self.assertNotEqual(recipe['external_archive']['sha256'], next_recipe['external_archive']['sha256'])
+            self.assertNotEqual(records, next_records)
+            self.assertNotIn('legacy_config', recipe)
+            self.assertEqual(records[recipe['license_source']], next_records[next_recipe['license_source']])
+
 
 if __name__ == '__main__':
     unittest.main()
