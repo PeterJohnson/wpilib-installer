@@ -33,6 +33,12 @@ class EditorSandboxTests(unittest.TestCase):
             b'/install with spaces/code --type=renderer --enable-sandbox\0')
         self.assertEqual(linux_renderer_sandbox(10, self.proc)[0]['pid'], 12)
 
+    def test_unreadable_helper_command_does_not_break_owned_ancestry(self):
+        self.process(11, 10, [b'--type=zygote'])
+        (self.proc / '11/cmdline').unlink()
+        self.process(12, 11, [b'--type=renderer'])
+        self.assertEqual(linux_renderer_sandbox(10, self.proc)[0]['pid'], 12)
+
     def test_rejects_each_missing_sandbox_boundary(self):
         for changes in ({'privileges': '0'}, {'seccomp': '0'}, {'namespace': '44'}):
             with self.subTest(changes=changes):

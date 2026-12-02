@@ -11,9 +11,9 @@ import subprocess
 import time
 
 if __package__:
-    from .linux_sandbox_probe import linux_renderer_sandbox
+    from .linux_sandbox_probe import linux_renderer_sandbox, process_tree
 else:
-    from linux_sandbox_probe import linux_renderer_sandbox
+    from linux_sandbox_probe import linux_renderer_sandbox, process_tree
 
 
 def check(app, root, shared, backend, env):
@@ -70,6 +70,21 @@ def check(app, root, shared, backend, env):
             if renderers:
                 break
             time.sleep(0.2)
+        observer = 'same user'
+        if not renderers:
+            # The renderer may be nondumpable across its user namespace. Read
+            # only the owned tree with the disposable VM's administrator; the
+            # application itself stays unprivileged and its sandbox is unchanged.
+            (shared / (backend + '-sandbox-processes.json')).write_text(
+                json.dumps(process_tree(pid), indent=2))
+            observed = subprocess.run(
+                ['/usr/bin/sudo', '-S', '-p', '', '--', '/usr/bin/python3',
+                 str(shared / 'linux_sandbox_probe.py'), '--parent', str(pid)],
+                input='wpilib-test-only\n', env=env, capture_output=True, text=True, timeout=30)
+            (shared / (backend + '-sandbox-privileged-observer.log')).write_text(observed.stdout + observed.stderr)
+            assert observed.returncode == 0, 'Renderer observation failed: ' + observed.stdout + observed.stderr
+            renderers = json.loads(observed.stdout)['renderers']
+            observer = 'disposable VM administrator reading the unprivileged process tree'
         assert renderers, 'No sandboxed AdvantageScope renderer started'
         assert (Path('/proc') / str(pid) / 'attr/current').read_text().strip() == profile + ' (unconfined)'
     finally:
@@ -84,5 +99,5 @@ def check(app, root, shared, backend, env):
             pass
     return {'name': backend + '-administrator-sandbox-activation', 'passed': True,
             'policy': str(policy), 'verified_loaded': True, 'unprivileged_apply_rejected': True,
-            'global_restriction_unchanged': True, 'renderers': renderers,
+            'global_restriction_unchanged': True, 'renderers': renderers, 'observer': observer,
             'authorization': 'disposable VM sudo; interactive polkit prompt not automated'}
