@@ -56,5 +56,13 @@
         "sha256": "8c66cc393aa684f4c3daa8c4fb0f742304ce58d57724039af68b96553ca3a272"
       }
     }
+  },
+  "qt": {
+    "version": "6.9.3",
+    "source_archive": {
+      "url": "https://download.qt.io/archive/qt/6.9/6.9.3/single/qt-everywhere-src-6.9.3.tar.xz",
+      "sha256": "59d4fbf50d2524a9082f85d565f0197316cde89c26e97cfc6c157cb255b7ea18",
+      "size": 1102876596
+    }
   }
 }

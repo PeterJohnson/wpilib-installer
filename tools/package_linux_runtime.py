@@ -12,6 +12,11 @@ import subprocess
 import tempfile
 import zipfile
 
+if __package__:
+    from .debian_runtime_sources import inventory as source_inventory
+else:
+    from debian_runtime_sources import inventory as source_inventory
+
 BASE = {'libc.so.6', 'libm.so.6', 'libpthread.so.0', 'libdl.so.2', 'librt.so.1',
         'libutil.so.1', 'libresolv.so.2', 'ld-linux-x86-64.so.2'}
 
@@ -64,6 +69,9 @@ def package(engine, output):
         for name, source in sorted(libraries.items()):
             shutil.copy2(source, root / 'lib' / name)
         shutil.copytree('/usr/share/fonts/truetype/dejavu', root / 'share/fonts')
+        sources = source_inventory({**{'lib/' + name: path for name, path in libraries.items()},
+                                    **{'share/fonts/' + path.name: path for path in Path('/usr/share/fonts/truetype/dejavu').iterdir() if path.is_file()}})
+        (root / 'source-packages.json').write_text(json.dumps(sources, indent=2) + '\n')
         (root / 'share/fonts.conf').write_text('''<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig><dir prefix="relative">fonts</dir><cachedir prefix="xdg">fontconfig</cachedir></fontconfig>

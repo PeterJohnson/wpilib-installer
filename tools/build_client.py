@@ -8,10 +8,12 @@ if __package__:
     from .bootstrap_avalonia import build_environment, build_properties
     from .collect_nuget_notices import collect as collect_nuget_notices
     from .collect_ifw_notices import collect as collect_ifw_notices
+    from .debian_runtime_sources import inventory as source_inventory
 else:
     from bootstrap_avalonia import build_environment, build_properties
     from collect_nuget_notices import collect as collect_nuget_notices
     from collect_ifw_notices import collect as collect_ifw_notices
+    from debian_runtime_sources import inventory as source_inventory
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -60,6 +62,8 @@ def publish(assets, work, mac_signing=None):
         for name in ('libssl.so.3','libcrypto.so.3'):
             shutil.copy2(Path('/usr/lib/x86_64-linux-gnu') / name, work / 'private' / name)
         shutil.copy2('/usr/share/doc/libssl3/copyright',work / 'private/OpenSSL-NOTICE.txt')
+        (work / 'private/OpenSSL-source-packages.json').write_text(json.dumps(source_inventory(
+            {name: Path('/usr/lib/x86_64-linux-gnu') / name for name in ('libssl.so.3', 'libcrypto.so.3')}), indent=2) + '\n')
         compat=work / 'private/x11-compat';compat.mkdir(exist_ok=True)
         with zipfile.ZipFile(assets / 'runtime.zip') as z:
             for name in ('libxcb-xkb.so.1','libxkbcommon.so.0','libxkbcommon-x11.so.0'):

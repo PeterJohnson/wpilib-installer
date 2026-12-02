@@ -46,7 +46,10 @@ The private application carries `ifw-notices/inventory.json` and eight original
 license/notice files from the hash-pinned official IFW 4.11.0 source archive. The
 collector requires the actual `installerbase --version` source commit to match
 its platform source pin, verifies the notice bytes and records the binary's
-reported Qt/compression-library versions. This is partial attribution: the full
+reported Qt/compression-library versions. The reported Qt version must match the
+hash-pinned full Qt source archive in the same lock. Compression versions reported
+by a dynamically linked worker can reflect host libraries; the Linux shipped-file
+source inventory below identifies the actual bundled versions. This is partial attribution: the full
 Qt/native inventory and corresponding-source/relinking materials remain open.
 The macOS universal tool uses a separately pinned immutable source snapshot;
 the other hosts match the official release source archive's `.tag`.
@@ -65,6 +68,22 @@ packages with neither archive nor source notices and excludes a claim of complet
 transitive attribution, SDK-pack inventory or corresponding-source/relinking
 coverage. Avalonia/DBus notices, pinned source/patch records and Linux runtime
 copyright files remain alongside this inventory.
+
+The Linux worker runtime now carries `source-packages.json`, binding every
+bundled library/font byte hash to its installed Ubuntu binary package and exact
+source package version. The private application separately carries
+`OpenSSL-source-packages.json` from its compiler image. These distinguish package
+versions from upstream versions and handle `/usr`-merged library paths. A missing
+or ambiguous package owner fails the build.
+
+`tools/collect_debian_sources.py` consumes these inventories in a disposable
+Ubuntu builder with authenticated `deb-src` indexes. It downloads exact source
+versions and packaging patches, verifies descriptor identity and every archive's
+SHA-256/length, and emits `manifest.json` only after all requested sources pass.
+If an installed version has left the live apt index, configure an appropriate
+[official Ubuntu snapshot](https://snapshot.ubuntu.com/) for source collection;
+never substitute the latest source version. This is a Linux source collection
+step, not complete manager source/relinking coverage or a published source offer.
 
 ## Dependency updates
 

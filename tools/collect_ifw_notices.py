@@ -31,7 +31,8 @@ def collect(ifw, output, *, notices=NOTICES):
     version = result.stdout + result.stderr
     identity = re.search(r'IFW Version: ([\d.]+), built with Qt ([\d.]+)\.', version)
     commit = re.search(r'Installer Framework SHA1: ([a-f0-9]{40})', version)
-    if not identity or not commit or identity[1] != lock['version'] or commit[1] != source['commit']:
+    if (not identity or not commit or identity[1] != lock['version'] or commit[1] != source['commit']
+            or identity[2] != lock['qt']['version']):
         raise ValueError('IFW worker source differs from the reviewed notice inventory: ' + version.strip()[:1024])
     executable_hash = hashlib.sha256()
     with executable.open('rb') as stream:
@@ -54,7 +55,7 @@ def collect(ifw, output, *, notices=NOTICES):
     inventory = {
         'schema': 1, 'version': lock['version'], 'commit': source['commit'],
         'source_archive': source['source_archive'], 'notices': lock['notices'],
-        'complete': False, 'reported_qt_version': identity[2],
+        'complete': False, 'reported_qt_version': identity[2], 'qt': lock['qt'],
         'installerbase_sha256': executable_hash.hexdigest(),
         'installerbase_version_output': version.strip(),
         'excluded': ['Complete Qt and native dependency attribution',

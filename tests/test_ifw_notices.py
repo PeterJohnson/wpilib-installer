@@ -36,6 +36,7 @@ class IfwNoticesTests(unittest.TestCase):
         result = self.collect()
         self.assertFalse(result['complete'])
         self.assertEqual(result['reported_qt_version'], '6.9.3')
+        self.assertEqual(result['qt'], self.lock['qt'])
         self.assertEqual(result['installerbase_sha256'], hashlib.sha256(b'fixture').hexdigest())
         self.assertEqual(len(result['notices']), 8)
         for entry in result['notices']:
@@ -51,6 +52,7 @@ class IfwNoticesTests(unittest.TestCase):
         self.collect()
         before = (self.output / 'inventory.json').read_bytes()
         for version in ('no identity', self.version.replace('4.11.0', '4.12.0'),
+                        self.version.replace('6.9.3', '6.9.4'),
                         self.version.replace(self.source['commit'], 'a' * 40)):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'worker source'):
                 self.collect(version)
