@@ -1,0 +1,20 @@
+name: Windows disposable-user isolation probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe account-scoped network denial and GUI access
+        shell: powershell
+        run: tools/check_windows_user_isolation.ps1 -Report build/windows-user-isolation/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-user-isolation-results
+          path: build/windows-user-isolation/**
+          retention-days: 14

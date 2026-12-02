@@ -1,0 +1,49 @@
+name: IFW source and notice acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Native IFW tool identity and notice binding
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2022, macos-15, macos-15-intel]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15","macos-15-intel"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/cache-build-tools
+      - run: python -m pip install .
+      - if: runner.os == 'macOS'
+        run: brew install sevenzip
+      - run: python tools/bootstrap_ifw.py
+      - name: Check actual tool identity and original source notices
+        shell: bash
+        run: |
+          mkdir -p build
+          python -u - <<'PYTHON' 2>&1 | tee build/ifw-notices-check.log
+          import subprocess
+          from installer_tooling.repository import tool
+          from tools.collect_ifw_notices import collect
+          subprocess.run([tool('.tools/ifw', 'installerbase'), '--version'], check=True)
+          report = collect('.tools/ifw', 'build/ifw-notices')
+          print('Verified source notices:', len(report['notices']))
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ifw-notices-${{ matrix.os }}
+          path: |
+            build/ifw-notices-check.log
+            build/ifw-notices/inventory.json
+          retention-days: 14
