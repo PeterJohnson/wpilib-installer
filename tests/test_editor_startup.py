@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from tools.check_editor_startup import linux_renderer_sandbox
+from tools.linux_sandbox_probe import linux_sandboxed_children
 
 
 class EditorSandboxTests(unittest.TestCase):
@@ -12,11 +13,11 @@ class EditorSandboxTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.proc = Path(self.tmp.name)
 
-    def process(self, pid, parent, arguments, *, privileges='1', seccomp='2', namespace='44 7'):
+    def process(self, pid, parent, arguments, *, privileges='1', seccomp='2', namespace='44 7', threads='1'):
         path = self.proc / str(pid)
         path.mkdir(exist_ok=True)
         (path / 'status').write_text(
-            f'PPid:\t{parent}\nNoNewPrivs:\t{privileges}\nSeccomp:\t{seccomp}\nNSpid:\t{namespace}\n')
+            f'PPid:\t{parent}\nNoNewPrivs:\t{privileges}\nSeccomp:\t{seccomp}\nNSpid:\t{namespace}\nThreads:\t{threads}\n')
         (path / 'cmdline').write_bytes(b'code\0' + b'\0'.join(arguments) + b'\0')
 
     def test_follows_helpers_and_ignores_unrelated_renderer(self):
@@ -38,6 +39,22 @@ class EditorSandboxTests(unittest.TestCase):
         (self.proc / '11/cmdline').unlink()
         self.process(12, 11, [b'--type=renderer'])
         self.assertEqual(linux_renderer_sandbox(10, self.proc)[0]['pid'], 12)
+
+    def test_forked_zygote_child_is_distinguished_from_renderer_identity(self):
+        self.process(11, 10, [b'--type=zygote'], seccomp='0', namespace='11 1')
+        self.process(12, 11, [b'--type=zygote'], seccomp='0', namespace='12 3')
+        self.process(13, 12, [b'--type=zygote'], namespace='13 4 1', threads='9')
+        with self.assertRaisesRegex(ValueError, 'No sandboxed'):
+            linux_renderer_sandbox(10, self.proc)
+        evidence = linux_sandboxed_children(10, self.proc, include_forked=True)
+        self.assertEqual([item['pid'] for item in evidence], [13])
+        self.assertEqual(evidence[0]['identity'], 'sandboxed-zygote-descendant')
+        for changes in ({'seccomp': '0'}, {'threads': '1'}, {'privileges': '0'}, {'namespace': '13'}):
+            with self.subTest(changes=changes):
+                values = {'namespace': '13 4 1', 'threads': '9', **changes}
+                self.process(13, 12, [b'--type=zygote'], **values)
+                with self.assertRaises(ValueError):
+                    linux_sandboxed_children(10, self.proc, include_forked=True)
 
     def test_rejects_each_missing_sandbox_boundary(self):
         for changes in ({'privileges': '0'}, {'seccomp': '0'}, {'namespace': '44'}):

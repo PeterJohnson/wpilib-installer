@@ -195,8 +195,10 @@ For populated guided-review screenshots, reuse a signed fixture with installed
 VS Code or AdvantageScope and pass `--ui-command linux-sandbox-setup` to
 `tools/dev_ui.py`. Report mode closes the review without invoking polkit.
 The real-dashboard clean Desktop harness applies policy with its disposable VM
-administrator credential, verifies loaded profiles and an actual sandboxed
-AdvantageScope renderer, and checks that global restrictions remain enabled.
+administrator credential, verifies loaded profiles, a visible AdvantageScope
+window and an owned child with namespace/seccomp isolation, and checks that global
+restrictions remain enabled. Some Electron children retain their zygote argv;
+the report distinguishes those observed children from explicit renderer identities.
 Interactive system polkit authorization remains a separate manual acceptance check.
 
 ## UI text resources

@@ -35,6 +35,7 @@ def check(a):
                    ('check_desktop_guest.py',Path(__file__).with_name('check_desktop_guest.py')),
                    ('check_linux_sandbox_guest.py',Path(__file__).with_name('check_linux_sandbox_guest.py')),
                    ('linux_sandbox_probe.py',Path(__file__).with_name('linux_sandbox_probe.py')),
+                   ('check_tool_windows.py',Path(__file__).with_name('check_tool_windows.py')),
                    ('check_client_atspi.py',Path(__file__).with_name('check_client_atspi.py')),
                    ('orca_speech_probe.py',Path(__file__).with_name('orca_speech_probe.py')),
                    ('desktop_test_runtime.py',Path(__file__).with_name('desktop_test_runtime.py'))]:

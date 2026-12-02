@@ -28,25 +28,43 @@ def process_tree(parent, proc=Path('/proc')):
 
 
 def linux_renderer_sandbox(parent, proc=Path('/proc')):
-    renderers = []
-    for pid, record in process_tree(parent, proc).items():
+    return linux_sandboxed_children(parent, proc)
+
+
+def linux_sandboxed_children(parent, proc=Path('/proc'), *, include_forked=False):
+    children = []
+    tree = process_tree(parent, proc)
+    for pid, record in tree.items():
         if pid == parent:
             continue
         status, arguments = record['status'], record['arguments']
         # Chromium rewrites /proc/cmdline as one space-separated process title
         # after forking from the zygote; it is no longer always NUL-delimited argv.
         tokens = arguments.split()
-        if '--type=renderer' not in tokens:
+        renderer = '--type=renderer' in tokens
+        forked = False
+        if not renderer and include_forked and '--type=zygote' in tokens:
+            # Some Electron versions leave a forked child's original zygote
+            # argv intact. Identify an isolated descendant separately; do not
+            # claim a renderer role from that inherited command line.
+            ancestor = tree.get(record['parent'], {})
+            forked = ('--type=zygote' in ancestor.get('arguments', '').split()
+                      and '--no-zygote-sandbox' not in tokens
+                      and len(ancestor.get('status', {}).get('NSpid', '').split()) >= 2
+                      and int(status.get('Threads', '0')) > 1
+                      and status.get('Seccomp', '').strip() == '2')
+        if not renderer and not forked:
             continue
         evidence = {'pid': pid, 'no_new_privileges': status.get('NoNewPrivs', '').strip(),
-                    'seccomp': status.get('Seccomp', '').strip(), 'namespace_pids': status.get('NSpid', '').split()}
+                    'seccomp': status.get('Seccomp', '').strip(), 'namespace_pids': status.get('NSpid', '').split(),
+                    'identity': 'renderer-command-line' if renderer else 'sandboxed-zygote-descendant'}
         if ('--no-sandbox' in tokens or evidence['no_new_privileges'] != '1'
                 or evidence['seccomp'] != '2' or len(evidence['namespace_pids']) < 2):
             raise ValueError(f'Application renderer is not isolated by namespaces and seccomp: {evidence}')
-        renderers.append(evidence)
-    if not renderers:
+        children.append(evidence)
+    if not children:
         raise ValueError('No sandboxed application renderer was observed')
-    return renderers
+    return children
 
 
 if __name__ == '__main__':
@@ -56,10 +74,11 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--parent', type=int, required=True)
+    parser.add_argument('--include-forked', action='store_true')
     args = parser.parse_args()
     try:
-        renderers = linux_renderer_sandbox(args.parent)
-        print(json.dumps({'renderers': renderers}))
+        children = linux_sandboxed_children(args.parent, include_forked=args.include_forked)
+        print(json.dumps({'sandboxed_processes': children}))
     except ValueError as error:
         print(json.dumps({'error': str(error), 'processes': process_tree(args.parent)}))
         sys.exit(1)

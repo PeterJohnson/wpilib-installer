@@ -11,9 +11,11 @@ import subprocess
 import time
 
 if __package__:
-    from .linux_sandbox_probe import linux_renderer_sandbox, process_tree
+    from .linux_sandbox_probe import linux_sandboxed_children, process_tree
+    from .check_tool_windows import linux as application_windows
 else:
-    from linux_sandbox_probe import linux_renderer_sandbox, process_tree
+    from linux_sandbox_probe import linux_sandboxed_children, process_tree
+    from check_tool_windows import linux as application_windows
 
 
 def check(app, root, shared, backend, env):
@@ -58,20 +60,20 @@ def check(app, root, shared, backend, env):
     pid = json.loads(launched.stdout)['process_id']
     executable = root / 'tools/advantagescope/advantagescope-wpilib'
     profile = next(a['profile'] for a in plan['applications'] if a['component'] == 'org.wpilib.advantagescope')
-    renderers = []
+    sandboxed = []
     try:
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             try:
-                renderers = linux_renderer_sandbox(pid)
+                sandboxed = linux_sandboxed_children(pid, include_forked=True)
             except ValueError as error:
                 if not str(error).startswith('No sandboxed application renderer'):
                     raise
-            if renderers:
+            if sandboxed:
                 break
             time.sleep(0.2)
         observer = 'same user'
-        if not renderers:
+        if not sandboxed:
             # The renderer may be nondumpable across its user namespace. Read
             # only the owned tree with the disposable VM's administrator; the
             # application itself stays unprivileged and its sandbox is unchanged.
@@ -79,13 +81,16 @@ def check(app, root, shared, backend, env):
                 json.dumps(process_tree(pid), indent=2))
             observed = subprocess.run(
                 ['/usr/bin/sudo', '-S', '-p', '', '--', '/usr/bin/python3',
-                 str(shared / 'linux_sandbox_probe.py'), '--parent', str(pid)],
+                 str(shared / 'linux_sandbox_probe.py'), '--parent', str(pid), '--include-forked'],
                 input='wpilib-test-only\n', env=env, capture_output=True, text=True, timeout=30)
             (shared / (backend + '-sandbox-privileged-observer.log')).write_text(observed.stdout + observed.stderr)
             assert observed.returncode == 0, 'Renderer observation failed: ' + observed.stdout + observed.stderr
-            renderers = json.loads(observed.stdout)['renderers']
+            sandboxed = json.loads(observed.stdout)['sandboxed_processes']
             observer = 'disposable VM administrator reading the unprivileged process tree'
-        assert renderers, 'No sandboxed AdvantageScope renderer started'
+        assert sandboxed, 'No sandboxed AdvantageScope child started'
+        windows = [window for window in application_windows(pid)
+                   if window['width'] >= 400 and window['height'] >= 300]
+        assert windows, 'AdvantageScope did not own a visible application window'
         assert (Path('/proc') / str(pid) / 'attr/current').read_text().strip() == profile + ' (unconfined)'
     finally:
         try:
@@ -99,5 +104,6 @@ def check(app, root, shared, backend, env):
             pass
     return {'name': backend + '-administrator-sandbox-activation', 'passed': True,
             'policy': str(policy), 'verified_loaded': True, 'unprivileged_apply_rejected': True,
-            'global_restriction_unchanged': True, 'renderers': renderers, 'observer': observer,
+            'global_restriction_unchanged': True, 'sandboxed_processes': sandboxed, 'observer': observer,
+            'windows': windows,
             'authorization': 'disposable VM sudo; interactive polkit prompt not automated'}
