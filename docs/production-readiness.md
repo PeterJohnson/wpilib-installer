@@ -191,11 +191,21 @@ passes, while the separate offline SDK lifecycle gate remains pending.
 
 At the `7e9d332` checkpoint, the four-platform editor, launcher, recovery and
 publishing/tooling matrices pass, as do the UI checks and both Ubuntu Desktop
-versions. Native client checks pass on Linux, Windows and macOS ARM; Intel macOS
-and the SDK matrix are still running. The earlier Windows SDK diagnostic completed
+versions. The complete native client matrix also passes on all four platforms
+([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46793103545));
+the SDK matrix is still running. The earlier Windows SDK diagnostic completed
 all 44 checks with networking enabled; its report remains explicitly diagnostic
 and does not establish offline acceptance. These results validate their recorded
 source revisions and artifact hashes, not a production-signed release.
+
+The editor lifecycle gate now installs Microsoft's actual 1.133.0 release and
+upgrades it to alpha-8's 1.134.0. Both CLI identities and native windows are checked,
+along with removal of obsolete owned files, unchanged user JSONC settings,
+original-media removal, cache-only reinstall and final uninstall. All 20 local
+Linux native checks pass with networking disabled using the `1e7a1d8` application
+and the corrected upgrade harness. The new four-platform upgrade matrix remains
+pending. The earlier Microsoft release is an acceptance-only fixture, not a change
+to the approved alpha-8 catalog.
 
 ### Production HTTPS endpoints
 
@@ -260,8 +270,9 @@ transitive attribution, SDK packs and source/relinking obligations. The native C
 matrix includes manager replacement checks on all four targets. An initial Linux
 CI run exposed a detached-GUI report timing race in the harness, now corrected
 and passed locally. Windows passed all 14 checks at `114ed03`, and macOS ARM passed
-all 14 at `b70a8b0`; Intel macOS needs the corrected report-wait harness rerun.
-This is not yet a final-code cross-platform self-update acceptance claim.
+all 14 at `b70a8b0`. The corrected harness and native manager replacement suite now
+pass on all four targets at `7e9d332`. Production-signed replacement and live
+deployment acceptance remain separate.
 
 ## Established capabilities
 

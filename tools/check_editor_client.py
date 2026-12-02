@@ -180,26 +180,31 @@ def exercise(args, profile):
     record('baseline-editor-files', old_evidence)
     startup('baseline-editor-startup', baseline)
     settings = profile / 'User/settings.json'
-    settings.write_text('// User settings must survive editor upgrades.\n{\n'
-                        '  "editor.fontSize": 17, "update.mode": "none",\n'
-                        '  "extensions.autoUpdate": false, "telemetry.telemetryLevel": "off",\n}\n')
+    preferences = json.loads(settings.read_text())
+    preferences['editor.fontSize'] = 17
+    settings.write_text('// User settings must survive editor upgrades.\n'
+                        + json.dumps(preferences, indent=2)[:-2] + ',\n}\n', encoding='utf-8')
     settings_hash = digest(settings)
     preview = cli('verified-local-archive-preview', 'plan', '--operation', 'update', '--bundle', bundle,
-                  '--profile', 'editor', '--asset', asset)
+                  '--asset', asset)
     if not preview['archive_prerequisites']['ready'] or not preview['storage']['sufficient']:
         raise ValueError('Verified archive did not satisfy the installation prerequisites')
-    gui('offline-editor-upgrade', 'verify,update', '--bundle', bundle, '--profile', 'editor', '--asset', asset,
+    gui('offline-editor-upgrade', 'verify,update', '--bundle', bundle, '--asset', asset,
         '--expected-plan', preview['plan_id'], '--accept-licenses')
     review = json.loads((report.parent / 'offline-editor-upgrade.review-ui.json').read_text())
     if not review['license_text_loaded'] or not review['apply_enabled'] or not review['archives_ready']:
         raise ValueError('Editor installation bypassed prerequisite/license review')
     installed('installed-editor-files')
+    if digest(settings) != settings_hash:
+        raise ValueError('Manager upgrade changed user JSONC settings')
     startup('installed-editor-startup')
     obsolete = set(old_packages[COMPONENT]['owned_files']) - set(package['owned_files'])
     if any((root / name).exists() or (root / name).is_symlink() for name in obsolete):
         raise ValueError('Editor upgrade retained obsolete package files')
     if digest(settings) != settings_hash:
-        raise ValueError('Editor upgrade changed user JSONC settings')
+        # This is a disposable fixture profile, not real user configuration.
+        shutil.copyfile(settings, report.parent / 'upgraded-editor-settings.jsonc')
+        raise ValueError('Upgraded editor startup changed user JSONC settings; see fixture settings evidence')
     record('editor-version-upgrade-preserves-profile', {'from': baseline['release'], 'to': config['release'],
            'settings_sha256': settings_hash, 'obsolete_files_removed': len(obsolete)})
     if {'vscode/' + name: value for name, value in file_inventory(root / 'vscode').items()} != package['file_records']:
