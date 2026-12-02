@@ -235,8 +235,12 @@ if (args.FirstOrDefault() == "--recovery-operation")
                                             != Files.Text(original?["record"]?["sha256"])
                                     );
                     }
-                    catch (IOException)
+                    catch (Exception error)
+                        when (error is IOException or UnauthorizedAccessException)
                     {
+                        // Windows can deny opens while Qt marks a file for
+                        // deletion. Retry until bytes/absence are observable;
+                        // an unreadable file alone is not mutation evidence.
                         continue;
                     }
                     observedChange |= changed;
