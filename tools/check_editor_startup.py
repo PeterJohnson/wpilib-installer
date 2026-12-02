@@ -68,7 +68,7 @@ def check(root, recipe, work, release, commit, user_data):
     settings = user_data / 'User/settings.json'
     if not settings.exists():
         settings.write_text(json.dumps({
-            'update.mode': 'none', 'extensions.autoUpdate': False,
+            'update.mode': 'none', 'extensions.autoUpdate': 'off',
             'extensions.autoCheckUpdates': False, 'telemetry.telemetryLevel': 'off',
             'workbench.startupEditor': 'none', 'workbench.enableExperiments': False}))
     document = work / 'WPILib editor acceptance.txt'

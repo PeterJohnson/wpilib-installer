@@ -211,7 +211,7 @@ internal static class EditorIntegration
             var settings = new JsonObject
             {
                 ["update.mode"] = "none",
-                ["extensions.autoUpdate"] = false,
+                ["extensions.autoUpdate"] = "off",
                 ["extensions.autoCheckUpdates"] = false,
                 ["java.import.gradle.user.home"] = Path.Combine(profile, "gradle"),
             };

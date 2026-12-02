@@ -125,6 +125,10 @@ internal static class EditorIntegrationTests
         );
         File.WriteAllText(list, entries.ToJsonString());
         string settings = Path.Combine(profile, "user-data/User/settings.json");
+        Require(
+            Files.Text(Storage.Object(settings)["extensions.autoUpdate"]) == "off",
+            "Fresh editor preferences use the retired boolean auto-update schema"
+        );
         File.WriteAllText(settings, "// User JSONC\n{\"editor.fontSize\": 17,}");
         packages.Remove("org.wpilib.vscode.cpp");
         EditorIntegration.Prepare(root, packages, profile);
