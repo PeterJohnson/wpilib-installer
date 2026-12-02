@@ -28,6 +28,21 @@ def run(*args, **kw):
     return subprocess.run(list(map(str,args)),check=True,**kw)
 
 
+def validate_checks(report):
+    names = {'native-accessibility', 'startup', 'offline-install', 'installed-startup',
+             'cached-verification', 'discover-updates', 'offline-upgrade', 'cached-remove',
+             'cached-reinstall', 'uninstall-all', 'reinstall-after-uninstall',
+             'final-cached-verification'}
+    if report['real_packages']:
+        names.update({'sandbox-review', 'administrator-sandbox-activation',
+                      'cached-remove-elastic', 'cached-reinstall-elastic'})
+    expected = {backend + '-' + name for backend in ('wayland', 'x11') for name in names}
+    checks = report['checks']
+    assert len(checks) == len(expected), 'Missing or duplicate Desktop checks'
+    assert {c['name'] for c in checks} == expected, 'Unexpected Desktop check inventory'
+    assert all(c['passed'] for c in checks), 'Failed Desktop check'
+
+
 def check(a):
     work=a.work.resolve();work.mkdir(parents=True)
     share=work/'share';share.mkdir();share.chmod(0o777)
@@ -155,8 +170,7 @@ touch /mnt/wpilib-test/installed
     assert not a.require_real or report['real_packages'],report
     assert report['application_sha256']==evidence['application_sha256']
     assert f'VERSION_ID="{series}"' in report['os_release'],report['os_release']
-    assert len(report['checks'])==(28 if report['real_packages'] else 24) and all(c['passed'] for c in report['checks']),report
-    assert {'wayland-native-accessibility', 'x11-native-accessibility'} <= {c['name'] for c in report['checks']}, report
+    validate_checks(report)
     evidence['result']='passed';evidence['guest']=report
     (work/'report.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(f'PASS Ubuntu Desktop {a.release}: {len(report["checks"])} checks',flush=True)
