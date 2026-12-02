@@ -22,6 +22,8 @@ def run(command, *, cwd, read_paths, write_paths, report, timeout):
     if any(path in protected or path == Path(path.anchor) for path in writable):
         raise ValueError('Windows offline acceptance requires dedicated writable subdirectories')
     report = Path(report).resolve()
+    if any(report.is_relative_to(path) for path in writable):
+        raise ValueError('The controller report must be outside acceptance-user writable directories')
     report.parent.mkdir(parents=True, exist_ok=True)
     request = {'executable': str(Path(command[0]).resolve()), 'arguments': list(map(str, command[1:])),
                'cwd': str(Path(cwd).resolve()), 'read_paths': [str(Path(p).resolve()) for p in read_paths],

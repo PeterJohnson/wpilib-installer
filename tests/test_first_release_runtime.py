@@ -19,6 +19,8 @@ class FirstReleaseRuntimeTests(unittest.TestCase):
         self.assertIn(args.work, writable)
         self.assertNotIn(args.work.parent, writable)
         self.assertNotIn(args.fixture, writable)
+        report = controller.call_args.kwargs['report']
+        self.assertFalse(any(report.is_relative_to(path) for path in writable))
         self.assertEqual(controller.call_args.kwargs['timeout'], 3600)
 
 

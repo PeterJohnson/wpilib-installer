@@ -687,7 +687,8 @@ def check(args):
                    '--lock', str(args.lock.resolve()), '--target', args.target,
                    '--isolation', 'user-scoped-firewall']
         windows_offline(command, cwd=REPO, read_paths=[REPO, args.app.resolve().parent],
-                        write_paths=[args.work.resolve()], report=args.work / 'windows-isolation.json', timeout=5400)
+                        write_paths=[args.work.resolve()],
+                        report=args.work.parent / (args.work.name + '-isolation') / 'report.json', timeout=5400)
         return
     if sys.platform == 'linux' or os.name == 'nt':
         args.isolation = ('enabled-diagnostic' if getattr(args, 'network_diagnostic', False) else

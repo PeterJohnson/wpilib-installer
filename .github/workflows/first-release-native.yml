@@ -110,6 +110,7 @@ jobs:
           retention-days: 14
           path: |
             build/first-release-results/**
+            build/first-release-isolation/**
             build/first-release-client/assets/sizes.json
             build/first-release-client/assets/dependency-audit.json
       - name: Require fixed-root installation, offline projects and retained maintenance

@@ -49,6 +49,14 @@ def main():
         else:
             raise AssertionError('Controller accepted broad access to the runner temporary directory')
         result['checks'].append({'name': 'runner-directory-grant-rejected', 'passed': True})
+        try:
+            run([sys.executable, '-c', 'pass'], cwd=repo, read_paths=[repo],
+                write_paths=[args.work], report=args.work / 'controller.json', timeout=30)
+        except ValueError as error:
+            assert 'outside acceptance-user writable directories' in str(error)
+        else:
+            raise AssertionError('Controller accepted a report writable by the test user')
+        result['checks'].append({'name': 'writable-controller-report-rejected', 'passed': True})
         for mode in ('normal', 'timeout'):
             work = args.work / mode; work.mkdir()
             controller_report = args.report.parent / (mode + '-controller.json')

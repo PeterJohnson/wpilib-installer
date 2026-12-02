@@ -349,7 +349,7 @@ def windows_worker(args):
                '--work', str(args.work / 'acceptance'), '--report', str(args.report)]
     windows_offline(command, cwd=REPO, read_paths=[REPO, args.fixture, args.app.parent],
                     write_paths=[args.work, args.report.parent, fixed_root().parent],
-                    report=args.report.parent / 'windows-isolation.json', timeout=3600)
+                    report=args.report.parent.parent / 'first-release-isolation' / 'report.json', timeout=3600)
 
 
 def linux_container(args):

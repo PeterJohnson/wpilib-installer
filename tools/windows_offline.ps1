@@ -60,22 +60,31 @@ public sealed class OfflineJob : IDisposable {
 $token = [Guid]::NewGuid().ToString('N')
 $username = 'wpilib' + $token.Substring(0, 12)
 $rule = 'WPILib-offline-user-' + $token
-$work = Join-Path $env:RUNNER_TEMP $rule
+$work = Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp') $rule
 New-Item -ItemType Directory -Path $work | Out-Null
+$privateAcl = New-Object Security.AccessControl.DirectorySecurity
+$privateAcl.SetAccessRuleProtection($true, $false)
+$privateAcl.SetOwner($identity.User)
+foreach ($owner in @($identity.User, (New-Object Security.Principal.SecurityIdentifier('S-1-5-18')),
+                    (New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')))) {
+    $privateAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($owner, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+}
+Set-Acl -LiteralPath $work -AclObject $privateAcl
+$scratch = Join-Path $env:RUNNER_TEMP ($rule + '-scratch')
+New-Item -ItemType Directory -Path $scratch | Out-Null
 $reportPath = [IO.Path]::GetFullPath($Report)
 New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($reportPath)) -Force | Out-Null
 $result = @{status='running'; isolation='user-scoped-firewall'}
 $created = $false; $child = $null; $job = $null
 $changedAcls = @()
 $go = Join-Path $work 'go'
-$proof = Join-Path $work 'isolation.json'
 $stdout = Join-Path $work 'stdout.log'; $stderr = Join-Path $work 'stderr.log'
 $worker = Join-Path $work 'worker.ps1'
 # Copy a request that the child can read without exposing controller credentials.
 $childRequest = Join-Path $work 'request.json'
 $requestData | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $childRequest -Encoding utf8
 @'
-param([string]$Request, [string]$ExpectedSid, [string]$Go, [string]$Proof)
+param([string]$Request, [string]$ExpectedSid, [string]$Go, [string]$Temp)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 $deadline = (Get-Date).AddSeconds(30)
@@ -91,7 +100,7 @@ $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
 $env:HOME = $env:USERPROFILE
 $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
 $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
-$env:TEMP = Join-Path ([IO.Path]::GetDirectoryName($Request)) 'temp'; $env:TMP = $env:TEMP
+$env:TEMP = $Temp; $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
 foreach ($name in @('GITHUB_TOKEN', 'GH_TOKEN', 'ACTIONS_RUNTIME_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN')) {
     Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
@@ -111,9 +120,9 @@ try {
     if (-not $pending.Wait(4000) -or -not $local.Connected) { throw 'Local daemon IPC is unavailable' }
     $accepted = $listener.AcceptTcpClient(); $accepted.Dispose()
 } finally { $local.Dispose(); $listener.Stop() }
-@{user_sid=$identity.User.Value; external_denied=$true; loopback_allowed=$true;
-  user_profile=$env:USERPROFILE; elevated=$false} |
-    ConvertTo-Json | Set-Content -LiteralPath $Proof -Encoding utf8
+$proof = @{user_sid=$identity.User.Value; external_denied=$true; loopback_allowed=$true;
+           user_profile=$env:USERPROFILE; elevated=$false} | ConvertTo-Json -Compress
+Write-Output ('WPILIB_OFFLINE_PROOF ' + $proof)
 $requestData = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
 Set-Location -LiteralPath $requestData.cwd
 function Quote-Argument([string]$value) {
@@ -149,8 +158,8 @@ try {
     $account = Get-LocalUser -Name $username; $sid = $account.SID.Value
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $username
     $credential = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\$username", $password)
-    foreach ($group in @(@{paths=@($requestData.read_paths); rights='ReadAndExecute'},
-                         @{paths=@($requestData.write_paths) + @($work); rights='Modify'})) {
+    foreach ($group in @(@{paths=@($requestData.read_paths) + @($work); rights='ReadAndExecute'},
+                         @{paths=@($requestData.write_paths) + @($scratch); rights='Modify'})) {
         foreach ($path in $group.paths) {
             if (-not (Test-Path -LiteralPath $path)) { New-Item -ItemType Directory -Path $path | Out-Null }
             $acl = Get-Acl -LiteralPath $path
@@ -171,7 +180,7 @@ try {
     $job = New-Object OfflineJob
     $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $worker + '"'),
                   '-Request', ('"' + $childRequest + '"'), '-ExpectedSid', $sid,
-                  '-Go', ('"' + $go + '"'), '-Proof', ('"' + $proof + '"'))
+                  '-Go', ('"' + $go + '"'), '-Temp', ('"' + (Join-Path $scratch 'temp') + '"'))
     $child = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
         -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $work `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
@@ -179,8 +188,13 @@ try {
     New-Item -ItemType File -Path $go | Out-Null
     if (-not $child.WaitForExit([int]$requestData.timeout_seconds * 1000)) { throw 'Offline acceptance exceeded its deadline' }
     $result.exit_code = $child.ExitCode
-    if (-not (Test-Path -LiteralPath $proof)) { throw 'Test user did not establish network isolation' }
-    $result.proof = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+    $job.Dispose(); $job = $null
+    $child.WaitForExit()
+    # This stream is captured by the controller in its protected directory.
+    # Never reopen a user-writable proof path with the controller's privileges.
+    $proofLines = @(Get-Content -LiteralPath $stdout | Where-Object { $_.StartsWith('WPILIB_OFFLINE_PROOF ') })
+    if ($proofLines.Count -lt 1) { throw 'Test user did not establish network isolation' }
+    $result.proof = $proofLines[0].Substring('WPILIB_OFFLINE_PROOF '.Length) | ConvertFrom-Json
     if ($child.ExitCode -ne 0) { throw ('Offline acceptance failed with exit code ' + $child.ExitCode) }
     $result.status = 'passed'
 } catch {
@@ -192,7 +206,16 @@ try {
     Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     for ($index = $changedAcls.Count - 1; $index -ge 0; $index--) {
         $entry = $changedAcls[$index]
-        if (Test-Path -LiteralPath $entry.path) { Set-Acl -LiteralPath $entry.path -AclObject $entry.acl }
+        if (Test-Path -LiteralPath $entry.path) {
+            $safe = $true
+            $ancestor = Get-Item -LiteralPath $entry.path -Force
+            while ($ancestor) {
+                if ($ancestor.Attributes -band [IO.FileAttributes]::ReparsePoint) { $safe = $false; break }
+                $ancestor = $ancestor.Parent
+            }
+            if ($safe) { Set-Acl -LiteralPath $entry.path -AclObject $entry.acl }
+            else { $result.status='failed'; $result.error='Acceptance replaced an ACL-controlled path with a reparse point' }
+        }
     }
     if ($created) { Remove-LocalUser -Name $username }
     foreach ($log in @($stdout, $stderr)) {

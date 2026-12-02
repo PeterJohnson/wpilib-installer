@@ -202,7 +202,7 @@ jobs:
             build/sdk-check.log
             build/sdk-check/sdk-report.json
             build/sdk-check/sdk-progress.json
-            build/sdk-check/windows-isolation.json*
+            build/sdk-check-isolation/**
             build/sdk-check/native/*.log
             build/sdk-check/native/*/closure.json
             build/sdk-check/native/*/*.log
