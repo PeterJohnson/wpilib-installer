@@ -25,13 +25,17 @@ def safe_path(name):
     return PurePosixPath(name)
 
 
-def collect(inputs, destination, *, package_folders=None):
+def collect(inputs, destination, *, package_folders=None, source_notices=None):
     """Copy notices from archives consistent with the completed NuGet restore.
 
     Explicit package_folders is useful when inspecting container restore evidence
     on its host. Output never includes cache paths or environment variables.
     """
     packages = {}
+    source_notices = Path(source_notices) if source_notices is not None else Path(__file__).resolve().parents[1] / 'client/vendor/nuget-notices'
+    source_lock = json.loads((source_notices / 'sources.json').read_text(encoding='utf-8'))
+    if source_lock.get('schema') != 1:
+        raise ValueError('Unsupported source notice inventory')
     for path in inputs:
         assets = json.loads(Path(path).read_text(encoding='utf-8'))
         if assets.get('version') != 4:
@@ -135,6 +139,23 @@ def collect(inputs, destination, *, package_folders=None):
         records = []
         for key in sorted(packages):
             record = packages[key]
+            supplemental = source_lock['packages'].get(record['id'].lower())
+            record['source_notices'] = []
+            if supplemental is not None:
+                if (supplemental['version'] != record['version'] or supplemental['repository'] != record['repository']):
+                    raise ValueError('Review upstream source notices for changed NuGet dependency: ' + record['id'])
+                filename = str(safe_path(supplemental['file']))
+                content = (source_notices / filename).read_bytes()
+                if hashlib.sha256(content).hexdigest() != supplemental['sha256']:
+                    raise ValueError('Upstream source notice hash mismatch: ' + filename)
+                target_name = 'upstream-source/' + filename
+                if target_name in record['_contents']:
+                    raise ValueError('Upstream source notice collides with archive member')
+                record['_contents'][target_name] = content
+                record['files'][target_name] = supplemental['sha256']
+                record['source_notices'].append({'path': target_name, 'source_url': supplemental['source_url'],
+                                                 'sha256': supplemental['sha256']})
+            record['needs_source_notice_review'] = not (record['notice_files'] or record['source_notices'])
             for filename, content in record.pop('_contents').items():
                 target = staging / key / filename
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -145,7 +166,7 @@ def collect(inputs, destination, *, package_folders=None):
                   'complete': False,
                   'limitations': ['Package metadata records upstream declarations only.',
                                   'Native transitive dependencies, SDK packs, source archives and relinking obligations require separate review.',
-                                  'Packages without notice files require upstream source attribution review.'],
+                                  'Packages without archive or pinned source notices require upstream source attribution review.'],
                   'packages': records}
         (staging / 'inventory.json').write_text(json.dumps(report, sort_keys=True, indent=2) + '\n', encoding='utf-8')
         if destination.exists():

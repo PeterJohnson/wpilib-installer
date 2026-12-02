@@ -9,3 +9,7 @@ client/vendor/avalonia/*.patch text eol=lf
 
 # Installed extension adapters are authenticated by the package inventory.
 tooling/installer_tooling/assets/wpilib_editor_adapter.js text eol=lf
+
+# Upstream license bytes are pinned exactly, including any original BOM/newlines.
+client/vendor/nuget-notices/*.txt -text
+client/vendor/nuget-notices/sources.json text eol=lf

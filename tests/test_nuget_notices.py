@@ -78,6 +78,29 @@ class NugetNoticesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'content hash mismatch'):
             self.collect()
 
+    def test_source_supplement_is_bound_to_exact_dependency_and_file_bytes(self):
+        notices = self.root / 'source-notices'
+        notices.mkdir()
+        data = b'exact upstream attribution'
+        (notices / 'LICENSE').write_bytes(data)
+        lock = {'schema': 1, 'packages': {'example': {
+            'version': '1.2.3', 'repository': {'type': 'git', 'url': 'https://example.test/source', 'commit': 'abc'},
+            'file': 'LICENSE', 'sha256': hashlib.sha256(data).hexdigest(),
+            'source_url': 'https://example.test/source/blob/abc/LICENSE'}}}
+        lock_path = notices / 'sources.json'
+        lock_path.write_text(json.dumps(lock))
+        report = collect([self.assets], self.output, source_notices=notices)
+        self.assertEqual((self.output / 'example/1.2.3/upstream-source/LICENSE').read_bytes(), data)
+        self.assertFalse(report['packages'][0]['needs_source_notice_review'])
+        (notices / 'LICENSE').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'source notice hash mismatch'):
+            collect([self.assets], self.output, source_notices=notices)
+        (notices / 'LICENSE').write_bytes(data)
+        lock['packages']['example']['repository']['commit'] = 'different'
+        lock_path.write_text(json.dumps(lock))
+        with self.assertRaisesRegex(ValueError, 'changed NuGet dependency'):
+            collect([self.assets], self.output, source_notices=notices)
+
     def test_missing_declared_license_and_wrong_package_identity_fail(self):
         self.make_archive(license_file='missing.txt')
         with self.assertRaisesRegex(ValueError, 'license file is missing'):

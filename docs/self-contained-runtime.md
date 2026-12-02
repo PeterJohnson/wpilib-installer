@@ -48,8 +48,11 @@ restore content hashes against NuGet metadata and archive SHA-512 against its
 restore sidecar (signed package content hashes differ from archive hashes), then
 copies the original bytes without fetching mutable license URLs. The inventory
 records package-declared source repositories, commits, licenses and file hashes;
-these are upstream declarations, not license clearance. It explicitly identifies
-packages with no bundled notices and excludes a claim of complete native
+these are upstream declarations, not license clearance. Pinned source notices in `client/vendor/nuget-notices/sources.json` fill missing
+license texts for the exact package versions and repository commits; dependency
+changes require reviewing those bindings. Collection verifies the notice hashes
+and preserves upstream bytes. It explicitly identifies
+packages with neither archive nor source notices and excludes a claim of complete native
 transitive attribution, SDK-pack inventory or corresponding-source/relinking
 coverage. Avalonia/DBus notices, pinned source/patch records and Linux runtime
 copyright files remain alongside this inventory.

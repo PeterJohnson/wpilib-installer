@@ -1,0 +1,126 @@
+{
+  "packages": {
+    "avalonia.buildservices": {
+      "file": "Avalonia.BuildServices-LICENSE.txt",
+      "repository": {
+        "commit": "777f975b0a0cecf0311273711d56697212c558c0",
+        "type": "git",
+        "url": "https://github.com/AvaloniaUI/Avalonia.BuildServices"
+      },
+      "sha256": "94162c40c663bd96ec1b870e6aba6ef0a43f44c9eb500807e7965e7078f6dc47",
+      "source_url": "https://github.com/AvaloniaUI/Avalonia.BuildServices/blob/777f975b0a0cecf0311273711d56697212c558c0/LICENSE",
+      "version": "11.3.2"
+    },
+    "microcom.runtime": {
+      "file": "MicroCom-LICENSE.txt",
+      "repository": {
+        "commit": "76785efcafd91b5902fd19dd11145f6dd655b7b4",
+        "type": "git",
+        "url": "https://github.com/kekekeks/MicroCom"
+      },
+      "sha256": "6ee769c9ac4dac9abb16b98b1341e9528ff9f4ab685481410d3376d14148f3a9",
+      "source_url": "https://github.com/kekekeks/MicroCom/blob/76785efcafd91b5902fd19dd11145f6dd655b7b4/LICENSE",
+      "version": "0.11.6"
+    },
+    "microsoft.dotnet.ilcompiler": {
+      "file": "DotNet-LICENSE.txt",
+      "repository": {
+        "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "type": "git",
+        "url": "https://github.com/dotnet/dotnet"
+      },
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "source_url": "https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/LICENSE.TXT",
+      "version": "11.0.0"
+    },
+    "microsoft.net.illink.tasks": {
+      "file": "DotNet-LICENSE.txt",
+      "repository": {
+        "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "type": "git",
+        "url": "https://github.com/dotnet/dotnet"
+      },
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "source_url": "https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/LICENSE.TXT",
+      "version": "11.0.0"
+    },
+    "nwayland": {
+      "file": "NWayland-LICENSE.txt",
+      "repository": {
+        "commit": "2c37c6f84c45e2e0428221b24ff486187e8ae873",
+        "type": "git",
+        "url": "https://github.com/kekekeks/NWayland"
+      },
+      "sha256": "0cecedf0e29de5fd9ec3fc17926e2de31385924742359253f1e4a28069ad79f6",
+      "source_url": "https://github.com/kekekeks/NWayland/blob/2c37c6f84c45e2e0428221b24ff486187e8ae873/licence.md",
+      "version": "0.11.0"
+    },
+    "runtime.linux-x64.microsoft.dotnet.ilcompiler": {
+      "file": "DotNet-LICENSE.txt",
+      "repository": {
+        "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "type": "git",
+        "url": "https://github.com/dotnet/dotnet"
+      },
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "source_url": "https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/LICENSE.TXT",
+      "version": "11.0.0"
+    },
+    "runtime.osx-arm64.microsoft.dotnet.ilcompiler": {
+      "file": "DotNet-LICENSE.txt",
+      "repository": {
+        "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "type": "git",
+        "url": "https://github.com/dotnet/dotnet"
+      },
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "source_url": "https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/LICENSE.TXT",
+      "version": "11.0.0"
+    },
+    "runtime.osx-x64.microsoft.dotnet.ilcompiler": {
+      "file": "DotNet-LICENSE.txt",
+      "repository": {
+        "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "type": "git",
+        "url": "https://github.com/dotnet/dotnet"
+      },
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "source_url": "https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/LICENSE.TXT",
+      "version": "11.0.0"
+    },
+    "runtime.win-x64.microsoft.dotnet.ilcompiler": {
+      "file": "DotNet-LICENSE.txt",
+      "repository": {
+        "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "type": "git",
+        "url": "https://github.com/dotnet/dotnet"
+      },
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "source_url": "https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/LICENSE.TXT",
+      "version": "11.0.0"
+    },
+    "tmds.dbus.protocol": {
+      "file": "Tmds.DBus-LICENSE.txt",
+      "repository": {
+        "commit": "b4a7fed0b878f74cb54f7cca84d2889af4e596ba",
+        "type": "git",
+        "url": "https://github.com/tmds/Tmds.DBus.git"
+      },
+      "sha256": "aca3b49277abcc7886ccb2f115603a9f5b15fc3f96019a10c00f2974098b210c",
+      "source_url": "https://github.com/tmds/Tmds.DBus/blob/b4a7fed0b878f74cb54f7cca84d2889af4e596ba/COPYING",
+      "version": "0.94.1"
+    },
+    "tuf": {
+      "file": "Tuf-LICENSE.txt",
+      "repository": {
+        "commit": "c0f5ff9747aa9b00c45a964dca275be4066cd489",
+        "type": "git",
+        "url": "https://github.com/mitchdenny/sigstore-dotnet"
+      },
+      "sha256": "b162326a202e2e66673ef04822fcd0fca9ae8622a06cf9af0c034a08b54b0fa5",
+      "source_url": "https://github.com/mitchdenny/sigstore-dotnet/blob/c0f5ff9747aa9b00c45a964dca275be4066cd489/LICENSE",
+      "version": "1.1.1"
+    }
+  },
+  "schema": 1
+}

@@ -76,6 +76,18 @@ class ClientProvenanceTests(unittest.TestCase):
                 build('absent-bootstrap', 'absent-ifw', self.root / 'download', self.assets,
                       require_release_evidence=True)
 
+    def test_archive_validation_precedes_windows_name_normalization(self):
+        with zipfile.ZipFile(self.archive, 'w') as archive:
+            member = zipfile.ZipInfo('placeholder')
+            member.filename = 'unsafe\\member'
+            archive.writestr(member, 'untrusted path')
+        # Exercise Python's Windows reader normalization even on a Linux host.
+        with patch.object(zipfile.os, 'sep', '\\'):
+            with zipfile.ZipFile(self.archive) as archive:
+                self.assertEqual(archive.infolist()[0].filename, 'unsafe/member')
+            with self.assertRaisesRegex(ValueError, 'Normalized build archive member'):
+                archive_files(self.archive, 'test:')
+
     def test_archive_paths_are_checked_without_extraction(self):
         for name in ('../escape', '/absolute', 'a\\b', 'a/./b'):
             with zipfile.ZipFile(self.archive, 'w') as archive:
