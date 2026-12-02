@@ -86,7 +86,7 @@ internal static partial class RecoveryRegistration
                     0,
                     null,
                     0,
-                    0xf0103,
+                    0x02000100,
                     IntPtr.Zero,
                     out key,
                     out uint disposition
@@ -100,7 +100,7 @@ internal static partial class RecoveryRegistration
             }
         }
         else
-            Check(OpenKey(hive, path, 8, 0xf0103, out key), "open registration for recovery");
+            Check(OpenKey(hive, path, 8, 0x02000100, out key), "open registration for recovery");
         using (key)
         {
             if (created)
@@ -159,14 +159,24 @@ internal static partial class RecoveryRegistration
                 }
                 VerifyKey();
                 var descriptor = new RawSecurityDescriptor(security!, 0);
-                uint protection =
-                    (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0
-                        ? 0x80000000u
-                        : 0x20000000u;
-                Check(
-                    SetRestoreSecurity(key, 7 | protection, security!),
-                    "restore registration security"
-                );
+                if ((descriptor.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0)
+                    WindowsSecurity.ApplyAutomatic(
+                        key,
+                        4,
+                        security!,
+                        Convert.FromBase64String(Files.Text(current["security"]))
+                    );
+                else
+                {
+                    uint protection =
+                        (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0
+                            ? 0x80000000u
+                            : 0x20000000u;
+                    Check(
+                        SetRestoreSecurity(key, 7 | protection, security!),
+                        "restore registration security"
+                    );
+                }
                 Check(FlushRestoreKey(key), "flush restored registration");
                 checkpoint?.Invoke("registration-security-restored");
             }

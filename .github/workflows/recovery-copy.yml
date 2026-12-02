@@ -17,7 +17,7 @@ on:
     paths:
       - 'client/core/RecoveryCopy*'
       - 'client/core/RecoveryRegistration*'
-      - 'client/core/OperationJournal.cs'
+      - 'client/core/OperationJournal*'
       - 'client/core/QtRegistration.cs'
       - 'client/core/QtSavedVariables.cs'
       - 'client/core/MaintenanceRegistration.cs'
@@ -40,7 +40,7 @@ on:
     paths:
       - 'client/core/RecoveryCopy*'
       - 'client/core/RecoveryRegistration*'
-      - 'client/core/OperationJournal.cs'
+      - 'client/core/OperationJournal*'
       - 'client/core/QtRegistration.cs'
       - 'client/core/QtSavedVariables.cs'
       - 'client/core/MaintenanceRegistration.cs'
@@ -85,7 +85,7 @@ jobs:
         working-directory: client
         run: |
           dotnet tool restore
-          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration* core/RecoverySnapshot* core/OperationJournal.cs core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
+          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration* core/RecoverySnapshot* core/OperationJournal* core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
       - name: Publish focused NativeAOT recovery probe
         run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
       - name: Exercise native copy, registration and journal contracts

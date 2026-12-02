@@ -15,14 +15,14 @@ public sealed class RecoveryRequiredException(string root, Exception? inner = nu
 
 // Local transaction bookkeeping, not a signing authority. Every path written by
 // recovery is derived here; the journal cannot supply an executable or write path.
-internal sealed class OperationJournal : IDisposable
+internal sealed partial class OperationJournal : IDisposable
 {
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Version 7 permits clearing a started operation only after proving its original state.
+    // Version 8 adds reviewed restoration and canonical native security descriptors.
     // Earlier pending journals remain preserved for repair.
-    const int ProofVersion = 7;
+    const int ProofVersion = 8;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -726,6 +726,7 @@ internal sealed class OperationJournal : IDisposable
             !complete && RecoveryFiles.Attributes(journal.FilePath("started.json")) is null;
         string? failure = null;
         bool originalIntact = false;
+        JsonObject? rollback = null;
         try
         {
             if (complete)
@@ -737,13 +738,30 @@ internal sealed class OperationJournal : IDisposable
                 // A start marker is not proof of mutation or rollback. The whole
                 // saved preimage must match, including user-edited file contents,
                 // metadata, Qt state, retained assets and Windows registration.
-                journal.VerifyUnchangedStarted();
-                originalIntact = true;
+                if (RecoveryFiles.Attributes(journal.FilePath("restoring.json")) is not null)
+                    rollback = journal.RollbackPlan();
+                else
+                {
+                    journal.VerifyUnchangedStarted();
+                    originalIntact = true;
+                }
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             failure = error.Message;
+        }
+        if (failure is not null && !complete && !prepared)
+        {
+            try
+            {
+                rollback = journal.RollbackPlan();
+                failure = null;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                failure = error.Message;
+            }
         }
         var recoveryId = Storage.Hash(
             Archive.Canonical(
@@ -751,10 +769,14 @@ internal sealed class OperationJournal : IDisposable
                 {
                     ["intent"] = journal.identity,
                     ["started"] = RecoveryFiles.Record(journal.FilePath("started.json")),
+                    ["restoring"] = RecoveryFiles.Record(journal.FilePath("restoring.json")),
                     ["receipt"] = complete
                         ? RecoveryFiles.Record(journal.FilePath("completed.json"))
                         : null,
                     ["state"] = journal.StateHash,
+                    ["rollback"] = rollback is null
+                        ? null
+                        : Storage.Hash(Archive.Canonical(rollback)),
                 }
             )
         );
@@ -766,10 +788,17 @@ internal sealed class OperationJournal : IDisposable
             ["operation"] = journal.intent["command"]!.DeepClone(),
             ["plan_id"] = recoveryId,
             ["can_finish"] = complete && failure is null,
-            ["can_recover"] = (complete || prepared || originalIntact) && failure is null,
+            ["can_recover"] =
+                (complete || prepared || originalIntact || rollback is not null) && failure is null,
+            ["running_applications"] = rollback?["running_applications"]?.DeepClone()
+                ?? new JsonArray(),
+            ["storage"] = rollback is null ? null : journal.RollbackStorage(rollback),
+            ["preserves_interrupted_files"] = rollback is not null,
+            ["rollback_id"] = rollback is null ? null : Storage.Hash(Archive.Canonical(rollback)),
             ["action"] =
                 failure is not null ? "none"
                 : complete ? "finish"
+                : rollback is not null ? "rollback"
                 : prepared || originalIntact ? "discard"
                 : "none",
             ["phase"] =
@@ -783,6 +812,8 @@ internal sealed class OperationJournal : IDisposable
                         ? "Qt completed. Verified maintenance files and manager state can be saved without changing packages."
                     : prepared
                         ? "No package mutation began. Verified preparation records can be cleared without changing the installation."
+                    : rollback is not null
+                        ? "Restore the verified pre-operation installation. Preserve interrupted files in a recovery archive and retain unrelated user files."
                     : originalIntact
                         ? "The installation matches its verified pre-operation snapshot. The saved operation can be cleared without changing installed files."
                     : "Completion is unproven. Preserve the installation and operation record for repair; matching component versions alone are insufficient."
@@ -796,41 +827,73 @@ internal sealed class OperationJournal : IDisposable
         string? expected,
         bool confirmed,
         OperationControl control
+    ) =>
+        RecoverAsync(root, binding, expected, confirmed, control, [], _ => { })
+            .GetAwaiter()
+            .GetResult();
+
+    public static async Task<JsonObject> RecoverAsync(
+        string root,
+        JsonObject binding,
+        string? expected,
+        bool confirmed,
+        OperationControl control,
+        IEnumerable<string> closeApplications,
+        Action<string> log
     )
     {
         var status = Inspect(root, binding);
         Archive.Require(
             status["pending"]!.GetValue<bool>() && status["can_recover"]!.GetValue<bool>(),
-            "The interrupted operation cannot be finalized safely"
+            "The interrupted operation cannot be recovered safely"
         );
         Archive.Require(
             confirmed && expected is not null && expected == Files.Text(status["plan_id"]),
             "Review recovery-status and pass its plan_id with --expected-plan and --confirm-recovery"
         );
         var journal = Open(root, binding);
-        bool discard = Files.Text(status["action"]) == "discard";
-        if (discard)
+        string action = Files.Text(status["action"]);
+        string? archive = null;
+        if (action == "rollback")
         {
-            if (Files.Text(status["phase"]) == "original-intact")
-                journal.VerifyUnchangedStarted();
-            else
-                journal.VerifyPrepared();
+            var plan = journal.RollbackPlan();
+            Archive.Require(
+                Storage.Hash(Archive.Canonical(plan)) == Files.Text(status["rollback_id"]),
+                "Installation changed after rollback review"
+            );
+            archive = await journal.Rollback(plan, closeApplications, log, control);
         }
         else
-            journal.VerifyCompletion();
-        control.BeginApply();
-        control.Stage(OperationStage.SavingInstallation);
-        if (discard)
-            journal.Retire();
-        else
-            journal.Commit();
+        {
+            Archive.Require(
+                !closeApplications.Any(),
+                "Application shutdown approval is only used for rollback"
+            );
+            bool discard = action == "discard";
+            if (discard)
+            {
+                if (Files.Text(status["phase"]) == "original-intact")
+                    journal.VerifyUnchangedStarted();
+                else
+                    journal.VerifyPrepared();
+            }
+            else
+                journal.VerifyCompletion();
+            control.BeginApply();
+            control.Stage(OperationStage.SavingInstallation);
+            if (discard)
+                journal.Retire();
+            else
+                journal.Commit();
+        }
         return new JsonObject
         {
             ["status"] = "ok",
             ["installation"] = root,
             ["inventory"] = Files.Json(Files.Inventory(root)),
             ["recovered"] = true,
-            ["action"] = discard ? "discard" : "finish",
+            ["action"] = action,
+            ["recovery_archive"] = archive,
         };
     }
 

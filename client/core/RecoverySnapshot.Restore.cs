@@ -49,7 +49,7 @@ internal static partial class RecoverySnapshot
         return plan;
     }
 
-    public static long RestoreStorageBytes(
+    public static IEnumerable<SpaceRequest> RestoreAllocations(
         string root,
         string directory,
         string digest,
@@ -58,15 +58,28 @@ internal static partial class RecoverySnapshot
     )
     {
         var (_, original) = Load(directory, digest);
-        long temporary = original
+        var files = original
             .Where(pair => Files.Text(pair.Value!["kind"]) == "file")
             .Select(pair => RecoveryCopy.StorageBytes(CopyPath(directory, pair.Key), token))
-            .DefaultIfEmpty()
-            .Max();
-        return checked(
-            StorageBytes(root, plan["entries"]!.AsObject().Select(pair => pair.Key), token)
-            + temporary
-        );
+            .ToArray();
+        // Reserve every original file at the installation volume, even if its
+        // interrupted replacement is smaller or missing, plus one staging copy.
+        return
+        [
+            new SpaceRequest(
+                "Preserve interrupted files and stage restoration",
+                directory,
+                checked(
+                    StorageBytes(root, plan["entries"]!.AsObject().Select(pair => pair.Key), token)
+                    + files.DefaultIfEmpty().Max()
+                )
+            ),
+            new SpaceRequest(
+                "Restore original installation files",
+                root,
+                checked(files.Sum() + 8192)
+            ),
+        ];
     }
 
     public static string PreserveInterrupted(

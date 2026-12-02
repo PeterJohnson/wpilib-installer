@@ -416,8 +416,9 @@ internal static class OperationJournalTests
                 "Incomplete worker received a completion receipt"
             );
             Require(
-                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
-                "Incomplete worker authorized recovery"
+                Files.Text(fixture.Inspect()["action"]) == "rollback"
+                    && !fixture.Inspect()["can_finish"]!.GetValue<bool>(),
+                "Incomplete worker did not require rollback"
             );
         }
         foreach (
@@ -806,8 +807,10 @@ internal static class OperationJournalTests
             else if (OperatingSystem.IsWindows())
                 fixture.PublishRegistration();
             Require(
-                !fixture.Inspect()["can_recover"]!.GetValue<bool>(),
-                "Changed state was accepted as an intact original: " + change
+                change == "marker"
+                    ? !fixture.Inspect()["can_recover"]!.GetValue<bool>()
+                    : Files.Text(fixture.Inspect()["action"]) == "rollback",
+                "Changed state did not require verified rollback: " + change
             );
             using var control = new OperationControl();
             Reject(() =>
@@ -863,6 +866,156 @@ internal static class OperationJournalTests
         }
         Console.WriteLine(
             "Passed verified original-state recovery, consent and changed-state preservation"
+        );
+    }
+
+    static void VerifyRollbackRecovery()
+    {
+        foreach (bool existing in new[] { false, true })
+        foreach (
+            string stop in new[]
+            {
+                "",
+                "rollback-preserved",
+                "rollback-file-published:payload.txt",
+                "rollback-verified",
+            }
+        )
+        {
+            if (!existing && stop == "rollback-file-published:payload.txt")
+                continue;
+            using var fixture = new Fixture();
+            if (existing)
+            {
+                fixture.QtFinished();
+                File.WriteAllText(
+                    Path.Combine(fixture.Root, "payload.txt"),
+                    "actual original user edits"
+                );
+            }
+            using var journal = existing ? fixture.PrepareExisting() : fixture.Prepare();
+            journal.Start();
+            fixture.QtFinished();
+            File.WriteAllText(
+                Path.Combine(fixture.Root, "payload.txt"),
+                "interrupted bytes and later user edits"
+            );
+            File.WriteAllText(Path.Combine(fixture.Root, "components.xml"), "partial Qt metadata");
+            var user = Path.Combine(fixture.Root, "user-project.txt");
+            File.WriteAllText(user, "preserve user work");
+            var plan = fixture.Inspect();
+            Require(
+                Files.Text(plan["action"]) == "rollback"
+                    && plan["can_recover"]!.GetValue<bool>()
+                    && !plan["can_finish"]!.GetValue<bool>(),
+                "Partial Qt mutation did not offer verified rollback: "
+                    + Files.Text(plan["message"])
+            );
+            using (var noConsent = new OperationControl())
+                Reject(() =>
+                    OperationJournal.Recover(
+                        fixture.Root,
+                        Binding,
+                        Files.Text(plan["plan_id"]),
+                        false,
+                        noConsent
+                    )
+                );
+            File.AppendAllText(Path.Combine(fixture.Root, "payload.txt"), " newer edit");
+            using (var stale = new OperationControl())
+                Reject(() =>
+                    OperationJournal.Recover(
+                        fixture.Root,
+                        Binding,
+                        Files.Text(plan["plan_id"]),
+                        true,
+                        stale
+                    )
+                );
+            plan = fixture.Inspect();
+            bool stopped = false;
+            OperationJournal.Checkpoint = point =>
+            {
+                if (stop.Length > 0 && point == stop)
+                {
+                    stopped = true;
+                    throw new IOException("simulated rollback stop");
+                }
+            };
+            JsonObject? recovered = null;
+            try
+            {
+                using var control = new OperationControl();
+                recovered = OperationJournal.Recover(
+                    fixture.Root,
+                    Binding,
+                    Files.Text(plan["plan_id"]),
+                    true,
+                    control
+                );
+            }
+            catch (IOException) when (stopped) { }
+            finally
+            {
+                OperationJournal.Checkpoint = null;
+            }
+            if (stop.Length > 0)
+            {
+                Require(stopped, "rollback stop was not reached: " + stop);
+                plan = fixture.Inspect();
+                Require(
+                    Files.Text(plan["action"]) == "rollback",
+                    "rollback resume must preserve its archives"
+                );
+                using var control = new OperationControl();
+                recovered = OperationJournal.Recover(
+                    fixture.Root,
+                    Binding,
+                    Files.Text(plan["plan_id"]),
+                    true,
+                    control
+                );
+            }
+            string archive = Files.Text(recovered!["recovery_archive"]);
+            Require(
+                Files.Text(recovered["action"]) == "rollback"
+                    && Directory.Exists(archive)
+                    && !Directory.Exists(fixture.Journal),
+                "verified rollback did not archive its evidence"
+            );
+            Require(
+                File.ReadAllText(user) == "preserve user work",
+                "rollback changed unowned user files"
+            );
+            if (existing)
+                Require(
+                    File.ReadAllText(Path.Combine(fixture.Root, "payload.txt"))
+                        == "actual original user edits",
+                    "rollback restored publisher bytes instead of actual original bytes"
+                );
+            else
+                Require(
+                    !File.Exists(Path.Combine(fixture.Root, "payload.txt")),
+                    "fresh rollback retained a partially installed owned file"
+                );
+            string savedName = Storage.Hash(Encoding.UTF8.GetBytes("payload.txt"));
+            Require(
+                Directory
+                    .EnumerateDirectories(archive, "rollback-*")
+                    .Any(path =>
+                        File.Exists(Path.Combine(path, "snapshot-data", savedName))
+                        && File.ReadAllText(Path.Combine(path, "snapshot-data", savedName))
+                            .Contains("newer edit", StringComparison.Ordinal)
+                    ),
+                "rollback lost post-interruption user edits"
+            );
+            Require(
+                !fixture.Inspect()["pending"]!.GetValue<bool>(),
+                "rollback left the installation blocked"
+            );
+        }
+        Console.WriteLine(
+            "Passed reviewed rollback, stale-consent rejection, archive preservation and journal restart contracts"
         );
     }
 
@@ -1028,6 +1181,7 @@ internal static class OperationJournalTests
         }
         VerifySnapshots();
         VerifyOriginalStateRecovery();
+        VerifyRollbackRecovery();
         VerifyManagerReplacementRecovery();
         VerifyUpdatedManagerPreserved();
         using (var fixture = new Fixture())

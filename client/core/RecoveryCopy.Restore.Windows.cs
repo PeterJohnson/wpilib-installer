@@ -114,14 +114,23 @@ internal static partial class RecoveryCopy
             metadata["modification_time"]!.GetValue<long>(),
             attributes
         );
-        uint protection =
-            (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0
-                ? 0x80000000u
-                : 0x20000000u;
-        // SetKernelObjectSecurity applies to this handle only. SetSecurityInfo
-        // would propagate directory ACEs into unrelated user-owned children.
-        if (!SetHandleSecurity(handle, 7 | protection, security))
-            throw NativeFailure("restore structure security");
+        byte[] currentSecurity = Convert.FromBase64String(Files.Text(current["security"]));
+        if (security.AsSpan().SequenceEqual(currentSecurity))
+            return;
+        if ((descriptor.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0)
+        {
+            using var securityHandle = OpenRestoreStructure(path, 0x02000000); // MAXIMUM_ALLOWED suppresses child propagation.
+            WindowsSecurity.ApplyAutomatic(securityHandle, 1, security, currentSecurity);
+        }
+        else
+        {
+            uint protection =
+                (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0
+                    ? 0x80000000u
+                    : 0x20000000u;
+            if (!SetHandleSecurity(handle, 7 | protection, security))
+                throw NativeFailure("restore structure security");
+        }
     }
 
     static SafeFileHandle OpenRestoreStructure(string path, uint access, uint disposition = 3)

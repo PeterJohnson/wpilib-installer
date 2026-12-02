@@ -297,8 +297,9 @@ public static class Installation
         );
         Archive.Require(
             request.CloseApplications.Count == 0
-                || !preview && command is "install" or "update" or "remove" or "uninstall",
-            "Application shutdown approval requires a package change"
+                || !preview
+                    && command is "install" or "update" or "remove" or "uninstall" or "recover",
+            "Application shutdown approval requires a package change or rollback"
         );
         var source = Source();
         Archive.Require(
@@ -321,12 +322,14 @@ public static class Installation
             return OperationJournal.Inspect(root, Binding(source));
         if (command == "recover")
         {
-            var recovered = OperationJournal.Recover(
+            var recovered = await OperationJournal.RecoverAsync(
                 root,
                 Binding(source),
                 request.ExpectedPlan,
                 request.ConfirmRecovery,
-                control
+                control,
+                request.CloseApplications,
+                log
             );
             string recoveredState = Path.Combine(root, ".wpilib-manager.json");
             if (File.Exists(recoveredState))

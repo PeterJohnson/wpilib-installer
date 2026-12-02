@@ -159,7 +159,20 @@ internal static class RecoveryStructureTests
         );
         Passed("metadata changes detected while saved values remain independent");
         if (OperatingSystem.IsWindows())
+        {
             File.WriteAllBytes(directory + ":later-notes", [3, 2]);
+            var changedAcl = new DirectoryInfo(directory).GetAccessControl();
+            changedAcl.AddAccessRule(
+                new FileSystemAccessRule(
+                    new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+                    FileSystemRights.ReadAndExecute,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow
+                )
+            );
+            new DirectoryInfo(directory).SetAccessControl(changedAcl);
+        }
         else
             RecoveryCopyTests.SetAttribute(directory, "user.later-notes", [3, 2]);
         var changedMetadata = RecoveryCopy.InspectStructure(directory, false);
