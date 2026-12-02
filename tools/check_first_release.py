@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import time
+from urllib.parse import unquote, urlsplit
 
 from installer_tooling.common import atomic_json, digest
 from installer_tooling.offline_acceptance import host_target
@@ -276,11 +277,43 @@ def exercise(args):
     assert cli('retained-verify', 'verify')['inventory'] == catalog['versions']
     record('retained-manager-and-cache-without-original-media')
     project_hash = digest(projects / 'java/build.gradle')
+    # Exercise refresh against an existing user profile, including JSONC settings
+    # and an unrelated extension. These files belong to the user, not a package.
+    settings = profile / 'user-data/User/settings.json'
+    preferences = json.loads(settings.read_text())
+    preferences['editor.fontSize'] = 17
+    settings.write_text('// User preferences must survive managed refresh.\n'
+                        + json.dumps(preferences, indent=2)[:-2] + ',\n}\n', encoding='utf-8')
+    settings_hash = digest(settings)
+    user_extension = profile / 'extensions/user-preservation'; user_extension.mkdir()
+    atomic_json(user_extension / 'package.json', {
+        'name': 'user-preservation', 'publisher': 'wpilib-installer-tests', 'version': '1.0.0',
+        'engines': {'vscode': '^1.134.0'}, 'main': './extension.js'})
+    (user_extension / 'extension.js').write_text(
+        'exports.activate = () => ({preserved: "user-owned extension"});\n', encoding='utf-8')
+    user_hashes = {path.name: digest(path) for path in user_extension.iterdir()}
+    extension_list = profile / 'extensions/extensions.json'
+    registrations = json.loads(extension_list.read_text())
+    registrations.append({'identifier': {'id': 'wpilib-installer-tests.user-preservation'},
+        'version': '1.0.0', 'location': {'scheme': 'file', 'path': unquote(urlsplit(user_extension.as_uri()).path)},
+        'metadata': {'isMachineScoped': True}})
+    atomic_json(extension_list, registrations)
+
+    def preserved_profile():
+        assert digest(settings) == settings_hash, 'Managed refresh changed user JSONC settings'
+        assert {path.name: digest(path) for path in user_extension.iterdir()} == user_hashes
+        assert digest(projects / 'java/build.gradle') == project_hash
+
     cli('remove-extensions', 'remove', '--package', 'org.wpilib.vscode.cpp', '--package', 'org.wpilib.vscode.java', '--accept-licenses')
     assert not (root / 'extensions/ms-vscode.cpptools-1.34.4').exists()
+    launch_window('editor-after-removal', 'launch-editor')
+    editor_probe('profile-removed')
+    preserved_profile()
     cli('reinstall-extensions', 'install', '--package', 'org.wpilib.vscode.cpp', '--package', 'org.wpilib.vscode.java', '--accept-licenses')
-    assert digest(projects / 'java/build.gradle') == project_hash
-    record('retained-extension-removal-and-reinstall-preserves-projects')
+    launch_window('editor-after-reinstall', 'launch-editor')
+    editor_probe('profile-restored')
+    preserved_profile()
+    record('retained-extension-refresh-preserves-user-settings-extensions-and-projects')
     cli('uninstall-full', 'uninstall', '--accept-licenses')
     assert cli('installed-empty', 'list')['inventory'] == {}
     shortcuts = cli('refresh-empty-shortcuts', 'refresh-shortcuts')['shortcuts']
@@ -290,7 +323,7 @@ def exercise(args):
     elif sys.platform != 'darwin':
         assert [p.name for p in shortcut_directory.glob('org.wpilib.manager-' + shortcut_identity + '-*.desktop')] == [
             'org.wpilib.manager-' + shortcut_identity + '-manager.desktop']
-    assert digest(projects / 'java/build.gradle') == project_hash and (profile / 'user-data/User/settings.json').is_file()
+    preserved_profile()
     record('full-uninstall-preserves-user-profile-and-projects')
     evidence['status'] = 'diagnostic' if diagnostic else 'passed'; atomic_json(report, evidence)
 

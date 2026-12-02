@@ -38,6 +38,25 @@ exports.run = async () => {
           }
         }
       }
+    } else if (phase === 'profile-removed' || phase === 'profile-restored') {
+      const restored = phase === 'profile-restored';
+      report.managed = {};
+      for (const id of ['ms-vscode.cpptools', 'redhat.java',
+                        'vscjava.vscode-java-debug', 'vscjava.vscode-java-dependency']) {
+        const extension = vscode.extensions.getExtension(id);
+        report.managed[id] = !!extension;
+        if (!!extension !== restored) throw new Error('Incorrect refreshed extension availability: ' + id);
+      }
+      if (!vscode.extensions.getExtension('wpilibsuite.vscode-wpilib'))
+        throw new Error('Refresh removed unchanged WPILib integration');
+      const user = vscode.extensions.getExtension('wpilib-installer-tests.user-preservation');
+      if (!user) throw new Error('Refresh removed the user extension');
+      const api = await bounded(user.activate(), 'User extension activation timed out');
+      if (!user.isActive || api.preserved !== 'user-owned extension')
+        throw new Error('Refresh damaged the user extension');
+      report.userExtension = user.id;
+      report.fontSize = vscode.workspace.getConfiguration('editor').get('fontSize');
+      if (report.fontSize !== 17) throw new Error('User JSONC settings were not preserved');
     } else if (phase === 'java') {
       const api = await vscode.extensions.getExtension('redhat.java').activate();
       await bounded(api.serverReady(), 'Java language server did not become ready');

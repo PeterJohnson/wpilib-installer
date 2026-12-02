@@ -160,8 +160,23 @@ consented shutdown of a running tool. Repeated Windows full-catalog runs lost
 host communication before returning acceptance evidence; preserving DHCP traffic
 passed a short preflight but did not resolve the long-run loss. A separate
 network-enabled Windows diagnostic cannot qualify as offline release acceptance. The
-final platform matrix remains pending. Production trust, protected endpoint
+diagnostic did expose a separate concrete launch failure: the manager returned a
+tool PID, but its public launcher waited indefinitely for pipe handles inherited
+by the detached tool. Windows process starts now explicitly restrict inherited
+handles to standard handles; the NativeAOT launcher regression passes on Windows
+and Linux, including a child that stays running after the launcher returns. The
+offline Windows combined catalog is being rerun against that fix. The final
+platform matrix remains pending. Production trust, protected endpoint
 acceptance and manual hardware acceptance remain separate.
+
+The combined gate now also opens the real editor after removing and reinstalling
+the language extension packages. Its extension host must observe each changed
+extension set while preserving and activating an unrelated user extension and
+reading unchanged user JSONC settings. This verifies profile refresh through the
+retained manager after original media is removed; it does not substitute for an
+upgrade between different editor versions. All 26 expanded checks pass locally
+with network isolation using the existing `5fc1ff1` application and matching
+catalog. Its new profile checks still need the final platform matrix.
 
 ### Production HTTPS endpoints
 
@@ -219,13 +234,15 @@ keys, not production endpoint or client self-update acceptance. See the
 The client-side update review, authenticated staging, restart handoff and journaled
 replacement are now implemented. Managed interruption/recovery and process-wait
 checks pass, along with 14 network-isolated Linux NativeAOT replacement/restart
-checks at `64742d6` and at `df4aa53`, which also embeds 24 original NuGet notice
+checks at `64742d6`, `df4aa53` and `5f09915`. The latter builds embed 24 original NuGet notice
 files for 20 resolved inputs. Source-pinned license supplements now cover eight
 of those inputs. The inventory still explicitly excludes complete native
 transitive attribution, SDK packs and source/relinking obligations. The native CI
 matrix includes manager replacement checks on all four targets. An initial Linux
 CI run exposed a detached-GUI report timing race in the harness, now corrected
-and passed locally. This is not yet a cross-platform self-update acceptance claim.
+and passed locally. Windows passed all 14 checks at `114ed03`, and macOS ARM passed
+all 14 at `b70a8b0`; Intel macOS needs the corrected report-wait harness rerun.
+This is not yet a final-code cross-platform self-update acceptance claim.
 
 ## Established capabilities
 
