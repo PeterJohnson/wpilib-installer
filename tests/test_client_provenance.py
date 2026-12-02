@@ -20,7 +20,8 @@ class ClientProvenanceTests(unittest.TestCase):
         self.source = {'revision': 'a' * 40, 'tracked_tree_sha256': 'b' * 64, 'modified': False}
         self.identity = patch('tools.client_provenance.source_identity', return_value=self.source)
         self.identity.start(); self.addCleanup(self.identity.stop)
-        for name in ('client/global.json', 'tools/ifw-lock.json', 'client/vendor/avalonia/source-lock.json'):
+        for name in ('client/global.json', 'tools/ifw-lock.json', 'client/vendor/avalonia/source-lock.json',
+                     'client/vendor/ifw-notices/source-lock.json', 'client/vendor/nuget-notices/sources.json'):
             path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('{}')
         (self.assets / 'bootstrap.json').write_text('{"target":"linux-x64"}')
         self.inputs = []

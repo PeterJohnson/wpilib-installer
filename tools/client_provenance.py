@@ -121,6 +121,8 @@ def generate(repo, assets, work, archive, source_record):
         ('client/global.json', repo / 'client/global.json'),
         ('tools/ifw-lock.json', repo / 'tools/ifw-lock.json'),
         ('client/vendor/avalonia/source-lock.json', repo / 'client/vendor/avalonia/source-lock.json'),
+        ('client/vendor/ifw-notices/source-lock.json', repo / 'client/vendor/ifw-notices/source-lock.json'),
+        ('client/vendor/nuget-notices/sources.json', repo / 'client/vendor/nuget-notices/sources.json'),
         ('bootstrap.json', assets / 'bootstrap.json'),
         *((f'nuget/{project}/project.assets.json', path) for project, path in zip(('App', 'Launcher'), inputs)),
     ]:

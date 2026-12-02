@@ -80,7 +80,7 @@ jobs:
         run: |
           mkdir -p build
           if [ "${{ inputs.build_evidence_only }}" = "true" ]; then
-            python -m unittest -v tests.test_client_provenance tests.test_nuget_notices tests.test_macos_signing 2>&1 | tee build/tests.log
+            python -m unittest -v tests.test_client_provenance tests.test_nuget_notices tests.test_ifw_notices tests.test_macos_signing 2>&1 | tee build/tests.log
           else
             python -m unittest discover -v 2>&1 | tee build/tests.log
           fi

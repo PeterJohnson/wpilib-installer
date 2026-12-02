@@ -7,9 +7,11 @@ from pathlib import Path
 if __package__:
     from .bootstrap_avalonia import build_environment, build_properties
     from .collect_nuget_notices import collect as collect_nuget_notices
+    from .collect_ifw_notices import collect as collect_ifw_notices
 else:
     from bootstrap_avalonia import build_environment, build_properties
     from collect_nuget_notices import collect as collect_nuget_notices
+    from collect_ifw_notices import collect as collect_ifw_notices
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -70,6 +72,10 @@ def publish(assets, work, mac_signing=None):
                     f'-p:Payload={work / "application.zip"}'], cwd=REPO / 'client', env=env, check=True)
     collect_nuget_notices([work / 'artifacts/obj' / project / 'project.assets.json'
                            for project in ('App', 'Launcher')], work / 'private/nuget-notices')
+    ifw_notices = work / 'private/ifw-notices'
+    if ifw_notices.exists():
+        shutil.rmtree(ifw_notices)
+    shutil.copytree(assets / 'ifw-notices', ifw_notices)
 
     payload = work / 'private'
     if mac_signing:
@@ -99,6 +105,7 @@ def build(source, ifw, output, assets, *, mac_signing=None, require_release_evid
     # A failed rebuild must not leave evidence describing an older application.
     for name in ('manager-sbom.cdx.json', 'manager-provenance.json', 'build-source-identity.json'):
         (assets / name).unlink(missing_ok=True)
+    collect_ifw_notices(ifw, assets / 'ifw-notices')
     suffix='.exe' if os.name=='nt' else '.app' if sys.platform=='darwin' else ''
     engine=build_installer(ifw,assets / ('engine'+suffix),maintenance_name='.wpilib-engine')
     if mac_signing:

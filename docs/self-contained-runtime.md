@@ -42,6 +42,13 @@ all upstream component identities, licenses or corresponding-source obligations.
 Release publication must authenticate these sidecars together with the final
 manager bytes; generating them does not close that delivery gate.
 
+The private application carries `ifw-notices/inventory.json` and eight original
+license/notice files from the hash-pinned official IFW 4.11.0 source archive. The
+collector requires the actual `installerbase --version` source commit to match
+the source archive's `.tag`, verifies the notice bytes and records the binary's
+reported Qt/compression-library versions. This is partial attribution: the full
+Qt/native inventory and corresponding-source/relinking materials remain open.
+
 The private application also carries `nuget-notices/inventory.json`, upstream
 NuGet specifications and their packaged license/notice files. Collection checks
 restore content hashes against NuGet metadata and archive SHA-512 against its

@@ -13,3 +13,5 @@ tooling/installer_tooling/assets/wpilib_editor_adapter.js text eol=lf
 # Upstream license bytes are pinned exactly, including any original BOM/newlines.
 client/vendor/nuget-notices/*.txt -text
 client/vendor/nuget-notices/sources.json text eol=lf
+client/vendor/ifw-notices/*.txt -text
+client/vendor/ifw-notices/source-lock.json text eol=lf

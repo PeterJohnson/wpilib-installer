@@ -90,6 +90,8 @@ class MacSigningTests(unittest.TestCase):
         (inputs / 'avalonia-notices/LICENSE').write_text('test notice')
         (inputs / 'nuget-notices').mkdir()
         (inputs / 'nuget-notices/inventory.json').write_text('{}')
+        (inputs / 'ifw-notices').mkdir()
+        (inputs / 'ifw-notices/inventory.json').write_text('{"complete":false}')
         (inputs / 'WPILib-LICENSE.txt').write_text('WPILib BSD license fixture')
         (inputs / 'wpilib-client.pdb').write_text('excluded symbols')
         (inputs / 'Avalonia.Base.xml').write_text('<doc>compiler documentation</doc>')
@@ -101,6 +103,7 @@ class MacSigningTests(unittest.TestCase):
         app = stage / 'WPILib Client.app'
         self.assertEqual((app / 'Contents/Resources/avalonia-notices/LICENSE').read_text(), 'test notice')
         self.assertEqual((app / 'Contents/Resources/nuget-notices/inventory.json').read_text(), '{}')
+        self.assertEqual((app / 'Contents/Resources/ifw-notices/inventory.json').read_text(), '{"complete":false}')
         self.assertEqual((app / 'Contents/Resources/WPILib-LICENSE.txt').read_text(), 'WPILib BSD license fixture')
         self.assertTrue((app / 'Contents/Resources/wpilib.icns').is_file())
         self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleIconFile'], 'wpilib.icns')
