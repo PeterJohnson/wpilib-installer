@@ -2,25 +2,42 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
 if (args.Length != 1 && !(args.Length == 2 && args[1] == "--copy-only"))
-    throw new ArgumentException("Expected report path");
-var report = new JsonObject
+    throw new ArgumentException("Expected report path and optional --copy-only");
+var report = new JsonObject { ["runtime"] = RuntimeInformation.RuntimeIdentifier };
+bool failed = false;
+void Check(string name, Func<JsonNode> body)
 {
-    ["runtime"] = RuntimeInformation.RuntimeIdentifier,
-    ["checks"] = RecoveryCopyTests.Run(),
-    ["status"] = "passed",
-};
-if (args.Length == 2)
-{
-    report["scope"] = "regular-file-copy-and-restore";
-    File.WriteAllText(args[0], report.ToJsonString());
-    return;
+    try
+    {
+        report[name] = body();
+    }
+    catch (Exception error)
+    {
+        failed = true;
+        report[name] = new JsonObject { ["status"] = "failed", ["error"] = error.ToString() };
+        Console.Error.WriteLine(name + ": " + error);
+    }
 }
-report["registration_checks"] = RecoveryRegistrationTests.Run();
-report["structure_checks"] = RecoveryStructureTests.Run();
-RecoverySnapshotTests.Run();
-report["snapshot_contracts"] = "passed";
-QtSavedVariablesTests.Run();
-MaintenanceEntryTests.Run();
-OperationJournalTests.Run();
-report["journal_contracts"] = "passed";
+Check("checks", RecoveryCopyTests.Run);
+if (args.Length == 1)
+{
+    Check("registration_checks", RecoveryRegistrationTests.Run);
+    Check("structure_checks", RecoveryStructureTests.Run);
+    Check("snapshot_contracts", () =>
+    {
+        RecoverySnapshotTests.Run();
+        return JsonValue.Create("passed")!;
+    });
+    Check("journal_contracts", () =>
+    {
+        QtSavedVariablesTests.Run();
+        MaintenanceEntryTests.Run();
+        OperationJournalTests.Run();
+        return JsonValue.Create("passed")!;
+    });
+}
+else
+    report["scope"] = "regular-file-copy-and-restore";
+report["status"] = failed ? "failed" : "passed";
 File.WriteAllText(args[0], report.ToJsonString());
+Environment.ExitCode = failed ? 1 : 0;

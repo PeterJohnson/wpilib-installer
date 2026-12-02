@@ -21,7 +21,8 @@ on:
       - 'client/core/QtRegistration.cs'
       - 'client/core/QtSavedVariables.cs'
       - 'client/core/MaintenanceRegistration.cs'
-      - 'client/core/RecoverySnapshot.cs'
+      - 'client/core/RecoverySnapshot*'
+      - 'client/core/WindowsSecurity.cs'
       - 'client/core/DurableFile.cs'
       - 'client/core/Core.csproj'
       - 'client/tests/RecoveryCopyTests.cs'
@@ -43,7 +44,8 @@ on:
       - 'client/core/QtRegistration.cs'
       - 'client/core/QtSavedVariables.cs'
       - 'client/core/MaintenanceRegistration.cs'
-      - 'client/core/RecoverySnapshot.cs'
+      - 'client/core/RecoverySnapshot*'
+      - 'client/core/WindowsSecurity.cs'
       - 'client/core/DurableFile.cs'
       - 'client/core/Core.csproj'
       - 'client/tests/RecoveryCopyTests.cs'
@@ -83,7 +85,7 @@ jobs:
         working-directory: client
         run: |
           dotnet tool restore
-          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration* core/RecoverySnapshot.cs core/OperationJournal.cs core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
+          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration* core/RecoverySnapshot* core/OperationJournal.cs core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
       - name: Publish focused NativeAOT recovery probe
         run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
       - name: Exercise native copy, registration and journal contracts
@@ -94,6 +96,8 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
+          import sys
+          sys.path.insert(0, str(Path.cwd()))
           from tools.windows_offline import run
           root = Path.cwd()
           output = root / 'build/recovery-copy-user'

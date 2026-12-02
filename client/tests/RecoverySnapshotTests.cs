@@ -80,6 +80,169 @@ internal static class RecoverySnapshotTests
         Require(Directory.Exists(child), "snapshot cleanup cannot delete installed directories");
     }
 
+    static void VerifyRestoration()
+    {
+        var barriers = new List<string>();
+        void Exercise(string? stop)
+        {
+            using var work = new Workspace();
+            string root = Path.Combine(work.Path, "installation");
+            string journal = Path.Combine(work.Path, "journal");
+            Directory.CreateDirectory(Path.Combine(root, "owned"));
+            Directory.CreateDirectory(Path.Combine(root, "empty"));
+            Directory.CreateDirectory(journal);
+            File.WriteAllText(
+                Path.Combine(root, "owned/payload"),
+                "user modifications before the interrupted update"
+            );
+            File.WriteAllText(Path.Combine(root, "components.xml"), "original Qt inventory");
+            var paths = new List<string>
+            {
+                "owned",
+                "owned/payload",
+                "new",
+                "new/file",
+                "empty",
+                "components.xml",
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                File.CreateSymbolicLink(Path.Combine(root, "link"), "owned/payload");
+                paths.Add("link");
+            }
+            string original = RecoverySnapshot.Create(root, journal, paths, CancellationToken.None);
+            File.WriteAllText(
+                Path.Combine(root, "owned/payload"),
+                "partially updated payload with later user edits"
+            );
+            File.WriteAllText(Path.Combine(root, "components.xml"), "partial Qt inventory");
+            Directory.CreateDirectory(Path.Combine(root, "new"));
+            File.WriteAllText(Path.Combine(root, "new/file"), "new payload");
+            Directory.Delete(Path.Combine(root, "empty"));
+            Directory.CreateDirectory(Path.Combine(root, "installerResources"));
+            File.WriteAllText(
+                Path.Combine(root, "installerResources/new-resource"),
+                "new private worker resource"
+            );
+            var user = Path.Combine(root, "owned/user-project.txt");
+            File.WriteAllText(user, "unowned work must remain in place");
+            var userRecord = RecoveryCopy.Inspect(user);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.Delete(Path.Combine(root, "link"));
+                File.CreateSymbolicLink(Path.Combine(root, "link"), "missing-target");
+            }
+            var plan = RecoverySnapshot.PlanRestore(root, journal, original);
+            string preserved = Path.Combine(journal, "interrupted");
+            Directory.CreateDirectory(preserved);
+            string preservedHash = RecoverySnapshot.PreserveInterrupted(
+                root,
+                journal,
+                original,
+                preserved,
+                plan
+            );
+            Require(
+                File.ReadAllText(CopyPath(preserved, "owned/payload"))
+                    == "partially updated payload with later user edits",
+                "interrupted user edits preserved before any mutation"
+            );
+            bool stopped = false;
+            try
+            {
+                RecoverySnapshot.Restore(root, journal, original, preserved, preservedHash, point =>
+                {
+                    if (stop is null)
+                        barriers.Add(point);
+                    if (point == stop)
+                    {
+                        stopped = true;
+                        throw new IOException("simulated interruption");
+                    }
+                });
+            }
+            catch (IOException) when (stopped) { }
+            if (stop is not null)
+            {
+                Require(stopped, "requested rollback barrier reached: " + stop);
+                var resumedPlan = RecoverySnapshot.PlanRestore(root, journal, original);
+                var resumed = Path.Combine(journal, "resumed");
+                Directory.CreateDirectory(resumed);
+                var resumedHash = RecoverySnapshot.PreserveInterrupted(
+                    root,
+                    journal,
+                    original,
+                    resumed,
+                    resumedPlan
+                );
+                RecoverySnapshot.Restore(root, journal, original, resumed, resumedHash);
+            }
+            RecoverySnapshot.VerifyRestored(root, journal, original);
+            RecoverySnapshot.VerifySaved(journal, original);
+            RecoverySnapshot.VerifySaved(preserved, preservedHash);
+            RecoveryCopy.Verify(user, userRecord);
+            Require(
+                File.ReadAllText(Path.Combine(root, "owned/payload"))
+                    == "user modifications before the interrupted update",
+                "actual original edits restored"
+            );
+            Require(
+                !Directory.Exists(Path.Combine(root, "new"))
+                    && !Directory.Exists(Path.Combine(root, "installerResources")),
+                "new payload and private worker entries removed"
+            );
+        }
+        Exercise(null);
+        foreach (string barrier in barriers)
+            Exercise(barrier);
+        Console.WriteLine(
+            "Passed snapshot rollback and restart after " + barriers.Count + " mutation barriers"
+        );
+    }
+
+    static void VerifyFreshRestoration()
+    {
+        using var work = new Workspace();
+        string root = Path.Combine(work.Path, "installation");
+        string journal = Path.Combine(work.Path, "journal");
+        Directory.CreateDirectory(journal);
+        string original = RecoverySnapshot.Create(
+            root,
+            journal,
+            ["new", "new/payload"],
+            CancellationToken.None
+        );
+        Directory.CreateDirectory(Path.Combine(root, "new"));
+        File.WriteAllText(Path.Combine(root, "new/payload"), "partly installed");
+        var user = Path.Combine(root, "new/user-project.txt");
+        File.WriteAllText(user, "preserve this new user file");
+        var plan = RecoverySnapshot.PlanRestore(root, journal, original);
+        string preserved = Path.Combine(journal, "interrupted");
+        Directory.CreateDirectory(preserved);
+        File.AppendAllText(Path.Combine(root, "new/payload"), " later edit");
+        Reject(() =>
+            RecoverySnapshot.PreserveInterrupted(root, journal, original, preserved, plan)
+        );
+        plan = RecoverySnapshot.PlanRestore(root, journal, original);
+        string hash = RecoverySnapshot.PreserveInterrupted(
+            root,
+            journal,
+            original,
+            preserved,
+            plan
+        );
+        RecoverySnapshot.Restore(root, journal, original, preserved, hash);
+        Require(
+            File.ReadAllText(user) == "preserve this new user file"
+                && !File.Exists(Path.Combine(root, "new/payload")),
+            "fresh rollback retains unowned user directories"
+        );
+        RecoverySnapshot.VerifyRestored(root, journal, original);
+        Console.WriteLine(
+            "Passed stale rollback review rejection and fresh-install user-file preservation"
+        );
+    }
+
     public static void Run()
     {
         using var work = new Workspace();
@@ -190,6 +353,8 @@ internal static class RecoverySnapshotTests
             "package and maintenance ancestors captured"
         );
         VerifyStructureRecords();
+        VerifyRestoration();
+        VerifyFreshRestoration();
         Console.WriteLine(
             "Passed actual preimages, structure, backup storage, cancellation, tamper rejection and conservative snapshot cleanup contracts"
         );

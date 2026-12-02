@@ -165,7 +165,11 @@ internal static partial class RecoveryRegistration
         record["values"] = values;
         // Owner, group and DACL only. SACLs require separate privileges and are
         // outside this contract. Last-write is a race check, not restorable data.
-        record["security"] = Convert.ToBase64String(security, 0, (int)securityLength);
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Uninstall registration is Windows-only");
+        record["security"] = Convert.ToBase64String(
+            WindowsSecurity.Canonical(security.AsSpan(0, (int)securityLength).ToArray())
+        );
         return (record, before.LastWrite);
     }
 

@@ -3,10 +3,9 @@ using System.Text.Json.Nodes;
 
 namespace Wpilib.Installer;
 
-// Pre-operation regular-file copies. This is deliberately not a restore engine:
-// applying directory/link metadata and external OS state still need a complete
-// restore contract before a partial transaction can be repaired.
-internal static class RecoverySnapshot
+// Verified pre-operation snapshots. Restoration also requires an authorized
+// journal, a preserved interrupted snapshot and restoration of external OS state.
+internal static partial class RecoverySnapshot
 {
     const string Manifest = "snapshot.json";
     const string Data = "snapshot-data";

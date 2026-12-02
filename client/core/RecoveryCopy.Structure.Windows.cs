@@ -31,7 +31,9 @@ internal static partial class RecoveryCopy
             ["attributes"] = attributes,
             ["creation_time"] = I64(basic, 0),
             ["modification_time"] = I64(basic, 16),
-            ["security"] = Convert.ToBase64String(security, 0, (int)length),
+            ["security"] = Convert.ToBase64String(
+                WindowsSecurity.Canonical(security.AsSpan(0, (int)length).ToArray())
+            ),
             ["streams"] = WindowsStructureStreams(path, handle, token),
         };
         if (link)
