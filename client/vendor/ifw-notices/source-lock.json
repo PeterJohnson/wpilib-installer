@@ -47,5 +47,14 @@
       "upstream_path": "src/libs/kdtools/LICENSE.LGPL",
       "sha256": "084c48d46afa2cceeef990848a11006ad27bc5291463e3ec93614b111188b1f0"
     }
-  ]
+  ],
+  "platform_sources": {
+    "Darwin": {
+      "commit": "e60b898e66bdf7b9668494458ebf9a8cd3d2f085",
+      "source_archive": {
+        "url": "https://codeload.github.com/qtproject/installer-framework/tar.gz/e60b898e66bdf7b9668494458ebf9a8cd3d2f085",
+        "sha256": "8c66cc393aa684f4c3daa8c4fb0f742304ce58d57724039af68b96553ca3a272"
+      }
+    }
+  }
 }

@@ -6,6 +6,7 @@ a corresponding-source distribution. It never downloads during a client build.
 import hashlib
 import json
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -23,14 +24,15 @@ def collect(ifw, output, *, notices=NOTICES):
     lock = json.loads((notices / 'source-lock.json').read_text(encoding='utf-8'))
     if lock.get('schema') != 1:
         raise ValueError('Unsupported IFW source notice inventory')
+    source = lock.get('platform_sources', {}).get(platform.system(), lock)
     executable = tool(ifw, 'installerbase')
     result = subprocess.run([executable, '--version'], check=True, capture_output=True,
                             text=True, timeout=30)
     version = result.stdout + result.stderr
     identity = re.search(r'IFW Version: ([\d.]+), built with Qt ([\d.]+)\.', version)
     commit = re.search(r'Installer Framework SHA1: ([a-f0-9]{40})', version)
-    if not identity or not commit or identity[1] != lock['version'] or commit[1] != lock['commit']:
-        raise ValueError('IFW worker source differs from the reviewed notice inventory')
+    if not identity or not commit or identity[1] != lock['version'] or commit[1] != source['commit']:
+        raise ValueError('IFW worker source differs from the reviewed notice inventory: ' + version.strip()[:1024])
     executable_hash = hashlib.sha256()
     with executable.open('rb') as stream:
         while chunk := stream.read(1024 * 1024):
@@ -50,7 +52,9 @@ def collect(ifw, output, *, notices=NOTICES):
     if not files:
         raise ValueError('IFW source notice inventory is empty')
     inventory = {
-        **lock, 'complete': False, 'reported_qt_version': identity[2],
+        'schema': 1, 'version': lock['version'], 'commit': source['commit'],
+        'source_archive': source['source_archive'], 'notices': lock['notices'],
+        'complete': False, 'reported_qt_version': identity[2],
         'installerbase_sha256': executable_hash.hexdigest(),
         'installerbase_version_output': version.strip(),
         'excluded': ['Complete Qt and native dependency attribution',

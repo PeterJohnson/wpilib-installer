@@ -1,5 +1,6 @@
 name: Windows disposable-user isolation probe
 on:
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read

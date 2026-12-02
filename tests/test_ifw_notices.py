@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,11 +20,12 @@ class IfwNoticesTests(unittest.TestCase):
         self.notices = self.root / 'sources'
         shutil.copytree(NOTICES, self.notices)
         self.lock = json.loads((self.notices / 'source-lock.json').read_text())
+        self.source = self.lock.get('platform_sources', {}).get(platform.system(), self.lock)
         self.ifw = self.root / 'ifw'; self.ifw.mkdir()
         (self.ifw / ('installerbase.exe' if os.name == 'nt' else 'installerbase')).write_bytes(b'fixture')
         self.output = self.root / 'output'
         self.version = (f'IFW Version: {self.lock["version"]}, built with Qt 6.9.3.\n'
-                        f'Installer Framework SHA1: {self.lock["commit"]}\n')
+                        f'Installer Framework SHA1: {self.source["commit"]}\n')
 
     def collect(self, version=None):
         with patch('tools.collect_ifw_notices.subprocess.run', return_value=
@@ -49,10 +51,20 @@ class IfwNoticesTests(unittest.TestCase):
         self.collect()
         before = (self.output / 'inventory.json').read_bytes()
         for version in ('no identity', self.version.replace('4.11.0', '4.12.0'),
-                        self.version.replace(self.lock['commit'], 'a' * 40)):
+                        self.version.replace(self.source['commit'], 'a' * 40)):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'worker source'):
                 self.collect(version)
             self.assertEqual((self.output / 'inventory.json').read_bytes(), before)
+
+    def test_universal_macos_source_is_bound_separately(self):
+        source = self.lock['platform_sources']['Darwin']
+        version = self.version.replace(self.source['commit'], source['commit'])
+        with patch('tools.collect_ifw_notices.platform.system', return_value='Darwin'):
+            result = self.collect(version)
+            self.assertEqual(result['commit'], source['commit'])
+            self.assertEqual(result['source_archive'], source['source_archive'])
+            with self.assertRaisesRegex(ValueError, 'worker source'):
+                self.collect(version.replace(source['commit'], self.lock['commit']))
 
     def test_modified_notice_fails_before_replacing_output(self):
         self.collect()

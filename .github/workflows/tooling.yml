@@ -11,6 +11,11 @@ on:
         description: Check manager build evidence, upstream notices and signing layout without Qt/SDK builds
         type: boolean
         default: false
+      native_probe:
+        description: Focused native diagnostic instead of publication gates
+        type: choice
+        default: none
+        options: [none, ifw-source, windows-user-isolation]
   push:
     branches: [main]
     paths:
@@ -45,7 +50,16 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  ifw-source:
+    if: inputs.native_probe == 'ifw-source'
+    uses: ./.github/workflows/ifw-notices.yml
+    with:
+      platform: ${{ inputs.platform || 'all' }}
+  windows-user-isolation:
+    if: inputs.native_probe == 'windows-user-isolation'
+    uses: ./.github/workflows/windows-user-isolation.yml
   native:
+    if: ${{ !inputs.native_probe || inputs.native_probe == 'none' }}
     strategy:
       fail-fast: false
       matrix:

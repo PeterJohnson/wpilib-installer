@@ -1,5 +1,10 @@
 name: IFW source and notice acceptance
 on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        default: all
   workflow_dispatch:
     inputs:
       platform:
