@@ -87,6 +87,34 @@ def check(a):
                     log.seek(-512, 2)
                     assert b'finished with exit code 0, but its output could not be delivered' in log.read()
             results.append({'name': name, 'passed': True, 'exit_code': process.returncode, 'seconds': time.monotonic() - started})
+        # The actual launcher must return while a detached tool stays alive.
+        # Merely redirecting that tool's standard streams to NUL on Windows is
+        # insufficient: inherited non-standard copies can keep old pipes open.
+        case = work / 'detached-child'
+        case.mkdir()
+        process = subprocess.Popen([str(app), '--command', 'detached-child'],
+                                   env={**env, 'WPILIB_OUTPUT_PROBE': str(case)},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+        started = time.monotonic()
+        try:
+            output, errors = process.communicate(timeout=10)
+            assert process.returncode == 0 and b'Detached tool started' in output, errors
+            deadline = time.monotonic() + 5
+            while not (case / 'grandchild-started').exists() and time.monotonic() < deadline:
+                time.sleep(.05)
+            assert (case / 'grandchild-started').exists(), 'Detached tool never started'
+            assert not (case / 'grandchild-completed').exists(), 'Tool did not outlive the manager'
+        finally:
+            (case / 'release-grandchild').write_text('release')
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+        deadline = time.monotonic() + 5
+        while not (case / 'grandchild-completed').exists() and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert (case / 'grandchild-completed').exists(), 'Detached fixture did not finish'
+        results.append({'name': 'detached-tool-does-not-retain-launcher-pipes', 'passed': True,
+                        'seconds': time.monotonic() - started})
         report['status'] = 'passed'
     finally:
         a.report.parent.mkdir(parents=True, exist_ok=True)

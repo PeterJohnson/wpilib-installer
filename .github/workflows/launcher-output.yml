@@ -16,6 +16,7 @@ on:
     branches: [main]
     paths:
       - 'client/launcher/**'
+      - 'client/shared/**'
       - 'client/launcher-tests/**'
       - 'client/global.json'
       - 'tools/check_launcher_output.py'
@@ -23,6 +24,7 @@ on:
   pull_request:
     paths:
       - 'client/launcher/**'
+      - 'client/shared/**'
       - 'client/launcher-tests/**'
       - 'client/global.json'
       - 'tools/check_launcher_output.py'

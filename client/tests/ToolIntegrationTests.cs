@@ -33,6 +33,7 @@ internal static class ToolIntegrationTests
                 start.FileName == file
                     && start.WorkingDirectory == profile
                     && start.StartDetached
+                    && (!OperatingSystem.IsWindows() || start.InheritedHandles is { Count: 0 })
                     && !start.UseShellExecute,
                 "Tool launch contract changed"
             );

@@ -239,6 +239,7 @@ internal static class EditorIntegration
         start.Environment.Remove("LD_LIBRARY_PATH");
         start.Environment.Remove("WPILIB_MANAGER_APPLICATION");
         NetworkTransport.RemoveCredentialEnvironment(start);
+        Processes.ProcessHandles.OnlyStandard(start);
         return start;
     }
 }

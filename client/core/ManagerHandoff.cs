@@ -172,6 +172,7 @@ public static class ManagerHandoff
             }
         }
         NetworkTransport.RemoveCredentialEnvironment(start);
+        Processes.ProcessHandles.OnlyStandard(start);
         return start;
     }
 }

@@ -58,6 +58,7 @@ public static class Coordinator
         start.RedirectStandardError = true;
         start.CreateNoWindow = true;
         NetworkTransport.RemoveCredentialEnvironment(start);
+        Processes.ProcessHandles.OnlyStandard(start);
         using var process = Process.Start(start)
             ?? throw new IOException("Could not start the installation coordinator");
         var diagnostics = ReadDiagnostics(process.StandardError);

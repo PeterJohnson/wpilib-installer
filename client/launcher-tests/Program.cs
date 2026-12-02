@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Wpilib.Installer.Launcher;
+using Wpilib.Installer.Processes;
 
 // This native child is test tooling, never part of the delivered application.
 // Bound even a broken launcher's pipe deadlock without trusting stored PIDs.
@@ -29,7 +31,31 @@ if (args.Contains("contracts"))
 
 var work = Environment.GetEnvironmentVariable("WPILIB_OUTPUT_PROBE")
     ?? throw new IOException("Missing test workspace");
+if (args.Contains("grandchild"))
+{
+    File.WriteAllText(Path.Combine(work, "grandchild-started"), "started");
+    while (!File.Exists(Path.Combine(work, "release-grandchild")))
+    {
+        await Task.Delay(25);
+    }
+    File.WriteAllText(Path.Combine(work, "grandchild-completed"), "completed");
+    return 0;
+}
 File.WriteAllText(Path.Combine(work, "child-started"), "started");
+if (args.Contains("detached-child"))
+{
+    // Keep the independent executable outside the launcher's extraction so its
+    // lifetime cannot delay cleanup of the temporary private application.
+    var executable = Path.Combine(work, OperatingSystem.IsWindows() ? "tool.exe" : "tool");
+    File.Copy(Environment.ProcessPath!, executable);
+    var start = new ProcessStartInfo(executable) { UseShellExecute = false, StartDetached = true };
+    start.ArgumentList.Add("grandchild");
+    ProcessHandles.OnlyStandard(start);
+    using var process = Process.Start(start)!;
+    File.WriteAllText(Path.Combine(work, "child-completed"), "completed");
+    Console.WriteLine("Detached tool started");
+    return 0;
+}
 var block = new byte[32 * 1024];
 Array.Fill(block, (byte)'x');
 using var stdout = Console.OpenStandardOutput();

@@ -8,6 +8,7 @@
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../shared/ProcessHandles.cs" Link="ProcessHandles.cs" />
         <PackageReference Include="Tuf" Version="1.1.1" />
         <EmbeddedResource Include="../branding/wpilib.png" LogicalName="shortcut-icon.png" />
         <InternalsVisibleTo Include="Tests" />

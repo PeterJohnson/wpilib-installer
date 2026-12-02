@@ -83,6 +83,7 @@ internal static class ToolIntegration
         start.Environment.Remove("QT_QPA_PLATFORM");
         start.Environment.Remove("WPILIB_MANAGER_APPLICATION");
         NetworkTransport.RemoveCredentialEnvironment(start);
+        Processes.ProcessHandles.OnlyStandard(start);
         return start;
     }
 }

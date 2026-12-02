@@ -11,6 +11,7 @@
         <AssemblyName>wpilib-client</AssemblyName>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../shared/ProcessHandles.cs" Link="ProcessHandles.cs" />
         <Compile Include="../launcher/ProcessOutput.cs" Link="ProcessOutput.cs" />
     </ItemGroup>
 </Project>

@@ -85,6 +85,7 @@ internal static class EditorIntegrationTests
         Require(
             start.FileName == Path.GetFullPath(Path.Combine(root, exe))
                 && start.StartDetached
+                && (!OperatingSystem.IsWindows() || start.InheritedHandles is { Count: 0 })
                 && !start.UseShellExecute,
             "Wrong launch contract"
         );

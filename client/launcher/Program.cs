@@ -92,6 +92,7 @@ try
     {
         command.ArgumentList.Add(arg);
     }
+    Wpilib.Installer.Processes.ProcessHandles.OnlyStandard(command);
     using var child = Process.Start(command)!;
     var stdout = ProcessOutput.Forward(
         child.StandardOutput.BaseStream,
