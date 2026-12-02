@@ -106,6 +106,61 @@ internal static class RecoveryCopyTests
             File.WriteAllText(source, "user changes made after backup");
             Require(File.ReadAllBytes(destination).SequenceEqual(bytes), "independent backup");
             Passed("later source edits leave backup unchanged");
+            var interrupted = RecoveryCopy.Inspect(source);
+            string restoration = Path.Combine(work, "restoration-staging");
+            Reject<IOException>(() =>
+                RecoveryCopy.RestoreFile(destination, record, source, record, restoration)
+            );
+            Require(!File.Exists(restoration), "stale restore review rejected before staging");
+            RecoveryCopy.RestoreFile(destination, record, source, interrupted, restoration);
+            RecoveryCopy.Verify(source, record);
+            RecoveryCopy.Verify(destination, record);
+            File.Delete(source);
+            RecoveryCopy.RestoreFile(destination, record, source, null, restoration);
+            RecoveryCopy.Verify(source, record);
+            Passed(
+                "file restoration recovers actual bytes and metadata while retaining the verified backup"
+            );
+            File.WriteAllText(source, "interrupted bytes");
+            interrupted = RecoveryCopy.Inspect(source);
+            Reject<InvalidOperationException>(() =>
+                RecoveryCopy.RestoreFile(
+                    destination,
+                    record,
+                    source,
+                    interrupted,
+                    restoration,
+                    checkpoint: point =>
+                    {
+                        if (point == "file-staged")
+                            throw new InvalidOperationException("simulated stop");
+                    }
+                )
+            );
+            RecoveryCopy.Verify(source, interrupted);
+            RecoveryCopy.Verify(destination, record);
+            RecoveryCopy.Verify(restoration, record);
+            File.Delete(restoration);
+            Reject<IOException>(() =>
+                RecoveryCopy.RestoreFile(
+                    destination,
+                    record,
+                    source,
+                    interrupted,
+                    restoration,
+                    checkpoint: point =>
+                    {
+                        if (point == "file-staged")
+                            File.WriteAllText(source, "new user edit");
+                    }
+                )
+            );
+            Require(File.ReadAllText(source) == "new user edit", "concurrent edit retained");
+            File.Delete(restoration);
+            Passed(
+                "interrupted staging and changed destinations preserve both user files and backup"
+            );
+
             Reject<IOException>(() => RecoveryCopy.Create(source, destination));
             Require(
                 File.ReadAllBytes(destination).SequenceEqual(bytes),
@@ -158,6 +213,16 @@ internal static class RecoveryCopyTests
                 File.SetUnixFileMode(empty, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             RecoveryCopy.Create(empty, Path.Combine(work, "readonly-backup"));
             Passed("read-only file copied flushed and verified");
+            var readonlyRecord = RecoveryCopy.Inspect(empty);
+            RecoveryCopy.RestoreFile(
+                Path.Combine(work, "readonly-backup"),
+                readonlyRecord,
+                empty,
+                readonlyRecord,
+                restoration
+            );
+            Passed("read-only file restoration preserves permissions and attributes");
+
             if (OperatingSystem.IsWindows())
             {
                 var inherited = Path.Combine(work, "automatic-inheritance");

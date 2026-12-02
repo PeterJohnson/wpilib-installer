@@ -165,14 +165,14 @@ internal static class RecoveryStructureTests
         var changedMetadata = RecoveryCopy.InspectStructure(directory, false);
         Reject<IOException>(() => RecoveryCopy.RestoreStructure(directory, record, record));
         var childRecord = RecoveryCopy.Inspect(child);
-        RecoveryCopy.RestoreStructure(directory, record, changedMetadata);
+        Restore(directory, record, changedMetadata);
         Require(
             JsonNode.DeepEquals(record, RecoveryCopy.InspectStructure(directory, false)),
             "directory metadata restored"
         );
         RecoveryCopy.Verify(child, childRecord);
         var restoredDirectory = Path.Combine(work.Path, "restored-directory");
-        RecoveryCopy.RestoreStructure(restoredDirectory, record, null);
+        Restore(restoredDirectory, record, null);
         Require(
             !Directory.EnumerateFileSystemEntries(restoredDirectory).Any(),
             "new directory does not copy children"
@@ -228,6 +228,21 @@ internal static class RecoveryStructureTests
             RecoveryCopy.RestoreStructure(link, linked, changed);
             var attributeLink = Path.Combine(work.Path, "attribute-link");
             RecoveryCopy.RestoreStructure(attributeLink, changed, null);
+            var noAclDirectory = Path.Combine(work.Path, "no-acl-directory");
+            Directory.CreateDirectory(noAclDirectory);
+            var noAcl = RecoveryCopy.InspectStructure(noAclDirectory, false);
+            RecoveryCopyTests.RunTool(
+                "chmod",
+                "+a",
+                "everyone allow read,readattr,readextattr,readsecurity",
+                noAclDirectory
+            );
+            RecoveryCopy.RestoreStructure(
+                noAclDirectory,
+                noAcl,
+                RecoveryCopy.InspectStructure(noAclDirectory, false)
+            );
+            Passed("macOS restoration removes a newly added directory ACL");
             Passed("macOS link attributes retained on the link itself");
         }
         var directoryLink = Path.Combine(work.Path, "directory-link");
@@ -268,6 +283,35 @@ internal static class RecoveryStructureTests
         Require(!Directory.Exists(cancelledRestore), "cancelled restore creates nothing");
         Passed("cancelled structure capture stops before metadata reads");
         return checks;
+    }
+
+    static void Restore(string path, JsonObject saved, JsonObject? expected)
+    {
+        try
+        {
+            RecoveryCopy.RestoreStructure(path, saved, expected);
+        }
+        catch (IOException) when (OperatingSystem.IsWindows())
+        {
+            // Only disposable fixture descriptors are printed, never production
+            // recovery records. Native control flags and ACE order matter here.
+            var actual = RecoveryCopy.InspectStructure(path, Files.Text(saved["kind"]) == "link");
+            foreach (var (label, value) in new[] { ("saved", saved), ("actual", actual) })
+            {
+                var descriptor = new RawSecurityDescriptor(
+                    Decode(value["metadata"]!["security"]),
+                    0
+                );
+                Console.WriteLine(
+                    label
+                        + " fixture security: "
+                        + descriptor.ControlFlags
+                        + " "
+                        + descriptor.GetSddlForm(AccessControlSections.All)
+                );
+            }
+            throw;
+        }
     }
 
     static byte[] Decode(JsonNode? value) => Convert.FromBase64String(Files.Text(value));

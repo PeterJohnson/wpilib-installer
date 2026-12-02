@@ -89,22 +89,8 @@ internal static partial class RecoveryCopy
         {
             CheckNative(MacLinkChangeMode(path, mode & 0xfff), "restore structure mode");
             string aclText = Files.Text(metadata["acl"]);
-            if (aclText.Length == 0)
-                CheckNative(DeleteLinkAcl(path, 0x100), "remove changed structure ACL");
-            else
-            {
-                var acl = AclFromText(aclText);
-                if (acl == IntPtr.Zero)
-                    throw NativeFailure("decode recovery ACL");
-                try
-                {
-                    CheckNative(SetLinkAcl(path, 0x100, acl), "restore structure ACL");
-                }
-                finally
-                {
-                    AclFree(acl);
-                }
-            }
+            if (aclText != Files.Text(current["acl"]))
+                RestoreMacStructureAcl(path, link, aclText);
             var request = new AttributeList { Count = 5, Common = 0x400 }; // ATTR_CMN_MODTIME
             CheckNative(
                 MacSetPathAttributes(path, ref request, [seconds, nanos], 16, 1),
@@ -216,13 +202,75 @@ internal static partial class RecoveryCopy
     [DllImport(MacLibrary, EntryPoint = "acl_from_text", SetLastError = true)]
     static extern IntPtr AclFromText([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
 
-    [DllImport(MacLibrary, EntryPoint = "acl_set_link_np", SetLastError = true)]
-    static extern int SetLinkAcl(
+    static void RestoreMacStructureAcl(string path, bool link, string text)
+    {
+        // Darwin's acl_delete_link_np and acl_set_link_np on symlinks are
+        // ENOTSUP stubs. O_SYMLINK opens the link itself; descriptor-based file
+        // security also supports removing an ACL without changing its target.
+        int descriptor = MacOpenRestoreStructure(path, 0x100 | (link ? 0x200000 : 0x100000));
+        CheckNative(descriptor, "open structure ACL without following links");
+        try
+        {
+            if (text.Length == 0)
+            {
+                var security = FileSecurityAllocate();
+                if (security == IntPtr.Zero)
+                    throw NativeFailure("allocate structure security");
+                try
+                {
+                    CheckNative(
+                        SetFileSecurityProperty(security, 5, new IntPtr(1)),
+                        "prepare empty structure ACL"
+                    );
+                    CheckNative(
+                        ChangeFileSecurity(descriptor, security),
+                        "remove changed structure ACL"
+                    );
+                }
+                finally
+                {
+                    FileSecurityFree(security);
+                }
+            }
+            else
+            {
+                var acl = AclFromText(text);
+                if (acl == IntPtr.Zero)
+                    throw NativeFailure("decode recovery ACL");
+                try
+                {
+                    CheckNative(SetDescriptorAcl(descriptor, acl), "restore structure ACL");
+                }
+                finally
+                {
+                    AclFree(acl);
+                }
+            }
+        }
+        finally
+        {
+            CloseRestoreDirectory(descriptor);
+        }
+    }
+
+    [DllImport(MacLibrary, EntryPoint = "open", SetLastError = true)]
+    static extern int MacOpenRestoreStructure(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        int type,
-        IntPtr acl
+        int flags
     );
 
-    [DllImport(MacLibrary, EntryPoint = "acl_delete_link_np", SetLastError = true)]
-    static extern int DeleteLinkAcl([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int type);
+    [DllImport(MacLibrary, EntryPoint = "acl_set_fd", SetLastError = true)]
+    static extern int SetDescriptorAcl(int descriptor, IntPtr acl);
+
+    [DllImport(MacLibrary, EntryPoint = "filesec_init", SetLastError = true)]
+    static extern IntPtr FileSecurityAllocate();
+
+    [DllImport(MacLibrary, EntryPoint = "filesec_free")]
+    static extern void FileSecurityFree(IntPtr security);
+
+    [DllImport(MacLibrary, EntryPoint = "filesec_set_property", SetLastError = true)]
+    static extern int SetFileSecurityProperty(IntPtr security, int property, IntPtr value);
+
+    [DllImport(MacLibrary, EntryPoint = "fchmodx_np", SetLastError = true)]
+    static extern int ChangeFileSecurity(int descriptor, IntPtr security);
 }

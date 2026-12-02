@@ -4,6 +4,57 @@ namespace Wpilib.Installer;
 
 internal static partial class RecoveryCopy
 {
+    public static void RestoreFile(
+        string backup,
+        JsonObject saved,
+        string destination,
+        JsonObject? expected,
+        string staging,
+        CancellationToken token = default,
+        Action<string>? checkpoint = null
+    )
+    {
+        token.ThrowIfCancellationRequested();
+        Archive.Require(
+            Path.IsPathFullyQualified(destination),
+            "Recovery requires an absolute path"
+        );
+        RecoveryFiles.Directory(Path.GetDirectoryName(destination)!);
+        RecoveryFiles.Directory(Path.GetDirectoryName(staging)!);
+        void VerifyDestination()
+        {
+            if (expected is null)
+                Archive.Require(
+                    RecoveryFiles.Attributes(destination) is null,
+                    "Recovery destination appeared"
+                );
+            else
+                Verify(destination, expected, token);
+        }
+        Verify(backup, saved, token);
+        VerifyDestination();
+        // Never rename the only backup. Prepare a second, independently verified
+        // copy before replacing the installed name. A crash can leave this owned
+        // staging file; the journal preserves it rather than guessing at cleanup.
+        Compare(
+            saved,
+            Create(backup, staging, token),
+            "Recovery source changed while staging restoration"
+        );
+        checkpoint?.Invoke("file-staged");
+        VerifyDestination();
+        Verify(staging, saved, token);
+        token.ThrowIfCancellationRequested();
+        if (OperatingSystem.IsWindows() && expected is not null)
+            File.SetAttributes(
+                destination,
+                File.GetAttributes(destination) & ~FileAttributes.ReadOnly
+            );
+        DurableFile.Move(staging, destination, overwrite: expected is not null);
+        checkpoint?.Invoke("file-published");
+        Verify(destination, saved, token);
+    }
+
     // The journal owns scope, preservation of the interrupted state and ordering.
     // This primitive restores one object only; it never removes a conflicting
     // object, traverses children, follows a link or grants authority from a record.
