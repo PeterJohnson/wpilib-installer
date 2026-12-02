@@ -192,14 +192,15 @@ rebuilt `17ad4b0` application, in Linux CI at `c039475`, and on macOS ARM at
 `f30fd55` ([26-check run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46789804307)).
 Windows passes its corresponding 25 checks at `7e9d332`
 ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46793180140));
-the extra Linux/macOS check covers their compatibility alias. Intel macOS remains
-pending. The long Windows SDK/catalog gates now use a disposable
+the extra Linux/macOS check covers their compatibility alias. Intel macOS was
+pending at that checkpoint; later combined evidence is recorded below. The long
+Windows SDK/catalog gates now use a disposable
 non-administrator account with an account-scoped outbound block. Native probes
 verify parent/child network denial, GUI access, local IPC, user-profile separation
 and complete job-tree cleanup after success and timeout while the runner remains
 connected. This replaces machine-wide isolation for those long suites; the
 original runner-loss cause is not yet established. The full Windows catalog now
-passes, while the separate offline SDK lifecycle gate remains pending.
+passes, and the later `380930b` SDK matrix also passes with offline enforcement.
 
 At the `7e9d332` checkpoint, the four-platform editor, launcher, recovery and
 publishing/tooling matrices pass, as do the UI checks and both Ubuntu Desktop
@@ -226,15 +227,16 @@ and the Windows full catalog passes 25 checks
 ([run 46801198960](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46801198960)).
 The SDK matrix passes Linux and both macOS architectures. Windows
 found a standard-user backup ACL issue. The corrected owner/group handling passes
-native standard-user recovery contracts; its real offline SDK retry is pending.
+native standard-user recovery contracts and the later `380930b` offline SDK retry.
 
 Verified rollback is now part of the first milestone. It preserves interrupted
 versions and restores actual pre-operation bytes, metadata and owned registration,
 including user-modified package files. Recovery binds consent to the inspected
 state and asks before shutting down affected applications. Four-platform native
 core contracts and local packaged Linux Qt interruption tests pass; see the
-[recovery evidence and limits](operation-recovery.md). Final packaged platform
-acceptance remains pending. Production secrets and manual hardware acceptance
+[recovery evidence and limits](operation-recovery.md). Packaged partial-Qt recovery
+now passes on all four platforms; power-loss/reboot acceptance remains separate.
+Production secrets and manual hardware acceptance
 are still outside the work authorized for this implementation phase.
 
 ### Production HTTPS endpoints
@@ -311,9 +313,9 @@ Recent automated evidence supplements the historical checkpoints above:
 | Area | Completed evidence | Remaining boundary |
 | --- | --- | --- |
 | Full 24-component catalog | Linux and both macOS architectures at `885a69f` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46811891866)); Windows at `380930b` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46816222455)). Every passing report records verified offline operation and application/bundle hashes. | These are disposable-trust artifacts; subsequent changes still need relevant final-code validation. |
-| Packaged Qt interruption recovery | Linux/macOS at `380930b` and Windows at `b0967c1`; see [recovery evidence](operation-recovery.md). The corrected Windows native lifecycle run also passes. | Reboot, storage faults and power loss are not established by process termination. |
-| Editor version upgrade and retained maintenance | Windows, Linux and macOS ARM at `380930b`; Intel macOS retry at `080566d` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46822309137)). New profiles use VS Code's current `extensions.autoUpdate: "off"` value, avoiding its asynchronous migration of the old boolean setting. Existing JSONC is preserved. | Exact production-signed artifacts and manual desktop acceptance remain separate. |
-| Source input collection and delivery | Exact sources and packaging patches for 31 shipped Ubuntu source packages; a real Linux source-input archive binds 116 files to build `7026a3f`, including its captured checkout. Source-assembly contracts pass all four hosts ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46828848113)). At `8f41d72`, publisher and native-client contracts authenticate source records, replicate identical archives and keep source downloads out of normal updates. | The [source archive](self-contained-runtime.md) explicitly remains incomplete for native transitive attribution, supplier modifications and source/relinking coverage. Live source publication needs production trust and storage. |
+| Native manager and Qt interruption recovery | All four targets at `9bd7c9c`, including actual partial-Qt rollback, authenticated replacement/restart, HTTPS fallback, offline/online maintenance and both Ubuntu Desktop fixture suites ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46833074248)). See [recovery limits](operation-recovery.md). | Reboot, storage faults and power loss are not established by process termination. Production macOS signing remains separate from the accepted ad-hoc bundle layout. |
+| Editor version upgrade and retained maintenance | All four targets at `078159a` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46832232399)). New profiles use VS Code's current `extensions.autoUpdate: "off"` value; existing JSONC and unrelated extensions are preserved. | Exact production-signed artifacts and manual desktop acceptance remain separate. |
+| Source input collection and delivery | Source kits assembled against all four accepted `9bd7c9c` native builds: 116 retained inputs on Linux, 12 on Windows and eight per macOS architecture. Exact embedded private files match their BOMs; all 20 resolved NuGet inputs per target have notices. Each actual source archive also passes the publisher's source-input validation. Publisher/native-client source contracts and the complete publisher matrix pass on all four hosts ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46833074503)). | The [source review handoff](self-contained-runtime.md#source-review-handoff) identifies remaining attribution, supplier correspondence and source/relinking review. Live source publication needs production trust and storage. |
 
 The full-catalog reports contain 27 Linux, 26 macOS and 25 Windows checks. The
 counts differ because of platform-specific alias and process checks. The failed
@@ -322,20 +324,21 @@ Windows report supplies that platform's evidence. The expanded SDK matrix now
 passes on all four targets at `380930b`
 ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46816220363)).
 
-The AppArmor guest reports at harness `821f0c2` contain all 32 passing checks on
-both Ubuntu Desktop versions, including visible AdvantageScope windows and
-namespace/seccomp-isolated children. That workflow still ended in failure because
-the host validator expected the old 28-check count
-([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46829482310)).
-The corrected named-check validator at `078159a` accepts both retained reports and
-rejects missing, duplicate and failed checks. Fresh main Desktop validation is
-pending; the previous failed workflow is not relabeled as a successful run.
-Interactive polkit authorization remains manual acceptance.
+The expanded real-dashboard Desktop gate passes all 32 named checks on both
+Ubuntu 24.04 and 26.04 at `078159a`
+([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46832232657)).
+It verifies administrator policy activation/reload, unchanged global restrictions,
+visible AdvantageScope windows and namespace/seccomp-isolated children, followed
+by retained maintenance. Interactive polkit authorization remains manual acceptance.
+The earlier `821f0c2` workflow failed only because the host validator expected the
+old 28-check count; it is not counted as a passing workflow.
 
-A new main checkpoint at `078159a` is running the native, editor, SDK, dashboard,
-Desktop, UI and publisher matrices. macOS bundle-layout corrections at `fad43ad`
-have focused local coverage and separate native retries. These runs must complete
-before final-code acceptance is claimed.
+The real-dashboard release matrix also passes on all four targets at `078159a`
+([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46832232544)).
+The refreshed SDK matrix at that checkpoint also passes on all four targets
+([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46832232619)).
+All required automated runs for this implementation checkpoint have completed;
+the release gates below remain separate.
 
 - One GUI/CLI application, with retained private worker and verified caches for maintenance after original downloads are removed.
 - Fresh online/offline installation, package-level updates, dynamic authenticated publisher registries, and independent publisher repositories.
@@ -358,11 +361,11 @@ All unchecked gates below remain required before calling an installer production
 - [ ] **Integrations and operations:** editor/tool discovery and launch are implemented. Confirm diagnostics/support procedures, retention/revocation communication, production renewal and offline-bundle freshness monitoring, and response ownership.
 - [ ] **Release governance:** configure required status checks for current workflow names, release owners and rollback authority. Bind approval to the exact client hashes, platform-signing status, package set, trust roots and acceptance reports. Preserve publication gates for the exact candidate and upgrade baseline.
 
-## Next implementation sequence
+## Remaining release sequence
 
-1. Finish final-code native acceptance for the implemented 24-component alpha-8 catalog, fixed roots, guided workload wizard, editor/tool discovery, shortcuts and explicit application-shutdown consent. Retain the completed Windows standard-user offline checks and editor version-upgrade/profile-refresh evidence; do not count the earlier network-enabled diagnostic as offline acceptance.
-2. Complete final-code platform acceptance of the implemented authenticated manager update discovery, reviewed restart/replacement and recovery. Complete the upstream source, attribution, license and relinking inventory; the current SBOM explicitly marks its inventory incomplete.
-3. Finish remaining lifecycle recovery and integration acceptance that can run without production credentials or manual hardware, retaining exact artifact hashes and platform results.
-4. Provision production trust, reviewed R2/Artifactory storage mappings, protected environments and signing secrets; validate identical live publication, renewal, fallback and macOS Developer ID/notarization/quarantine behavior. Complete the clean-machine/hardware matrix and exact-artifact release approval.
+1. Close the [source review handoff](self-contained-runtime.md#source-review-handoff) for the exact release inputs, including any additional supplier evidence or rebuild/relinking materials. The current BOM and source kits explicitly retain their incomplete-coverage declarations.
+2. Provision production trust, reviewed R2/Artifactory storage mappings, protected environments and the established macOS signing secrets. Build the production artifacts and bind acceptance to their exact hashes; validate Developer ID/notarization/quarantine, identical live publication, renewal and availability fallback.
+3. Complete the remaining manual desktop, accessibility, interactive polkit, physical hardware, filesystem/USB, storage-fault, power-loss and reboot acceptance. Keep those outcomes separate from automated process-termination and VM evidence.
+4. Record release owners, required status checks, operational monitoring and exact-artifact approval. Preserve the explicit Windows Authenticode deferral and the recorded automated evidence; subsequent relevant code changes require corresponding validation.
 
 Development instructions are in [CONTRIBUTING.md](../CONTRIBUTING.md).

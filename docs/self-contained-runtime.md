@@ -136,11 +136,33 @@ incomplete. Native transitive attribution, .NET/NuGet source and relinking
 coverage, supplier modifications, and live source delivery still require closure.
 The [manager publisher](../deployment/manager-delivery.md) can authenticate and
 replicate the exact snapshot and source-input ZIP alongside the application.
-The assembler supports all four targets. Only the Linux source
-kit has been assembled against a real native build so far; the other target paths
-have fixture coverage. A source kit is neither license clearance nor a substitute
-for platform release acceptance. Omit `--runtime` and `--ubuntu-sources` for
+The assembler supports all four targets. Source kits were assembled and verified
+against every actual native build at `9bd7c9c`
+([native acceptance](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46833074248)):
+116 retained inputs on Linux, 12 on Windows and eight on each macOS architecture.
+The embedded private files were independently checked against each build's BOM
+before using their source inventories. A source kit is neither license clearance
+nor a substitute for platform release acceptance. Omit `--runtime` and `--ubuntu-sources` for
 Windows/macOS; retain the exact build's `--manager-source` archive on every host.
+
+### Source review handoff
+
+The collected inputs make the remaining review concrete. Neither a matching
+version string nor a complete set of file hashes establishes that every linked
+component and its redistribution terms have been accounted for.
+
+| Input family | Retained evidence | Review still needed |
+| --- | --- | --- |
+| IFW and Qt | Actual worker commit/version, matching IFW source, full Qt 6.9.3 source, upstream build recipes and original notices/attribution records. | Establish any supplier patches or build changes beyond those published inputs, and validate the corresponding rebuild procedure. |
+| Ubuntu private libraries/fonts | Every shipped byte mapped to an exact binary/source package; 31 exact source packages with verified descriptors, archives and packaging patches for the accepted Linux build. | Review runtime attribution and the documented replacement/rebuild procedure against the delivered application. |
+| Windows compression libraries | Reported zlib 1.3.1, XZ 5.6.4 and bzip2 1.0.8 versions, hash-pinned sources and original notices. | Confirm the source/build correspondence for the static libraries in the supplier's worker. |
+| NativeAOT and NuGet inputs | Resolved archive/content hashes, upstream repository/commit declarations, original packaged notices and pinned source-license supplements. All 20 resolved inputs on each of the four inspected native builds have notices. | Map the actually linked native dependencies to their attributions, account for SDK packs and determine any additional source/relinking materials needed. The collected source kit does not contain complete .NET/NuGet source trees. |
+| Patched Avalonia | Source revision/archive lock, local patches and notices retained in the exact manager checkout. | Review the complete rebuilt dependency set alongside the native NuGet inputs above. |
+
+Resolve these items for the exact release build before marking the source/license
+gate complete. A production-signed rebuild has a different application hash and
+needs a newly bound source archive and acceptance record; fixture source archives
+must not be relabeled as production evidence.
 
 ## Dependency updates
 
