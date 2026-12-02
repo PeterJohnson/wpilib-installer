@@ -22,10 +22,12 @@ if __package__:
     from .native_process import run_bounded
     from .sdk_cpp_acceptance import build_cpp, check_debugger
     from .windows_resources import snapshot as resource_snapshot
+    from .windows_offline import run as windows_offline
 else:
     from native_process import run_bounded
     from sdk_cpp_acceptance import build_cpp, check_debugger
     from windows_resources import snapshot as resource_snapshot
+    from windows_offline import run as windows_offline
 
 from installer_tooling.archival import INDEFINITE_POLICY
 from installer_tooling.bundle import assemble
@@ -287,7 +289,7 @@ def worker(args):
     target = args.target
     if target != host_target():
         raise ValueError('SDK native acceptance target differs from host')
-    if sys.platform == 'darwin':
+    if sys.platform == 'darwin' or args.isolation == 'user-scoped-firewall':
         verify_network_isolation()
     work = args.work.resolve()
     state = work / 'native'
@@ -343,10 +345,10 @@ def worker(args):
             for key, value in values.items():
                 container += ['-e', f'{key}={value}']
             command = [*container, image, *map(str, command)]
-        # Keep the Windows agent connected between operations; each manager/JVM
-        # and all its children still run with all external traffic blocked.
+        # Hosted Windows CI already runs this entire tree under a network-denied
+        # user. Standalone Windows checks retain their per-operation policy.
         context = nullcontext()
-        if os.name == 'nt' and not diagnostic:
+        if os.name == 'nt' and not diagnostic and args.isolation != 'user-scoped-firewall':
             context = (windows_ci_firewall(max_seconds=timeout + 60, diagnostics=state / 'firewall') if os.environ.get('GITHUB_ACTIONS') == 'true'
                        else windows_firewall([], all_outbound=True))
         try:
@@ -678,6 +680,15 @@ def app_path(root):
 
 
 def check(args):
+    if (os.name == 'nt' and os.environ.get('GITHUB_ACTIONS') == 'true'
+            and not getattr(args, 'network_diagnostic', False)):
+        command = [sys.executable, '-u', str(Path(__file__).resolve()), 'worker',
+                   '--work', str(args.work.resolve()), '--app', str(args.app.resolve()),
+                   '--lock', str(args.lock.resolve()), '--target', args.target,
+                   '--isolation', 'user-scoped-firewall']
+        windows_offline(command, cwd=REPO, read_paths=[REPO, args.app.resolve().parent],
+                        write_paths=[args.work.resolve()], report=args.work / 'windows-isolation.json', timeout=5400)
+        return
     if sys.platform == 'linux' or os.name == 'nt':
         args.isolation = ('enabled-diagnostic' if getattr(args, 'network_diagnostic', False) else
                           'per-operation-test-application-firewall' if os.name == 'nt' else 'docker-network-none')

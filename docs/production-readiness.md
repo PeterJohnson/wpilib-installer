@@ -175,8 +175,15 @@ extension set while preserving and activating an unrelated user extension and
 reading unchanged user JSONC settings. This verifies profile refresh through the
 retained manager after original media is removed; it does not substitute for an
 upgrade between different editor versions. All 26 expanded checks pass locally
-with network isolation using the existing `5fc1ff1` application and matching
-catalog. Its new profile checks still need the final platform matrix.
+with network isolation using both the existing `5fc1ff1` application and the
+rebuilt `17ad4b0` application, and in Linux CI at `c039475`. Their Windows/macOS
+matrix remains pending. The long Windows SDK/catalog gates now use a disposable
+non-administrator account with an account-scoped outbound block. Native probes
+verify parent/child network denial, GUI access, local IPC, user-profile separation
+and complete job-tree cleanup after success and timeout while the runner remains
+connected. This replaces machine-wide isolation for those long suites; the
+original runner-loss cause is not yet established, and the new full Windows gates
+must still pass.
 
 ### Production HTTPS endpoints
 

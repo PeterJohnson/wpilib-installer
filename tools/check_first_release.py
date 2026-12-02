@@ -19,7 +19,6 @@ from urllib.parse import unquote, urlsplit
 from installer_tooling.common import atomic_json, digest
 from installer_tooling.offline_acceptance import host_target
 from installer_tooling.payload import verify_installed
-from installer_tooling.windows_ci_firewall import windows_ci_firewall
 from installer_tooling.macos_ci_firewall import macos_ci_firewall
 
 if __package__:
@@ -27,11 +26,13 @@ if __package__:
     from .check_sdk_packages import verify_network_isolation
     from .check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
     from .windows_resources import snapshot as resource_snapshot
+    from .windows_offline import run as windows_offline
 else:
     from native_process import run_bounded
     from check_sdk_packages import verify_network_isolation
     from check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
     from windows_resources import snapshot as resource_snapshot
+    from windows_offline import run as windows_offline
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -393,9 +394,10 @@ if __name__ == '__main__':
         if args.network_diagnostic:
             subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
         else:
-            with windows_ci_firewall(max_seconds=1800, diagnostics=args.report.parent / 'firewall'):
-                subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'],
-                               check=True, timeout=1740)
+            windows_offline([sys.executable, '-u', str(Path(__file__).resolve()), *sys.argv[1:], '--worker'],
+                            cwd=REPO, read_paths=[REPO, args.fixture, args.app.parent],
+                            write_paths=[args.work.parent, args.report.parent, fixed_root().parent],
+                            report=args.report.parent / 'windows-isolation.json', timeout=3600)
     elif sys.platform == 'linux':
         linux_container(args)
     else:

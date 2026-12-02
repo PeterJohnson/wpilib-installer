@@ -16,7 +16,9 @@ permissions:
 jobs:
   native-sdk:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 120
+    # Measured Intel preparation plus the bounded 90-minute lifecycle can exceed
+    # two hours. Leave time to upload failure/timeout evidence and clean up.
+    timeout-minutes: 150
     steps:
       - name: Reject unsupported diagnostic selection
         if: inputs.network_diagnostic && (inputs.runner != 'windows-2025' || inputs.preflight_only)
@@ -200,6 +202,7 @@ jobs:
             build/sdk-check.log
             build/sdk-check/sdk-report.json
             build/sdk-check/sdk-progress.json
+            build/sdk-check/windows-isolation.json*
             build/sdk-check/native/*.log
             build/sdk-check/native/*/closure.json
             build/sdk-check/native/*/*.log

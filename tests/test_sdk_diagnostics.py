@@ -20,10 +20,22 @@ class SdkDiagnosticTests(unittest.TestCase):
         for diagnostic, expected in ((False, 'per-operation-test-application-firewall'),
                                      (True, 'enabled-diagnostic')):
             args = SimpleNamespace(network_diagnostic=diagnostic)
-            with patch.object(sdk, 'os', SimpleNamespace(name='nt')), patch.object(sdk, 'worker') as worker:
+            with patch.object(sdk, 'os', SimpleNamespace(name='nt', environ={})), patch.object(sdk, 'worker') as worker:
                 sdk.check(args)
             self.assertEqual(args.isolation, expected)
             worker.assert_called_once_with(args)
+
+    def test_normal_github_windows_uses_the_isolated_user_controller(self):
+        args = SimpleNamespace(network_diagnostic=False, work=Path('fixture'), app=Path('manager.exe'),
+                               lock=Path('lock.json'), target='windows-x64')
+        with patch.object(sdk, 'os', SimpleNamespace(name='nt', environ={'GITHUB_ACTIONS': 'true'})), \
+             patch.object(sdk, 'worker') as worker, patch.object(sdk, 'windows_offline') as controller:
+            sdk.check(args)
+        worker.assert_not_called()
+        command = controller.call_args.args[0]
+        self.assertIn('worker', command)
+        self.assertEqual(command[-2:], ['--isolation', 'user-scoped-firewall'])
+        self.assertEqual(controller.call_args.kwargs['timeout'], 5400)
 
     def test_resource_observation_contains_memory_and_existing_volumes_on_windows(self):
         report = snapshot(Path.cwd(), Path.home())

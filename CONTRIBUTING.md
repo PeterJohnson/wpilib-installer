@@ -441,6 +441,14 @@ diagnostics. Such results do not qualify as offline or release acceptance. Norma
 dispatches and push/PR checks retain network isolation. Windows SDK progress
 records include memory and volume capacity before and after manager operations.
 
+Long Windows SDK and full-catalog checks run as a disposable non-administrator
+with an outbound firewall block scoped to that account. The runner and Azure
+service accounts keep their existing network policy. A private kill-on-close job
+owns the acceptance process tree, including detached tools; the controller checks
+external denial, local IPC, profile identity and runner connectivity. The focused
+native controller check is `gh workflow run tooling.yml -f native_probe=windows-user-isolation`.
+It does not rebuild SDK packages or establish full-catalog acceptance.
+
 The full-catalog gate can reuse a successful SDK run's `linux-gdb-candidate`
 artifact; the importer rechecks its exact locked inventory. Omitting
 `debugger_run` builds that candidate in the milestone run. Use a fresh private
