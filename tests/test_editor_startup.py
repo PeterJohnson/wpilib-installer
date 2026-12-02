@@ -49,7 +49,7 @@ class EditorSandboxTests(unittest.TestCase):
         self.process(12, 10, [b'--type=renderer-helper'])
         self.process(80, 79, [b'--type=renderer'])
         (self.proc / '13').mkdir()  # A helper exited while /proc was being read.
-        with self.assertRaisesRegex(ValueError, 'No sandboxed editor renderer'):
+        with self.assertRaisesRegex(ValueError, 'No sandboxed application renderer'):
             linux_renderer_sandbox(10, self.proc)
 
 

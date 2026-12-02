@@ -10,6 +10,11 @@ import signal
 import subprocess
 import time
 
+if __package__:
+    from .linux_sandbox_probe import linux_renderer_sandbox
+else:
+    from linux_sandbox_probe import linux_renderer_sandbox
+
 
 def check(app, root, shared, backend, env):
     assert Path('/etc/hostname').read_text().strip() == 'wpilib-desktop'
@@ -57,22 +62,11 @@ def check(app, root, shared, backend, env):
     try:
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
-            for entry in Path('/proc').iterdir():
-                if not entry.name.isdigit():
-                    continue
-                try:
-                    if Path(os.readlink(entry / 'exe')) != executable:
-                        continue
-                    command = (entry / 'cmdline').read_bytes().replace(b'\0', b' ').split()
-                    if b'--type=renderer' not in command:
-                        continue
-                    status = dict(line.split(':', 1) for line in (entry / 'status').read_text().splitlines() if ':' in line)
-                    assert (b'--no-sandbox' not in command and status['Seccomp'].strip() == '2'
-                            and status['NoNewPrivs'].strip() == '1' and len(status['NSpid'].split()) >= 2), command
-                    renderers.append({'pid': int(entry.name), 'seccomp': 2, 'no_new_privileges': True,
-                                      'namespace_pids': status['NSpid'].split()})
-                except (FileNotFoundError, PermissionError, ProcessLookupError):
-                    continue
+            try:
+                renderers = linux_renderer_sandbox(pid)
+            except ValueError as error:
+                if not str(error).startswith('No sandboxed application renderer'):
+                    raise
             if renderers:
                 break
             time.sleep(0.2)
