@@ -25,13 +25,16 @@ def check(app, root, shared, backend, env):
     before = restriction.read_text()
     assert before.strip() == '1', 'The pristine guest must restrict user namespaces'
     args = [str(app), '--root', str(root)]
+    application_env = dict(env, XDG_SESSION_TYPE='x11', ELECTRON_OZONE_PLATFORM_HINT='x11')
+    application_env.pop('WAYLAND_DISPLAY', None)
 
     def run(command, *extra, elevated=False):
         invocation = [*args, '--command', command, *extra]
         if elevated:
             invocation = ['/usr/bin/sudo', '-S', '-p', '', '--', *invocation]
         result = subprocess.run(invocation, input='wpilib-test-only\n' if elevated else None,
-                                env=env, capture_output=True, text=True, timeout=120)
+                                env=application_env if command == 'launch-advantagescope' else env,
+                                capture_output=True, text=True, timeout=120)
         (shared / (backend + '-sandbox-' + command + ('.admin' if elevated else '') + '.log')).write_text(
             result.stdout + '\n' + result.stderr)
         return result
@@ -88,9 +91,23 @@ def check(app, root, shared, backend, env):
             sandboxed = json.loads(observed.stdout)['sandboxed_processes']
             observer = 'disposable VM administrator reading the unprivileged process tree'
         assert sandboxed, 'No sandboxed AdvantageScope child started'
-        windows = [window for window in application_windows(pid)
-                   if window['width'] >= 400 and window['height'] >= 300]
+        # The manager's native Wayland GUI is checked separately. Observe this
+        # dashboard through XWayland without modifying its sandbox flags. A
+        # renderer starting does not imply its application window is ready yet.
+        windows, visible_since = [], None
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            windows = [window for window in application_windows(pid)
+                       if window['width'] >= 400 and window['height'] >= 300]
+            if windows:
+                visible_since = visible_since or time.monotonic()
+                if time.monotonic() - visible_since >= 3:
+                    break
+            else:
+                visible_since = None
+            time.sleep(0.2)
         assert windows, 'AdvantageScope did not own a visible application window'
+        assert visible_since is not None and time.monotonic() - visible_since >= 3, 'AdvantageScope window was not stable'
         assert (Path('/proc') / str(pid) / 'attr/current').read_text().strip() == profile + ' (unconfined)'
     finally:
         try:
@@ -105,5 +122,5 @@ def check(app, root, shared, backend, env):
     return {'name': backend + '-administrator-sandbox-activation', 'passed': True,
             'policy': str(policy), 'verified_loaded': True, 'unprivileged_apply_rejected': True,
             'global_restriction_unchanged': True, 'sandboxed_processes': sandboxed, 'observer': observer,
-            'windows': windows,
+            'windows': windows, 'application_backend': 'x11-through-xwayland',
             'authorization': 'disposable VM sudo; interactive polkit prompt not automated'}
