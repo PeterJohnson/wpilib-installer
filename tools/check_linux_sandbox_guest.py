@@ -63,12 +63,14 @@ def check(app, root, shared, backend, env):
                 try:
                     if Path(os.readlink(entry / 'exe')) != executable:
                         continue
-                    command = (entry / 'cmdline').read_bytes().split(b'\0')
+                    command = (entry / 'cmdline').read_bytes().replace(b'\0', b' ').split()
                     if b'--type=renderer' not in command:
                         continue
                     status = dict(line.split(':', 1) for line in (entry / 'status').read_text().splitlines() if ':' in line)
-                    assert b'--no-sandbox' not in command and status['Seccomp'].strip() == '2', command
-                    renderers.append({'pid': int(entry.name), 'seccomp': 2})
+                    assert (b'--no-sandbox' not in command and status['Seccomp'].strip() == '2'
+                            and status['NoNewPrivs'].strip() == '1' and len(status['NSpid'].split()) >= 2), command
+                    renderers.append({'pid': int(entry.name), 'seccomp': 2, 'no_new_privileges': True,
+                                      'namespace_pids': status['NSpid'].split()})
                 except (FileNotFoundError, PermissionError, ProcessLookupError):
                     continue
             if renderers:
