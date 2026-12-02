@@ -14,9 +14,9 @@ WPILibInstaller-Avalonia installer's guided flow as a reference. Bootstraps with
 Retained installations keep the maintenance interface. Local managed checks cover
 all eight workload combinations, the initial defaults, advanced customization
 across navigation, populated/minimum-size layouts and a canceled license review.
-This is implementation evidence, **not completed release acceptance**: native
-platform matrices, full catalog integration, completion launch actions and complete
-keyboard/screen-reader journeys remain required.
+Native full-catalog checkpoints now cover all four targets, including completion
+launch actions; see the dated evidence in [production readiness](production-readiness.md#established-capabilities).
+Final-code validation and complete keyboard/screen-reader journeys remain required.
 
 1. **Choose workloads.** The initial selection step presents Java, C++ and Tools
    as independent checkboxes, all three selected by default. Any combination is
@@ -141,8 +141,10 @@ to obtain the same authenticated artifact from the backup. Keep progress respons
 during bounded primary attempts and identify backup use in status/diagnostics.
 Changed content/plans still require fresh verification and consent. Check discovery,
 TUF root/metadata and payload failures, stale/corrupt backup rejection, both services
-unavailable, cancellation and return to the primary. This behavior remains
-unimplemented; existing proxy/TLS and verified-cache checks do not establish it.
+unavailable, cancellation and return to the primary. The native mirror harness
+now exercises availability fallback and verification boundaries on all four
+targets. Production endpoint validation remains separate from these disposable
+HTTPS repositories.
 See the [deployment contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
 
 The selected deployment case is **school TLS inspection**. No school test
@@ -171,33 +173,25 @@ it keeps draining child output after a destination write failure, so a full log
 device does not stall the child. That matrix uses a synthetic child; a packaged
 Linux install and retained uninstall also pass with failed log delivery.
 
-Preparation cancellation is not interrupted-transaction recovery. Forced exit,
-worker failure, exhausted storage during mutation and reboot/replacement scenarios
-still require implementation and lifecycle acceptance. Those cases also belong to
-the Installation behavior gate; the UX gate needs an understandable, safe way to
-present and recover from their outcomes. A successful preflight cannot substitute
-for that work. The [recovery design](operation-recovery.md) records the current
-failure boundary, private coordinator/apply handshake, implemented local journal
-and explicit recovery review, and remaining fault checks. Native process-termination
-acceptance passes on Windows, Linux and both macOS architectures for verified
-preparation and completed Qt mutations, including retained maintenance. Ambiguous
-partial mutation stays blocked; extraction/rollback repair, power-loss durability
-and the full interruption matrix remain open. The separate
-[backup-copy groundwork](operation-recovery.md#backup-copy-groundwork) passes
-focused NativeAOT checks on all four targets, including actual platform metadata,
-cancellation, independent copies, and non-following directory/link capture.
-Journal preparation stores digest-bound pre-operation snapshots, includes root and
-directory/link metadata, and accounts for actual backup and intent storage. Proof
-version 5 also binds Windows registration identity, ownership and before/completed
-state. The integrated native matrix passes at `066670b`, with the Windows GUID
-spelling correction validated at `8396079`: eight interruption scenarios per target,
-four Windows registry-only tamper rejections, offline-to-online updates and school
-TLS inspection. See the [recovery design](operation-recovery.md) for workflow links,
-report scope and earlier real-package checkpoints. No partial-operation restore
-action is enabled, and those recovery gates remain open. Proof version 7 now also
-allows explicit cleanup after a start record when the complete pre-operation
-snapshot remains intact. Local contracts and ten standalone Linux scenarios pass;
-its cross-platform lifecycle checks are pending.
+Preparation cancellation is separate from interrupted-transaction recovery.
+Reviewed rollback now restores and verifies pre-operation files, metadata and
+owned Windows registration after a partial Qt mutation. The manager preserves
+interrupted files before restoration and rejects damaged snapshots, stale approval
+and foreign collisions. Recovery resumes after another interruption; the journal
+is cleared only after verification. Real Qt partial-mutation and retained-maintenance
+checkpoints pass on Linux and both macOS architectures at `380930b`, and Windows
+at `b0967c1`. See the [recovery evidence](operation-recovery.md) for exact reports,
+hashes and the earlier implementation history. Storage failure, power loss and
+reboot durability still need acceptance; process termination does not establish
+those outcomes. Invalid or unverified recovery evidence continues to block mutation.
+
+Linux installations with VS Code or AdvantageScope now offer a guided AppArmor
+review and administrator-authenticated setup. The review shows the exact paths and
+policy; cancellation does not apply it. Disposable Ubuntu 24.04/26.04 guest checks
+verify policy activation, unchanged global restrictions, a visible AdvantageScope
+window and a namespace/seccomp-isolated child. Those tests use the VM's sudo
+credential; the real interactive polkit prompt and screen-reader journey remain
+manual acceptance items.
 
 Windows Apps & Features routing through the public manager passes native
 acceptance on all four targets (`1fe596c`, with the Windows fixture correction
