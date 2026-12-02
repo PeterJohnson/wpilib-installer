@@ -308,7 +308,11 @@ change during install, update, removal and uninstall. It requires verified rollb
 preserved user files, retry and retained maintenance. Reboot and storage-fault
 acceptance remain separate. Use repeated `--scenario install-qt-partial` (or
 another reported scenario name) for a focused retry; the report records this
-selection and does not claim the omitted scenarios.
+selection and does not claim the omitted scenarios. Tiny fixture operations may
+finish before the observer can terminate Qt. Such misses are recorded and their
+fixtures preserved; the harness retries only that scenario, at most five times.
+Only a nonzero termination after an observed owned-file change counts as partial
+mutation acceptance.
 
 The core contracts also accept `--mac-metadata-tests` for focused signed-attribute
 validation. On macOS they exercise the real native API, including empty, missing

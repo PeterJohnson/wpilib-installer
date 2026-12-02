@@ -133,7 +133,12 @@ def check(a):
                 pass
             winreg.SetValueEx(key, 'WPILibRecoveryFixture', 0, winreg.REG_BINARY, b'changed after capture')
             status = invoke(app, root, ['--command', 'recovery-status'], label + '-registry-changed')
-            assert status['pending'] and not status['can_recover'], status
+            assert status['pending'], status
+            if label.endswith('-started'):
+                assert status['can_recover'] and status['action'] == 'rollback', status
+                assert status['plan_id'] != original_status['plan_id'], status
+            else:
+                assert not status['can_recover'], status
             invoke(app, root, ['--command', 'recover', '--expected-plan', original_status['plan_id'],
                               '--confirm-recovery'], label + '-registry-apply', expect=False)
         finally:
@@ -327,8 +332,10 @@ def check(a):
             scenarios = [(operation, checkpoint) for operation, checkpoint in scenarios
                          if operation + '-' + checkpoint in selected]
             report['selected_scenarios'] = selected
-        for operation, checkpoint in scenarios:
-            label = operation + '-' + checkpoint
+        attempts = [(operation, checkpoint, 1) for operation, checkpoint in scenarios]
+        for operation, checkpoint, attempt in attempts:
+            scenario = operation + '-' + checkpoint
+            label = scenario + (f'-attempt-{attempt}' if attempt > 1 else '')
             data = work / label
             data.mkdir()
             root = data / 'installation with spaces'
@@ -360,6 +367,7 @@ def check(a):
             elif operation == 'remove':
                 arguments += ['--package', 'org.wpilib.cpp']
             marker = data / 'checkpoint'
+            missed = marker.with_suffix('.missed.json')
             with (work / (label + '-fault.log')).open('wb') as log:
                 process = subprocess.Popen([
                     dotnet, str(tests), '--recovery-operation', str(assets), str(local_app),
@@ -367,15 +375,27 @@ def check(a):
                 ], stdout=log, stderr=subprocess.STDOUT)
                 try:
                     deadline = time.monotonic() + 180
-                    while not marker.exists():
+                    while not marker.exists() and not missed.exists():
                         assert process.poll() is None, f'{label}: exited before checkpoint; see fault log'
                         assert time.monotonic() < deadline, f'{label}: checkpoint timeout'
                         time.sleep(.05)
-                    assert marker.read_text() == checkpoint
+                    if not missed.exists():
+                        assert marker.read_text() == checkpoint
                 finally:
                     if process.poll() is None:
                         process.kill()  # This Popen owns the child; no persisted PID is trusted.
                     process.wait(timeout=15)
+            if missed.exists():
+                observation = json.loads(missed.read_text())
+                assert checkpoint == 'qt-partial' and observation['worker_finished'], observation
+                report.setdefault('missed_termination_windows', []).append(
+                    {'scenario': scenario, 'attempt': attempt, **observation})
+                # Keep this attempt's evidence, media and owned fixture. A completed
+                # worker is not partial-mutation acceptance. Retry only this known
+                # timing miss with a fresh installation, at most five times.
+                assert attempt < 5, f'{scenario}: no partial termination in five attempts'
+                attempts.append((operation, checkpoint, attempt + 1))
+                continue
             local_app.unlink()
             bundle.unlink()
             status = invoke(app, root, ['--command', 'recovery-status'], label + '-status')
@@ -463,7 +483,7 @@ def check(a):
                     assert not verify_payloads(root)['packages']
                     if label == 'install-completed' and not a.managed_recovery:
                         maintenance_entries(root, registration, empty=True)
-            report['checks'].append({'name': label, 'passed': True,
+            report['checks'].append({'name': scenario, 'passed': True, 'attempt': attempt,
                                      'recovery_action': status['action']})
             cleanup_registration(root, registration, published=True)
             shutil.rmtree(data)  # Only this successful scenario's disposable files.

@@ -199,6 +199,21 @@ if (args.FirstOrDefault() == "--recovery-operation")
             var names = RecoveryFiles
                 .Affected(before, after, intent["selected"]!.AsArray().Select(Files.Text))
                 .ToArray();
+            void Missed(bool changed)
+            {
+                DurableFile.Write(
+                    Path.ChangeExtension(marker, ".missed.json"),
+                    Archive.Canonical(
+                        new JsonObject
+                        {
+                            ["worker_finished"] = true,
+                            ["owned_change_observed"] = changed,
+                        }
+                    )
+                );
+                Thread.Sleep(Timeout.Infinite);
+            }
+            bool observedChange = false;
             var deadline = System.Diagnostics.Stopwatch.StartNew();
             while (deadline.Elapsed < TimeSpan.FromSeconds(60) && !worker.HasExited)
             {
@@ -223,17 +238,24 @@ if (args.FirstOrDefault() == "--recovery-operation")
                     {
                         continue;
                     }
+                    observedChange |= changed;
                     if (!changed || worker.HasExited)
                         continue;
                     // Fixture Qt operations use extraction threads, not child
                     // commands. Tree enumeration can outlast this tiny update;
                     // terminate the directly owned worker immediately.
-                    worker.Kill();
+                    try
+                    {
+                        worker.Kill();
+                    }
+                    catch (InvalidOperationException)
+                        when (worker.HasExited && worker.ExitCode == 0)
+                    {
+                        Missed(changed: true);
+                    }
                     worker.WaitForExit();
-                    Archive.Require(
-                        worker.ExitCode != 0,
-                        "Worker finished before partial-mutation termination"
-                    );
+                    if (worker.ExitCode == 0)
+                        Missed(changed: true);
                     File.WriteAllText(
                         Path.ChangeExtension(marker, ".partial.json"),
                         new JsonObject
@@ -248,6 +270,8 @@ if (args.FirstOrDefault() == "--recovery-operation")
                 }
                 Thread.Yield();
             }
+            if (worker.HasExited && worker.ExitCode == 0)
+                Missed(observedChange);
             throw new IOException(
                 "Qt did not remain running after an observable owned-file mutation"
             );
