@@ -47,7 +47,12 @@ jobs:
           WPILIB_CORE_TESTS: client/tests/bin/Release/net11.0/Tests.dll
         run: python -m unittest -v tests.test_manager_updates_client
       - if: runner.os == 'Linux'
-        run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core orca speech-dispatcher x11-utils
+        run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core orca speech-dispatcher x11-utils apparmor
+      - name: Compile generated Linux sandbox policy without loading it
+        if: runner.os == 'Linux'
+        run: |
+          dotnet client/tests/bin/Release/net11.0/Tests.dll --linux-sandbox-tests build/linux-sandbox-policy
+          apparmor_parser --skip-kernel-load --skip-cache --ofile build/linux-sandbox-policy/profile.bin build/linux-sandbox-policy/profile
       - if: runner.os == 'macOS'
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
@@ -195,6 +200,7 @@ jobs:
           retention-days: 14
           path: |
             build/windows-contrast-preflight-report.json
+            build/linux-sandbox-policy/**
             build/online-fixture/manager-update-report.json
             build/online-fixture/manager-update/*.stdout
             build/online-fixture/manager-update/*.stderr

@@ -175,6 +175,19 @@ iteration and the packaged recovery harness below for actual Qt and retained mai
 the harness also damages payload and Qt preimages and requires recovery to reject
 them before restoring the fixture and continuing retained maintenance.
 
+For Linux sandbox-policy preparation, run the focused contracts and compile their
+literal-path fixture with AppArmor's parser:
+
+```sh
+dotnet run --project client/tests/Tests.csproj -c Release -- --linux-sandbox-tests build/linux-sandbox-policy
+apparmor_parser --skip-kernel-load --skip-cache --ofile build/linux-sandbox-policy/profile.bin build/linux-sandbox-policy/profile
+```
+
+These checks do not load policy or require administrator access. They cover
+verified executable selection, literal path escaping and real parser syntax.
+Administrator activation and pristine-host application sandbox acceptance remain
+separate integration requirements.
+
 ## UI text resources
 
 Keep source English readable using `T("Message")` or `F("Message {0}", value)` in
