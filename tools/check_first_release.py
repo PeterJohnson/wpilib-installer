@@ -22,13 +22,13 @@ from installer_tooling.payload import verify_installed
 from installer_tooling.macos_ci_firewall import macos_ci_firewall
 
 if __package__:
-    from .native_process import run_bounded
+    from .native_process import run_bounded, WindowsOwnedProcess
     from .check_sdk_packages import verify_network_isolation
     from .check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
     from .windows_resources import snapshot as resource_snapshot
     from .windows_offline import run as windows_offline
 else:
-    from native_process import run_bounded
+    from native_process import run_bounded, WindowsOwnedProcess
     from check_sdk_packages import verify_network_isolation
     from check_tool_windows import linux, windows, macos, linux_screenshot, WindowUnavailable
     from windows_resources import snapshot as resource_snapshot
@@ -54,10 +54,10 @@ def windows_resources():
     return resource_snapshot(fixed_root(), Path.cwd(), Path.home())
 
 
-def stop_editor(pid):
+def stop_editor(pid, owned=None):
     if os.name == 'nt':
-        subprocess.run([str(Path(os.environ['SystemRoot']) / 'System32/taskkill.exe'), '/PID', str(pid), '/T', '/F'],
-                       check=True, capture_output=True, timeout=30)
+        assert owned is not None and owned.pid == pid
+        owned.stop_tree()
     else:
         try:
             os.killpg(pid, signal.SIGTERM)
@@ -185,6 +185,7 @@ def exercise(args):
         launch = cli('managed-' + name + '-launch', command)
         closed_by_manager = False
         pid = launch['process_id']; probe = windows if os.name == 'nt' else macos if sys.platform == 'darwin' else linux
+        owned = WindowsOwnedProcess(pid, root) if os.name == 'nt' else None
         try:
             deadline = time.monotonic() + 60
             while True:
@@ -227,8 +228,12 @@ def exercise(args):
                 if time.monotonic() > deadline: raise AssertionError('No managed application window: ' + name)
                 time.sleep(.1)
         finally:
-            if not closed_by_manager:
-                stop_editor(pid)
+            try:
+                if not closed_by_manager:
+                    stop_editor(pid, owned)
+            finally:
+                if owned is not None:
+                    owned.close()
     for name in ('glass', 'outlineviewer', 'sysid', 'datalogtool', 'wpical', 'elastic', 'advantagescope'):
         launch_window(name, 'launch-' + name)
         verify_installed(root, state['packages']['org.wpilib.' + name])

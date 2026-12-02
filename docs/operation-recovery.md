@@ -36,6 +36,12 @@ The tested application SHA-256 is
 Normal/minimum recovery dialogs were inspected. Thirteen additional network-disabled
 Ubuntu 24.04 lifecycle checks pass, including actual low-space preflight rejection
 and private worker isolation. Final cross-platform packaged acceptance is pending.
+The expanded Windows non-administrator probe at `db65edb` also passes
+([run 46812615744](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46812615744)):
+15 file, 16 registry and four directory checks, plus snapshot and journal rollback
+contracts. Filesystem symlink creation stays in the full privileged probe, which
+also passes. The controller report proves the test account was not elevated.
+
 The sections below retain historical implementation checkpoints and their scope;
 older statements excluding rollback describe those earlier checkpoints.
 

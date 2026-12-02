@@ -213,7 +213,7 @@ At `458d4f0`, the client matrix and both Ubuntu Desktop versions pass
 ([run 46801193347](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46801193347)),
 and the Windows full catalog passes 25 checks
 ([run 46801198960](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46801198960)).
-The SDK matrix passes Linux and macOS ARM; Intel macOS remains running. Windows
+The SDK matrix passes Linux and both macOS architectures. Windows
 found a standard-user backup ACL issue. The corrected owner/group handling passes
 native standard-user recovery contracts; its real offline SDK retry is pending.
 

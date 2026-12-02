@@ -4,13 +4,67 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
+from unittest import mock
 
-from tools.native_process import run_bounded
+from tools.native_process import run_bounded, WindowsOwnedProcess
 
 
 class NativeProcessTests(unittest.TestCase):
+    def owned_child(self, source):
+        process = subprocess.Popen([sys.executable, '-c', source], stdin=subprocess.PIPE)
+        def cleanup():
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+            if process.stdin:
+                process.stdin.close()
+        self.addCleanup(cleanup)
+        return process
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handles')
+    def test_owned_cleanup_accepts_a_verified_normal_exit(self):
+        process = self.owned_child('import sys; sys.stdin.read(1)')
+        owned = WindowsOwnedProcess(process.pid, Path(sys.executable).parent)
+        self.addCleanup(owned.close)
+        process.communicate(b'x', timeout=10)
+        with mock.patch('tools.native_process.subprocess.run') as taskkill:
+            owned.stop_tree()
+            taskkill.assert_not_called()
+        self.assertTrue(owned.exited())
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handles')
+    def test_owned_cleanup_waits_for_its_running_process(self):
+        process = self.owned_child('import time; time.sleep(30)')
+        owned = WindowsOwnedProcess(process.pid, Path(sys.executable).parent)
+        self.addCleanup(owned.close)
+        owned.stop_tree()
+        self.assertTrue(owned.exited())
+        self.assertIsNotNone(process.poll())
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handles')
+    def test_owned_cleanup_verifies_exit_after_taskkill_race(self):
+        process = self.owned_child('import sys; sys.stdin.read(1)')
+        owned = WindowsOwnedProcess(process.pid, Path(sys.executable).parent)
+        self.addCleanup(owned.close)
+        def exited_before_taskkill(command, **_):
+            process.communicate(b'x', timeout=10)
+            return subprocess.CompletedProcess(command, 128, '', 'Process already exited')
+        with mock.patch('tools.native_process.subprocess.run', side_effect=exited_before_taskkill) as taskkill:
+            owned.stop_tree()
+            taskkill.assert_called_once()
+        self.assertTrue(owned.exited())
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handles')
+    def test_owned_cleanup_rejects_an_unrelated_executable(self):
+        process = self.owned_child('import time; time.sleep(30)')
+        with tempfile.TemporaryDirectory() as unrelated:
+            with self.assertRaisesRegex(ValueError, 'outside the owned installation'):
+                WindowsOwnedProcess(process.pid, unrelated)
+        self.assertIsNone(process.poll())
+
     def test_returns_when_parent_exits_even_if_child_inherits_output(self):
         source = "import subprocess,sys; p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)']); print(p.pid,flush=True)"
         child = None
