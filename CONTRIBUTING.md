@@ -306,7 +306,9 @@ runs the packaged mode on every target. These are process-termination checks;
 the harness also terminates the actual Qt worker after an observed owned-file
 change during install, update, removal and uninstall. It requires verified rollback,
 preserved user files, retry and retained maintenance. Reboot and storage-fault
-acceptance remain separate.
+acceptance remain separate. Use repeated `--scenario install-qt-partial` (or
+another reported scenario name) for a focused retry; the report records this
+selection and does not claim the omitted scenarios.
 
 The core contracts also accept `--mac-metadata-tests` for focused signed-attribute
 validation. On macOS they exercise the real native API, including empty, missing

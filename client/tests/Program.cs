@@ -225,7 +225,10 @@ if (args.FirstOrDefault() == "--recovery-operation")
                     }
                     if (!changed || worker.HasExited)
                         continue;
-                    worker.Kill(entireProcessTree: true);
+                    // Fixture Qt operations use extraction threads, not child
+                    // commands. Tree enumeration can outlast this tiny update;
+                    // terminate the directly owned worker immediately.
+                    worker.Kill();
                     worker.WaitForExit();
                     Archive.Require(
                         worker.ExitCode != 0,
@@ -243,7 +246,7 @@ if (args.FirstOrDefault() == "--recovery-operation")
                     File.WriteAllText(marker, checkpoint);
                     Thread.Sleep(Timeout.Infinite);
                 }
-                Thread.Sleep(1);
+                Thread.Yield();
             }
             throw new IOException(
                 "Qt did not remain running after an observable owned-file mutation"

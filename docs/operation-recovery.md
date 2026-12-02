@@ -25,8 +25,17 @@ collisions remain rejected.
 The focused NativeAOT recovery matrix at `6f06566` passed on all four targets,
 including Windows standard-user copy/restore and interrupted restoration contracts
 ([run 46808175671](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46808175671)).
-This establishes the native restoration primitives and journal contracts. The newer
-recovery UI and actual Qt partial-mutation harness still require packaged acceptance.
+This establishes the native restoration primitives and journal contracts. Local
+Linux packaged acceptance at `558d61e` also passes all 14 scenarios across the
+boundary and focused partial-mutation runs. The fault injector now terminates only
+its directly owned Qt process, avoiding a tree-enumeration race with tiny fixture
+updates; it rejects an already-finished worker. All four partial operations restore
+the verified prior state, preserve user files and complete retained maintenance.
+The tested application SHA-256 is
+`1efe2afdb27a6cf452342dc7603f7e7a098a2b0ca8a030d17f6299e5cfeb758a`.
+Normal/minimum recovery dialogs were inspected. Thirteen additional network-disabled
+Ubuntu 24.04 lifecycle checks pass, including actual low-space preflight rejection
+and private worker isolation. Final cross-platform packaged acceptance is pending.
 The sections below retain historical implementation checkpoints and their scope;
 older statements excluding rollback describe those earlier checkpoints.
 

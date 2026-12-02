@@ -320,6 +320,13 @@ def check(a):
         if os.name == 'nt':
             scenarios += [('install', 'registration-' + name) for name in
                           ('UninstallString', 'ModifyPath', 'DisplayIcon', 'NoModify', 'saved')]
+        selected = getattr(a, 'scenario', None)
+        if selected:
+            known = {operation + '-' + checkpoint for operation, checkpoint in scenarios}
+            assert set(selected) <= known, ('Unknown recovery scenario', selected)
+            scenarios = [(operation, checkpoint) for operation, checkpoint in scenarios
+                         if operation + '-' + checkpoint in selected]
+            report['selected_scenarios'] = selected
         for operation, checkpoint in scenarios:
             label = operation + '-' + checkpoint
             data = work / label
@@ -472,4 +479,6 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--managed-recovery', action='store_true',
                         help='Local development only; does not establish packaged recovery acceptance')
+    parser.add_argument('--scenario', action='append',
+                        help='Run only this named scenario (repeatable); default runs all scenarios')
     check(parser.parse_args())

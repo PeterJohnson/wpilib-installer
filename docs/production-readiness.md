@@ -194,7 +194,7 @@ At the `7e9d332` checkpoint, the four-platform editor, launcher, recovery and
 publishing/tooling matrices pass, as do the UI checks and both Ubuntu Desktop
 versions. The complete native client matrix also passes on all four platforms
 ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46793103545));
-the SDK matrix is still running. The earlier Windows SDK diagnostic completed
+that older SDK matrix was superseded and is not a completed pass. The earlier Windows SDK diagnostic completed
 all 44 checks with networking enabled; its report remains explicitly diagnostic
 and does not establish offline acceptance. These results validate their recorded
 source revisions and artifact hashes, not a production-signed release.
@@ -204,9 +204,27 @@ upgrades it to alpha-8's 1.134.0. Both CLI identities and native windows are che
 along with removal of obsolete owned files, unchanged user JSONC settings,
 original-media removal, cache-only reinstall and final uninstall. All 20 local
 Linux native checks pass with networking disabled using the `1e7a1d8` application
-and the corrected upgrade harness. The new four-platform upgrade matrix remains
-pending. The earlier Microsoft release is an acceptance-only fixture, not a change
+and the corrected upgrade harness. The four-platform upgrade matrix now passes
+all 20 lifecycle checks per target at `458d4f0`
+([run 46801193135](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46801193135)). The earlier Microsoft release is an acceptance-only fixture, not a change
 to the approved alpha-8 catalog.
+
+At `458d4f0`, the client matrix and both Ubuntu Desktop versions pass
+([run 46801193347](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46801193347)),
+and the Windows full catalog passes 25 checks
+([run 46801198960](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46801198960)).
+The SDK matrix passes Linux and macOS ARM; Intel macOS remains running. Windows
+found a standard-user backup ACL issue. The corrected owner/group handling passes
+native standard-user recovery contracts; its real offline SDK retry is pending.
+
+Verified rollback is now part of the first milestone. It preserves interrupted
+versions and restores actual pre-operation bytes, metadata and owned registration,
+including user-modified package files. Recovery binds consent to the inspected
+state and asks before shutting down affected applications. Four-platform native
+core contracts and local packaged Linux Qt interruption tests pass; see the
+[recovery evidence and limits](operation-recovery.md). Final packaged platform
+acceptance remains pending. Production secrets and manual hardware acceptance
+are still outside the work authorized for this implementation phase.
 
 ### Production HTTPS endpoints
 
