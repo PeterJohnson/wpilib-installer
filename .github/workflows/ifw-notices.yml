@@ -42,9 +42,12 @@ jobs:
           import subprocess
           from installer_tooling.repository import tool
           from tools.collect_ifw_notices import collect
+          from tools.collect_qt_notices import collect as collect_qt
           subprocess.run([tool('.tools/ifw', 'installerbase'), '--version'], check=True)
           report = collect('.tools/ifw', 'build/ifw-notices')
           print('Verified source notices:', len(report['notices']))
+          qt = collect_qt(report, 'build/qt-notices')
+          print('Verified Qt source notices:', len(qt['files']))
           PYTHON
       - uses: actions/upload-artifact@v4
         if: always()
@@ -53,4 +56,5 @@ jobs:
           path: |
             build/ifw-notices-check.log
             build/ifw-notices/inventory.json
+            build/qt-notices/inventory.json
           retention-days: 14

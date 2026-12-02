@@ -54,6 +54,15 @@ Qt/native inventory and corresponding-source/relinking materials remain open.
 The macOS universal tool uses a separately pinned immutable source snapshot;
 the other hosts match the official release source archive's `.tag`.
 
+The private application also retains `qt-notices/inventory.json`, the original
+license files and attribution records for the six Qt modules named by IFW's
+upstream build recipe. Regeneration reads the full hash-pinned Qt source archive;
+ordinary builds validate the checked-in notice hashes and the actual worker's Qt
+version without downloading sources. The inventory preserves upstream optional,
+build-tool and test attributions as well as runtime attributions, so it is not a
+claim that every listed source component is linked into the worker. Full source
+delivery and identification of supplier build modifications remain separate.
+
 The private application also carries `nuget-notices/inventory.json`, upstream
 NuGet specifications and their packaged license/notice files. Collection checks
 restore content hashes against NuGet metadata and archive SHA-512 against its

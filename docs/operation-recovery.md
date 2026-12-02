@@ -35,7 +35,17 @@ The tested application SHA-256 is
 `1efe2afdb27a6cf452342dc7603f7e7a098a2b0ca8a030d17f6299e5cfeb758a`.
 Normal/minimum recovery dialogs were inspected. Thirteen additional network-disabled
 Ubuntu 24.04 lifecycle checks pass, including actual low-space preflight rejection
-and private worker isolation. Final cross-platform packaged acceptance is pending.
+and private worker isolation. Packaged recovery now passes on Linux and both
+macOS architectures at `380930b`
+([native run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46816220343)),
+and on Windows at `b0967c1`
+([Windows retry](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46820363827)).
+The Windows retry fixes the test observer's transient file-open denial while Qt
+removes a file; an unreadable file does not count as mutation evidence. Each
+partial-mutation scenario still requires observed changed bytes or removal,
+nonzero termination of the owned Qt worker, verified restoration and successful
+retained maintenance. These runs establish process-termination recovery, not
+reboot, storage-fault or power-loss acceptance.
 The expanded Windows non-administrator probe at `db65edb` also passes
 ([run 46812615744](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46812615744)):
 15 file, 16 registry and four directory checks, plus snapshot and journal rollback

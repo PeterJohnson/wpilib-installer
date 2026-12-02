@@ -131,6 +131,17 @@ Unchanged dependencies do not block unrelated operations. Local native shortcut
 and shutdown-consent acceptance passes, including refusal without consent followed
 by approved closure and removal of a real tool. Final platform checks remain pending.
 
+On Linux, completion and installed maintenance now offer **Enable application
+sandbox…** for installed VS Code and AdvantageScope. The review shows the exact
+application paths and AppArmor policy before **Authorize setup…** invokes polkit.
+The privileged helper rechecks the approved plan, compiles and loads only the
+root-owned WPILib policy, and verifies the resulting kernel profiles. It preserves
+global user-namespace restrictions and does not store credentials. Local managed
+and NativeAOT checks cover normal/minimum review layouts, cancellation, unsafe or
+changed policy refusal, load failure and retry. The clean Desktop activation and
+renderer checks are still under investigation; interactive polkit authentication
+is a separate manual acceptance item.
+
 ### Combined catalog acceptance
 
 `packaging/first-release.json` records all 24 exact component versions on the
@@ -294,6 +305,21 @@ pass on all four targets at `7e9d332`. Production-signed replacement and live
 deployment acceptance remain separate.
 
 ## Established capabilities
+
+Recent automated evidence supplements the historical checkpoints above:
+
+| Area | Completed evidence | Remaining boundary |
+| --- | --- | --- |
+| Full 24-component catalog | Linux and both macOS architectures at `885a69f` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46811891866)); Windows at `380930b` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46816222455)). Every passing report records verified offline operation and application/bundle hashes. | These are disposable-trust artifacts; subsequent changes still need relevant final-code validation. |
+| Packaged Qt interruption recovery | Linux/macOS at `380930b` and Windows at `b0967c1`; see [recovery evidence](operation-recovery.md). The corrected Windows native lifecycle run also passes. | Reboot, storage faults and power loss are not established by process termination. |
+| Editor version upgrade and retained maintenance | Windows, Linux and macOS ARM at `380930b`; Intel macOS retry at `080566d` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46822309137)). New profiles use VS Code's current `extensions.autoUpdate: "off"` value, avoiding its asynchronous migration of the old boolean setting. Existing JSONC is preserved. | Exact production-signed artifacts and manual desktop acceptance remain separate. |
+| Source input collection | Exact sources and packaging patches for 31 shipped Ubuntu source packages; a real Linux source-input archive binds 116 files to build `f7cfe2d`. Source-assembly contracts pass all four hosts at `1c8a2f1` ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46825188672)). | The [source archive](self-contained-runtime.md) explicitly remains incomplete for native transitive attribution, supplier modifications, source/relinking coverage and authenticated publication. |
+
+The full-catalog reports contain 27 Linux, 26 macOS and 25 Windows checks. The
+counts differ because of platform-specific alias and process checks. The failed
+Windows job in the earlier combined run is not counted as a pass; the later
+Windows report supplies that platform's evidence. The expanded SDK matrix and
+new AppArmor clean-Desktop acceptance remain pending.
 
 - One GUI/CLI application, with retained private worker and verified caches for maintenance after original downloads are removed.
 - Fresh online/offline installation, package-level updates, dynamic authenticated publisher registries, and independent publisher repositories.
