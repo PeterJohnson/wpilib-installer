@@ -26,7 +26,7 @@ internal static class RecoveryStructureTests
         throw new IOException("Unsupported recovery metadata was accepted");
     }
 
-    public static JsonArray Run()
+    public static JsonArray Run(bool directoriesOnly = false)
     {
         var checks = new JsonArray();
         void Passed(string name)
@@ -191,6 +191,9 @@ internal static class RecoveryStructureTests
             "new directory does not copy children"
         );
         Passed("directory restoration preserves metadata without changing unrelated children");
+
+        if (directoriesOnly)
+            return checks;
 
         var link = Path.Combine(work.Path, "link");
         File.CreateSymbolicLink(link, "target.txt");

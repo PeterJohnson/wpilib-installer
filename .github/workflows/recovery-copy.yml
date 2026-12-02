@@ -91,7 +91,7 @@ jobs:
       - name: Exercise native copy, registration and journal contracts
         shell: bash
         run: ./build/recovery-copy/RecoveryTests build/recovery-copy/report.json
-      - name: Exercise regular-file recovery as a standard Windows user
+      - name: Exercise rollback as a standard Windows user
         if: runner.os == 'Windows' && !cancelled()
         shell: python
         run: |
@@ -102,7 +102,7 @@ jobs:
           root = Path.cwd()
           output = root / 'build/recovery-copy-user'
           output.mkdir(exist_ok=True)
-          run([root / 'build/recovery-copy/RecoveryTests.exe', output / 'report.json', '--copy-only'],
+          run([root / 'build/recovery-copy/RecoveryTests.exe', output / 'report.json', '--standard-user'],
               cwd=root, read_paths=[root], write_paths=[output],
               report=root / 'build/recovery-copy-isolation/report.json', timeout=300)
       - uses: actions/upload-artifact@v4
