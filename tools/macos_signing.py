@@ -130,7 +130,7 @@ class MacSigning:
                 shutil.copy2(source, binaries / source.name)
             elif source.name == 'WPILib-LICENSE.txt' and source.is_file() and not source.is_symlink():
                 shutil.copy2(source, resources / source.name)
-            elif source.name in ('avalonia-notices', 'nuget-notices', 'ifw-notices') and source.is_dir() and not source.is_symlink():
+            elif source.name in ('avalonia-notices', 'nuget-notices', 'ifw-notices', 'qt-notices') and source.is_dir() and not source.is_symlink():
                 shutil.copytree(source, resources / source.name)
             else:
                 raise ValueError('Unreviewed private macOS payload layout: ' + source.name)

@@ -189,13 +189,18 @@ class ManagerSourcesTests(unittest.TestCase):
         with zipfile.ZipFile(self.args['private']) as archive:
             contents = {name: archive.read(name) for name in archive.namelist()}
         contents['ifw-notices/inventory.json'] = ifw
+        if target.startswith('macos-'):
+            contents.pop('ifw-notices/inventory.json')
+            contents['WPILib Client.app/Contents/Resources/ifw-notices/inventory.json'] = ifw
         with zipfile.ZipFile(self.args['private'], 'w') as archive:
             for name, data in contents.items():
                 archive.writestr(name, data)
         bom = json.loads(self.args['sbom'].read_bytes())
         for component in bom['components']:
-            if component['bom-ref'] == 'private:ifw-notices/inventory.json':
+            if component['bom-ref'].endswith(':ifw-notices/inventory.json') or component['bom-ref'].endswith('/ifw-notices/inventory.json'):
                 component['hashes'][0]['content'] = hashlib.sha256(ifw).hexdigest()
+                if target.startswith('macos-'):
+                    component['bom-ref'] = 'private:WPILib Client.app/Contents/Resources/ifw-notices/inventory.json'
         self.write(self.args['sbom'], bom)
         self.provenance['subject'][1]['digest']['sha256'] = digest(self.args['sbom'])
         self.provenance['predicate']['buildDefinition']['externalParameters'] = {

@@ -115,7 +115,16 @@ def prepare(*, application, provenance, sbom, private, source_cache, output, run
         data, value = read_inventory(archive, name, prefix, files)
         inventories.append((name, data))
         needed |= verify_shipped(value, prefix, files)
-    ifw_data, ifw = read_inventory(private, 'ifw-notices/inventory.json', 'private:', files)
+    ifw_name = 'ifw-notices/inventory.json'
+    if target.startswith('macos-'):
+        # Signed private applications retain notices as bundle Resources.
+        with zipfile.ZipFile(private) as archive:
+            candidates = [name for name in (ifw_name, 'WPILib Client.app/Contents/Resources/' + ifw_name)
+                          if name in archive.namelist()]
+        if len(candidates) != 1:
+            raise ValueError('Missing or ambiguous private macOS source inventory')
+        ifw_name = candidates[0]
+    ifw_data, ifw = read_inventory(private, ifw_name, 'private:', files)
     sources = {'sources': []}
     if linux:
         ubuntu_sources = Path(ubuntu_sources)
