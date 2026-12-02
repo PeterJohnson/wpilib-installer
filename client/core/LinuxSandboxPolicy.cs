@@ -54,6 +54,14 @@ internal static class LinuxSandboxPolicy
         Archive.Require(OperatingSystem.IsLinux(), "AppArmor setup applies only to Linux");
         root = Path.GetFullPath(root);
         RecoveryFiles.Directory(root);
+        foreach (var app in Applications)
+            if (packages[app.Component] is JsonObject package)
+                _ = EditorIntegration.Owned(root, package, app.Executable);
+        return Format(root, packages.Select(p => p.Key).ToHashSet(StringComparer.Ordinal));
+    }
+
+    internal static JsonObject Format(string root, ISet<string> components)
+    {
         string name = "wpilib-" + Storage.Hash(Encoding.UTF8.GetBytes(root))[..24];
         var policy = new StringBuilder(
             "# WPILib installed application sandbox permissions\nabi <abi/4.0>,\n\n"
@@ -61,9 +69,9 @@ internal static class LinuxSandboxPolicy
         var applications = new JsonArray();
         foreach (var app in Applications)
         {
-            if (packages[app.Component] is not JsonObject package)
+            if (!components.Contains(app.Component))
                 continue;
-            string executable = EditorIntegration.Owned(root, package, app.Executable);
+            string executable = Path.Combine(root, app.Executable);
             string profile =
                 name + (app.Component == "org.wpilib.vscode" ? "-code" : "-advantagescope");
             policy
@@ -76,6 +84,7 @@ internal static class LinuxSandboxPolicy
                 (JsonNode)
                     new JsonObject
                     {
+                        ["component"] = app.Component,
                         ["name"] = app.Name,
                         ["executable"] = executable,
                         ["profile"] = profile,

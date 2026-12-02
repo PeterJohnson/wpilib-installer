@@ -186,10 +186,18 @@ dotnet run --project client/tests/Tests.csproj -c Release -- --linux-sandbox-tes
 apparmor_parser --skip-kernel-load --skip-cache --ofile build/linux-sandbox-policy/profile.bin build/linux-sandbox-policy/profile
 ```
 
-These checks do not load policy or require administrator access. They cover
-verified executable selection, literal path escaping and real parser syntax.
-Administrator activation and pristine-host application sandbox acceptance remain
-separate integration requirements.
+These checks do not load host policy or require administrator access. They cover
+verified executable selection, literal path escaping, stale/refused approvals,
+unsafe policy files, activation failure/retry and real parser syntax. The setup
+contracts inject a parser into a disposable administrator-storage fixture.
+
+For populated guided-review screenshots, reuse a signed fixture with installed
+VS Code or AdvantageScope and pass `--ui-command linux-sandbox-setup` to
+`tools/dev_ui.py`. Report mode closes the review without invoking polkit.
+The real-dashboard clean Desktop harness applies policy with its disposable VM
+administrator credential, verifies loaded profiles and an actual sandboxed
+AdvantageScope renderer, and checks that global restrictions remain enabled.
+Interactive system polkit authorization remains a separate manual acceptance check.
 
 ## UI text resources
 

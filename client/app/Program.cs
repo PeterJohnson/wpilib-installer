@@ -174,6 +174,12 @@ internal sealed class ManagerWindow : Window
         Margin = new Thickness(0, 0, 8, 0),
     };
     bool editorInstalled;
+    bool sandboxApplicationInstalled;
+    readonly Button sandboxSetup = new()
+    {
+        Content = T("Enable application sandbox…"),
+        IsVisible = false,
+    };
     readonly Button launchTools = new() { Content = T("Open a tool"), IsVisible = false };
     readonly Dictionary<string, MenuItem> toolLaunchItems = new(StringComparer.Ordinal);
     bool toolsInstalled;
@@ -286,6 +292,7 @@ internal sealed class ManagerWindow : Window
         UiAccessibility.Text(status, T("Operation status"), announce: true);
         UiAccessibility.Text(selectionSummary, T("Package selection"), announce: true);
         UiAccessibility.Text(wizardHeading, T("Installation step"), announce: true);
+        sandboxSetup.Click += async (_, _) => await Launch("linux-sandbox-setup");
         launchEditor.Click += async (_, _) => await Launch("launch-editor");
         var toolMenu = new MenuFlyout();
         foreach (
@@ -626,7 +633,7 @@ internal sealed class ManagerWindow : Window
                     copyProgress,
                     cancelOperation,
                     retryOperation,
-                    new WrapPanel { Children = { launchEditor, launchTools } },
+                    new WrapPanel { Children = { launchEditor, launchTools, sandboxSetup } },
                     wizard ? wizardNavigation : actions,
                     new Expander
                     {
@@ -1035,6 +1042,7 @@ internal sealed class ManagerWindow : Window
         actions.IsEnabled = false;
         launchEditor.IsEnabled = false;
         launchTools.IsEnabled = false;
+        sandboxSetup.IsEnabled = false;
         wizardNavigation.IsEnabled = false;
         cancelOperation.Focus();
         progress.IsVisible = true;
@@ -1140,6 +1148,36 @@ internal sealed class ManagerWindow : Window
                         control
                     )
                 );
+            if (command == "linux-sandbox-setup")
+            {
+                status.Text = T("Reviewing application sandbox permissions…");
+                result = await Execute(
+                    new Request { Command = "linux-sandbox-setup", Root = req.Root }
+                );
+                if (
+                    !await new LinuxSandboxReviewWindow(result, initial.UiReport).ShowDialog<bool>(
+                        this
+                    )
+                )
+                {
+                    status.Text = T(
+                        "Sandbox setup postponed. You can return to this step before opening the applications."
+                    );
+                    return;
+                }
+                cancelOperation.IsVisible = false;
+                status.Text = T("Waiting for administrator authorization and sandbox setup…");
+                result = await LinuxSandboxSetup.Authorize(result);
+                status.Text =
+                    result["applied"]?.GetValue<bool>() == true
+                        ? T(
+                            "Application sandbox permissions are active. Restart any open VS Code or AdvantageScope windows."
+                        )
+                        : T(
+                            "Administrator authorization canceled. Sandbox permissions were not changed."
+                        );
+                return;
+            }
             if (command == "recover")
             {
                 status.Text = T("Inspecting the saved operation and installation files…");
@@ -1273,6 +1311,12 @@ internal sealed class ManagerWindow : Window
             if (result["inventory"] is JsonObject installedResult)
             {
                 editorInstalled = installedResult.ContainsKey("org.wpilib.vscode");
+                sandboxApplicationInstalled =
+                    editorInstalled || installedResult.ContainsKey("org.wpilib.advantagescope");
+                sandboxSetup.IsVisible =
+                    LinuxSandboxSetup.Recommended
+                    && sandboxApplicationInstalled
+                    && (!wizard || wizardStep == 3);
                 launchEditor.IsVisible = editorInstalled && (!wizard || wizardStep == 3);
                 foreach (var (id, item) in toolLaunchItems)
                     item.IsVisible = installedResult.ContainsKey("org.wpilib." + id);
@@ -1459,6 +1503,7 @@ internal sealed class ManagerWindow : Window
             actions.IsEnabled = true;
             launchEditor.IsEnabled = true;
             launchTools.IsEnabled = true;
+            sandboxSetup.IsEnabled = true;
             wizardNavigation.IsEnabled = true;
             progress.IsVisible = false;
             copyProgress.IsVisible = false;
@@ -1677,6 +1722,8 @@ internal sealed class ManagerWindow : Window
         wizardStep = step;
         launchEditor.IsVisible = editorInstalled && step == 3;
         launchTools.IsVisible = toolsInstalled && step == 3;
+        sandboxSetup.IsVisible =
+            LinuxSandboxSetup.Recommended && sandboxApplicationInstalled && step == 3;
         wizardHeading.Text = step switch
         {
             0 => T("1. Choose workloads"),
@@ -1694,6 +1741,9 @@ internal sealed class ManagerWindow : Window
             ),
             2 => T(
                 "Continue to review changes, storage and licenses. Use Back to change workloads or the source."
+            ),
+            _ when sandboxSetup.IsVisible => T(
+                "Your selected packages are installed. Enable application sandbox permissions before opening VS Code or AdvantageScope. This step asks for administrator authorization."
             ),
             _ => T(
                 "Your selected packages are installed. You can use the retained manager for updates and maintenance."

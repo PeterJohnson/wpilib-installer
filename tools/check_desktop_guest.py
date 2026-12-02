@@ -183,6 +183,10 @@ def main(shared):
         verify(root, initial, expected)
         shutil.rmtree(download);(usb/'baseline.zip').unlink();app=root/'wpilib-manager'
         invoke('installed-startup')
+        if real:
+            from check_linux_sandbox_guest import check as check_sandbox
+            invoke('sandbox-review', 'linux-sandbox-setup')
+            result['checks'].append(check_sandbox(app, root, shared, backend, probe_env))
         invoke('cached-verification','verify',gui=False)
         found=invoke('discover-updates','check-updates','--bundle',usb/'candidate.zip',gui=False)
         assert {p['id'] for p in found['updates']} == {n for n in inventory(root) if initial[n]['version'] != current[n]['version']}

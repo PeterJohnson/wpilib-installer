@@ -18,6 +18,7 @@ public sealed class Request
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
     public bool ConfirmRecovery { get; set; }
+    public bool ConfirmLinuxSandboxSetup { get; set; }
     public bool ConfirmManagerUpdate { get; set; }
     public List<string> CloseApplications { get; set; } = [];
     public string? NetworkSettingsPath { get; set; }
@@ -95,6 +96,9 @@ public sealed class Request
                 case "--cached":
                     r.Cached = true;
                     break;
+                case "--confirm-linux-sandbox-setup":
+                    r.ConfirmLinuxSandboxSetup = true;
+                    break;
                 case "--confirm-recovery":
                     r.ConfirmRecovery = true;
                     break;
@@ -147,6 +151,7 @@ public sealed class Request
                     && !r.Cached
                     && !r.AcceptLicenses
                     && r.CloseApplications.Count == 0
+                    && !r.ConfirmLinuxSandboxSetup
                     && !r.ConfirmRecovery
                     && !r.ConfirmManagerUpdate
                     && !r.ConfirmCacheCleanup,
@@ -292,7 +297,8 @@ public static class Installation
                             or "clean-cache"
                             or "recover"
                             or "prepare-manager-update"
-                            or "update-manager",
+                            or "update-manager"
+                            or "apply-linux-sandbox-policy",
             "--expected-plan requires a modifying operation"
         );
         Archive.Require(
@@ -315,6 +321,45 @@ public static class Installation
         var root = Path.GetFullPath(request.Root);
         var parent = Path.GetDirectoryName(root)
             ?? throw new IOException("Invalid installation root");
+        Archive.Require(
+            !request.ConfirmLinuxSandboxSetup || command == "apply-linux-sandbox-policy",
+            "Sandbox setup approval requires the sandbox setup operation"
+        );
+        // The privileged entry is deliberately read-only toward the installation:
+        // no lease/cache/directory/Qt operations may run as administrator here.
+        if (command is "linux-sandbox-setup" or "apply-linux-sandbox-policy")
+        {
+            Archive.Require(
+                request.Packages.Count == 0
+                    && request.Assets.Count == 0
+                    && request.Profile is null
+                    && request.Bundle is null
+                    && !request.Online
+                    && !request.Cached
+                    && !request.AcceptLicenses
+                    && !request.ConfirmRecovery
+                    && !request.ConfirmCacheCleanup
+                    && !request.ConfirmManagerUpdate,
+                "Sandbox setup uses only committed local inventory"
+            );
+            OperationJournal.Guard(root);
+            var localState = InstallationState.Read(
+                RecoveryFiles.Under(root, ".wpilib-manager.json")
+            );
+            Archive.Require(
+                JsonNode.DeepEquals(localState["binding"], Binding(source)),
+                "Installation belongs to a different bootstrap trust/scope"
+            );
+            var localPackages = InstalledRecords(localState, Files.Inventory(root));
+            return command == "linux-sandbox-setup"
+                ? LinuxSandboxSetup.Plan(root, localPackages)
+                : await LinuxSandboxSetup.Apply(
+                    root,
+                    localPackages,
+                    request.ExpectedPlan,
+                    request.ConfirmLinuxSandboxSetup
+                );
+        }
         Directory.CreateDirectory(parent);
         Archive.Require(Path.GetFileName(root).Length > 0, "Invalid installation root");
         using var gate = new InstallationLease(root);

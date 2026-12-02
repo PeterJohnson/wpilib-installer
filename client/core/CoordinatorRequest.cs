@@ -18,6 +18,10 @@ internal static class CoordinatorRequest
         // This option belongs only to previews. Do not silently discard an
         // invalid CLI option when selecting fields for the mutation handoff.
         Archive.Require(request.Operation is null, "--operation requires --command plan");
+        Archive.Require(
+            !request.ConfirmLinuxSandboxSetup,
+            "Sandbox setup approval requires the sandbox setup operation"
+        );
         return new JsonObject
         {
             ["command"] = request.Command,

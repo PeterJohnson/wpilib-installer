@@ -118,6 +118,15 @@ def launch_arguments(args):
 
 def check_report(report, cancel_on=None, contrast=None):
     """The GUI reports operation failures in JSON even when its process exits 0."""
+    sandbox = report.with_suffix('.sandbox-review-ui.json')
+    if sandbox.exists():
+        review = json.loads(sandbox.read_text())
+        if not review['footer_visible'] or review['authorization_requested']:
+            raise ValueError('Sandbox review clipped its actions or requested authorization in report mode')
+        if not review['keyboard_accessibility']:
+            raise ValueError('Sandbox review keyboard traversal was not checked')
+        for suffix in ('.sandbox-review.png', '.sandbox-review-compact.png'):
+            require_file(report.with_suffix(suffix))
     for phase in ('startup', 'final', 'compact', 'compact-details'):
         path = report if phase == 'final' else report.with_suffix(f'.{phase}.json')
         value = json.loads(path.read_text())
@@ -163,6 +172,7 @@ def main(argv=None):
         if report:
             report.parent.mkdir(parents=True, exist_ok=True)
             # Stale evidence must not turn a failed launch into a passing check.
+            report.with_suffix('.sandbox-review-ui.json').unlink(missing_ok=True)
             for phase in ('startup', 'final', 'compact', 'compact-details'):
                 path = report if phase == 'final' else report.with_suffix(f'.{phase}.json')
                 path.unlink(missing_ok=True)

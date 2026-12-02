@@ -4,6 +4,7 @@ using Wpilib.Installer;
 if (args.FirstOrDefault() == "--linux-sandbox-tests")
 {
     LinuxSandboxPolicyTests.Run(args.Length == 2 ? args[1] : null);
+    await LinuxSandboxSetupTests.Run();
     return;
 }
 if (args.FirstOrDefault() == "--manager-update-probe")

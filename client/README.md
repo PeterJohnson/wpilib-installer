@@ -35,14 +35,28 @@ and projects remain outside the package payloads. The WPILib extension discovers
 installed tools through the retained manager, so its tool picker uses these same
 verified launch commands.
 
-On Linux, `--command linux-sandbox-policy --root PATH` prepares a JSON review
-document from verified installed VS Code/AdvantageScope executables. It contains
-an AppArmor policy for those exact paths, a hash and a suggested administrator-owned
-filename. It does not write or load host policy. Administrator activation and the
-guided setup flow remain separate work; this command alone does not establish
-pristine-host sandbox acceptance. The policy follows the
+On Linux systems that restrict unprivileged user namespaces, the completion step
+and installed-package view offer **Enable application sandbox…** for installed
+VS Code and AdvantageScope. The review lists exact executable paths and the
+AppArmor policy, then asks the system's polkit agent for administrator authorization.
+The installer never asks for or handles the administrator password.
+
+`--command linux-sandbox-setup --root PATH` produces the same review. Its
+`plan_id` and `--confirm-linux-sandbox-setup` are required by the privileged
+`apply-linux-sandbox-policy` command. The helper validates the current installed
+executables, rejects unfamiliar or unsafe policy files, compiles the policy,
+publishes it atomically, loads it and verifies the kernel's loaded profile list.
+A failed load leaves a valid policy for a newly reviewed retry. Previously approved
+exact paths remain configured for updates and reinstalls; global AppArmor and
+user-namespace restrictions are unchanged. An administrator can manage these
+policies in `/etc/apparmor.d/wpilib-*`.
+
+The read-only `linux-sandbox-policy` command remains available for administrator
+inspection. The policy follows the
 [Chromium application-specific user-namespace approach](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).
 Paths are escaped as literals, including AppArmor wildcard/variable syntax.
+Interactive polkit authentication and pristine-host application acceptance must
+be recorded separately from policy-generation and managed UI checks.
 
 Before changing installed packages, the manager checks for running executables
 owned by the affected components and rechecks immediately before Qt starts.
