@@ -11,6 +11,7 @@ namespace Wpilib.Installer;
 internal static partial class ManagerUpdates
 {
     const long MaximumArchive = 1024L * 1024 * 1024;
+    const long MaximumSource = 8L * 1024 * 1024 * 1024;
 
     internal static string Entrypoint(string target) =>
         target switch
@@ -107,6 +108,18 @@ internal static partial class ManagerUpdates
         {
             names.Add("macos_signing", "macos-signing.json");
         }
+        if (artifacts.ContainsKey("manager_source"))
+        {
+            names.Add("manager_source", "manager-source.tar");
+        }
+        if (artifacts.ContainsKey("source_inputs"))
+        {
+            Archive.Require(
+                artifacts.ContainsKey("manager_source"),
+                "Manager source inputs require the build source archive"
+            );
+            names.Add("source_inputs", "manager-sources.zip");
+        }
         Archive.Require(artifacts.Count == names.Count, "Unexpected manager release artifacts");
         string archiveHash = Files.Text(artifacts["application"]!["sha256"]);
         Hash(archiveHash);
@@ -120,7 +133,11 @@ internal static partial class ManagerUpdates
                     && Files.Text(record["path"]) == prefix + filename
                     && record["size"]!.GetValue<long>() > 0
                     && record["size"]!.GetValue<long>()
-                        <= (name == "application" ? MaximumArchive : Storage.Limit),
+                        <= (
+                            name == "application" ? MaximumArchive
+                            : name is "manager_source" or "source_inputs" ? MaximumSource
+                            : Storage.Limit
+                        ),
                 "Invalid manager release artifact"
             );
             Hash(Files.Text(record["sha256"]));

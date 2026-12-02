@@ -57,6 +57,62 @@ class ManagerPublicationTests(unittest.TestCase):
         return prepare(self.source, self.artifact, self.acceptance,
                        sequence=kwargs.get('sequence', 1), version='1.0.0', revision=self.revision)
 
+    def source_inputs(self):
+        snapshot = self.assets / 'manager-source.tar'
+        snapshot.write_bytes(b'captured source fixture')
+        self.provenance['subject'].append({'name': snapshot.name, 'digest': {'sha256': digest(snapshot)}})
+        (self.assets / 'manager-provenance.json').write_bytes(canonical(self.provenance))
+        contents = {'manager/source.tar': snapshot.read_bytes(),
+                    'evidence/manager-provenance.json': (self.assets / 'manager-provenance.json').read_bytes(),
+                    'evidence/manager-sbom.cdx.json': (self.assets / 'manager-sbom.cdx.json').read_bytes(),
+                    'upstream/source.tar.xz': b'upstream source fixture'}
+        manifest = {'schema': 1, 'target': self.source['target'], 'complete': False,
+                    'manager_source': self.provenance['predicate']['buildDefinition']['externalParameters']['source'],
+                    'application_sha256': digest(self.zip),
+                    'files': {name: {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)}
+                              for name, data in contents.items()}}
+        inputs = self.assets / 'manager-sources.zip'
+        with zipfile.ZipFile(inputs, 'w') as archive:
+            for name, data in contents.items():
+                archive.writestr(name, data)
+            archive.writestr('manifest.json', canonical(manifest))
+        return contents, manifest
+
+    def test_source_artifacts_are_authenticated_and_replicated_with_the_application(self):
+        self.source_inputs()
+        stores = [MemoryStore(), MemoryStore()]
+        generation = self.root / 'source-publication'
+        frozen = FrozenPublication(generation, *stores, ['primary', 'backup'])
+        frozen.seal(publish(self.source, frozen, self.keys, self.artifact, self.acceptance,
+                            sequence=1, version='1.0.0', revision=self.revision, initialize=True))
+        publish_generation(generation, stores, ['primary', 'backup'])
+        release = origin_state(stores[0], self.source['client_updates'])[3]
+        for name, filename in (('manager_source', 'manager-source.tar'), ('source_inputs', 'manager-sources.zip')):
+            record = release['artifacts'][name]
+            self.assertEqual(stores[0].get(record['path']).data, (self.assets / filename).read_bytes())
+            self.assertEqual(record['sha256'], digest(self.assets / filename))
+        self.assertEqual(stores[0].objects, stores[1].objects)
+        renew(self.source, stores[0], self.keys)
+        self.assertEqual(origin_state(stores[0], self.source['client_updates'])[3], release)
+
+    def test_source_input_substitution_missing_members_and_tamper_are_rejected(self):
+        contents, manifest = self.source_inputs()
+        inputs = self.assets / 'manager-sources.zip'
+        for change in ('application', 'bytes', 'extra'):
+            with self.subTest(change=change):
+                candidate, data = copy.deepcopy(manifest), dict(contents)
+                if change == 'application': candidate['application_sha256'] = '0' * 64
+                if change == 'bytes': data['upstream/source.tar.xz'] = b'changed'
+                if change == 'extra': data['unrecorded'] = b'extra'
+                with zipfile.ZipFile(inputs, 'w') as archive:
+                    for name, value in data.items(): archive.writestr(name, value)
+                    archive.writestr('manifest.json', canonical(candidate))
+                with self.assertRaises(ValueError): self.prepare()
+        inputs.unlink()
+        (self.assets / 'manager-source.tar').write_bytes(b'changed source')
+        with self.assertRaisesRegex(ValueError, 'source archive differs'):
+            self.prepare()
+
     def test_exact_bytes_are_replicated_before_signed_discovery(self):
         stores = [MemoryStore(), MemoryStore()]
         generation = self.root / 'generation'

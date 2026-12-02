@@ -58,7 +58,7 @@ class ManagerUpdateClientTests(unittest.TestCase):
         self.cache = self.root / 'cache'
         self.attempt = 0
 
-    def publish(self, sequence=1, *, initialize=False, **options):
+    def publish(self, sequence=1, *, initialize=False, source_artifacts=False, **options):
         archive = self.root / ('manager-' + str(sequence) + '.zip')
         main = entrypoint(self.source['target'])
         executable = ('inert manager fixture ' + str(sequence)).encode()
@@ -72,6 +72,7 @@ class ManagerUpdateClientTests(unittest.TestCase):
         for name, filename in [('application', 'manager-application.zip'), ('bootstrap', 'bootstrap.json'),
                                ('provenance', 'manager-provenance.json'), ('sbom', 'manager-sbom.cdx.json'),
                                ('acceptance', 'acceptance.json'),
+                               *([('manager_source', 'manager-source.tar'), ('source_inputs', 'manager-sources.zip')] if source_artifacts else []),
                                *([('macos_signing', 'macos-signing.json')] if self.source['target'].startswith('macos-') else [])]:
             data = archive.read_bytes() if name == 'application' else b'{}'
             files[prefix + filename] = data
@@ -100,6 +101,11 @@ class ManagerUpdateClientTests(unittest.TestCase):
             return json.loads(result.stdout)
         self.assertFalse(destination.exists(), result.stderr)
         return result.stderr
+
+    def test_signed_source_artifacts_do_not_expand_the_updater_download(self):
+        release = self.publish(initialize=True, source_artifacts=True)
+        self.assertEqual(self.probe()['sequence'], release['sequence'])
+        self.assertFalse(any(path.endswith(('manager-source.tar', 'manager-sources.zip')) for path in self.requests))
 
     def test_real_signature_download_and_cache_reverification(self):
         release = self.publish(initialize=True)

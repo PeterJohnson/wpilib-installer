@@ -14,6 +14,7 @@ import zipfile
 from .common import canonical, digest, safe_path
 from .publication_storage import content_info
 from .registry_updates import validate_source
+from .manager_sources import source_artifacts
 from .tuf_repository import origin_state, publish_catalog
 
 SUPPORTED = {'linux-x64', 'windows-x64', 'macos-x64', 'macos-arm64'}
@@ -120,6 +121,7 @@ def prepare(source, artifact, acceptance, *, sequence, version, revision):
             raise ValueError('Production macOS delivery requires the final Developer ID/notarized artifact')
         paths['macos_signing'] = path
         signing = 'developer-id-notarized'
+    paths.update(source_artifacts(assets, identity, subjects, archive, source['target']))
     prefix = f'releases/{sequence}/{digest(archive)}'
     files = {prefix + '/' + path.name: path for path in paths.values()}
     acceptance_bytes = canonical(acceptance)

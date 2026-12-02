@@ -118,6 +118,32 @@ static class ManagerUpdateTests
             }
             var release = Release();
             ManagerUpdates.Validate(source, release, release.DeepClone());
+            var sourceArtifacts = release["artifacts"]!.AsObject();
+            foreach (
+                var (key, file) in new[]
+                {
+                    ("manager_source", "manager-source.tar"),
+                    ("source_inputs", "manager-sources.zip"),
+                }
+            )
+            {
+                var record = sourceArtifacts["application"]!.DeepClone().AsObject();
+                record["path"] = Files
+                    .Text(record["path"])
+                    .Replace("manager-application.zip", file);
+                record["size"] = 2L * 1024 * 1024 * 1024;
+                sourceArtifacts[key] = record;
+            }
+            ManagerUpdates.Validate(source, release);
+            var unboundSources = release.DeepClone().AsObject();
+            unboundSources["artifacts"]!.AsObject().Remove("manager_source");
+            Reject(() => ManagerUpdates.Validate(source, unboundSources), "unbound source inputs");
+            var oversizedSources = release.DeepClone().AsObject();
+            oversizedSources["artifacts"]!["source_inputs"]!["size"] = 8L * 1024 * 1024 * 1024 + 1;
+            Reject(
+                () => ManagerUpdates.Validate(source, oversizedSources),
+                "oversized source inputs"
+            );
             foreach (
                 var (name, value) in new[]
                 {

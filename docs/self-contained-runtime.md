@@ -133,8 +133,10 @@ supplier build environment or absence of additional supplier patches.
 
 The resulting manifest hashes every retained input and remains explicitly
 incomplete. Native transitive attribution, .NET/NuGet source and relinking
-coverage, supplier modifications, and authenticated source publication still
-require closure. The assembler supports all four targets. Only the Linux source
+coverage, supplier modifications, and live source delivery still require closure.
+The [manager publisher](../deployment/manager-delivery.md) can authenticate and
+replicate the exact snapshot and source-input ZIP alongside the application.
+The assembler supports all four targets. Only the Linux source
 kit has been assembled against a real native build so far; the other target paths
 have fixture coverage. A source kit is neither license clearance nor a substitute
 for platform release acceptance. Omit `--runtime` and `--ubuntu-sources` for

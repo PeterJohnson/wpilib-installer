@@ -13,6 +13,9 @@ artifact containing:
 
 - `manager-application.zip`, unchanged after platform signing and notarization;
 - `assets/bootstrap.json`, `manager-provenance.json`, and `manager-sbom.cdx.json`;
+- `assets/manager-source.tar` when named by the build provenance (all new clean
+  builds retain it), and optionally `assets/manager-sources.zip` produced by
+  `tools/prepare_manager_sources.py` for that exact build;
 - `assets/macos-signing.json` for macOS, recording accepted worker, private app and
   outer app notarization and the final ZIP hash;
 - `acceptance.json`, with passing named native checks, target and exact public
@@ -27,6 +30,16 @@ that Authenticode is deferred. Local provenance and a JSON acceptance report are
 not independently trusted attestations: the protected caller must validate their
 producing jobs and artifact provenance before invoking publication. These checks
 do not waive source/license obligations or manual release approval.
+
+Source artifacts are immutable release objects with authenticated hashes and
+lengths in the same manager catalog. The source-input ZIP must retain the exact
+manager source snapshot, provenance and BOM, match the application/target/source
+identity, and pass every manifest file hash and size check before publication.
+Both replicas receive identical bytes before discovery advances. Source artifacts
+have an independent 8 GiB bound; the updater validates their catalog records but
+downloads only the application it needs. The input manifest's completeness and
+remaining-work declarations are preserved: publishing collected source inputs is
+not a declaration that all source/license obligations are closed.
 
 Renewal verifies each immutable artifact's recorded SHA-256 and length through
 the same origin checksum contract used after upload (R2 object metadata and
