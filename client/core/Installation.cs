@@ -733,12 +733,9 @@ public static class Installation
                 state is not null || command == "install",
                 "Install packages before maintenance"
             );
-            Archive.Require(
-                state is not null
-                    || !Directory.Exists(root)
-                    || !Directory.EnumerateFileSystemEntries(root).Any(),
-                "Fresh installation needs an empty directory"
-            );
+            // Unrelated user files can survive a legacy removal or rollback.
+            // RequireFresh rejects installer state; Check below rejects every
+            // payload collision before Qt runs, including after staging.
             using var planningTimer = new OperationTiming(log, "planning");
             var before = InstalledRecords(state, installed);
             var selected = new HashSet<string>(request.Packages, StringComparer.Ordinal);
@@ -1340,10 +1337,16 @@ public static class Installation
     {
         var worker = Path.Combine(
             Path.GetDirectoryName(root)!,
-            "." + Path.GetFileName(root) + ".qt-worker"
+            "." + Path.GetFileName(root) + ".operation",
+            "qt-worker"
         );
+        // Keep abandoned worker files with their journal. Recovery retires the
+        // whole journal, preserving evidence without blocking the next operation.
+        RecoveryFiles.Directory(Path.GetDirectoryName(worker)!);
         Archive.Require(
-            !Directory.Exists(worker) && !File.Exists(worker),
+            RecoveryFiles.Attributes(worker) is null
+                && !Directory.Exists(worker)
+                && !File.Exists(worker),
             "Private Qt workspace already exists; an interrupted operation may need cleanup"
         );
         if (OperatingSystem.IsWindows())
@@ -1434,11 +1437,10 @@ public static class Installation
                     log(line);
                 }
             }
-            await Task.WhenAll(
-                Drain(process.StandardOutput),
-                Drain(process.StandardError),
-                process.WaitForExitAsync()
-            );
+            var output = Drain(process.StandardOutput);
+            var errors = Drain(process.StandardError);
+            OperationJournal.WorkerStarted?.Invoke(process);
+            await Task.WhenAll(output, errors, process.WaitForExitAsync());
             Archive.Require(
                 process.ExitCode == 0,
                 "Qt operation failed; previous bundle cache retained. Inspect the installation before retrying."

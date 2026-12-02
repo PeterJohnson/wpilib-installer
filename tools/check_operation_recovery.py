@@ -97,10 +97,17 @@ def check(a):
         if os.name != 'nt':
             return None
         import uuid
-        intent = json.loads((root.parent / ('.' + root.name + '.operation') / 'intent.json').read_text())['body']
-        assert intent['proof_version'] == 7 and Path(intent['root']) == root
-        record = intent['before_registration']
-        assert record['hive'] == 'HKCU' and record['view'] == 64
+        intent_path = root.parent / ('.' + root.name + '.operation') / 'intent.json'
+        if intent_path.is_file():
+            intent = json.loads(intent_path.read_text())['body']
+            assert intent['proof_version'] == 9 and Path(intent['root']) == root
+            record = intent['before_registration']
+            assert record['hive'] == 'HKCU' and record['view'] == 64
+        else:
+            identity = subprocess.run([dotnet, str(tests), '--recovery-registration-identity', str(root)],
+                                      check=True, capture_output=True, text=True, timeout=30)
+            record = json.loads(identity.stdout)
+            assert record['all_users'] is False, record
         product = '{' + str(uuid.UUID(record['product_uuid'])) + '}'
         return r'Software\Microsoft\Windows\CurrentVersion\Uninstall' + '\\' + product
 
@@ -308,6 +315,7 @@ def check(a):
             ('install', 'completed'), ('install', 'saved-application'),
             ('update', 'prepared'), ('update', 'started'), ('update', 'completed'),
             ('remove', 'completed'), ('uninstall', 'state-saved'),
+            *[(operation, 'qt-partial') for operation in ('install', 'update', 'remove', 'uninstall')],
         ]
         if os.name == 'nt':
             scenarios += [('install', 'registration-' + name) for name in
@@ -367,12 +375,41 @@ def check(a):
             assert status['pending']
             registration = registration_path(root)
             invoke(app, root, ['--command', 'list'], label + '-guard', expect=False)
-            if checkpoint == 'worker-unrecorded':
-                assert not status['can_recover']
-                invoke(app, root, ['--command', 'recover', '--expected-plan', status['plan_id'],
-                                  '--confirm-recovery'], label + '-blocked', expect=False)
-                assert not (root / '.wpilib-manager.json').exists()
-                assert root.exists(), 'Unrecorded worker scenario did not mutate the target'
+            if checkpoint in ('worker-unrecorded', 'qt-partial'):
+                assert status['can_recover'] and status['action'] == 'rollback' and not status['can_finish'], status
+                if checkpoint == 'qt-partial':
+                    partial = json.loads(marker.with_suffix('.partial.json').read_text())
+                    assert partial['worker_was_running'] and partial['worker_exit_code'] != 0, partial
+                    report.setdefault('partial_qt_mutations', []).append({'operation': operation, **partial})
+                user = root / 'user-project.txt'
+                root.mkdir(exist_ok=True)
+                user.write_text('Unowned work created after interruption', encoding='utf-8')
+                status = invoke(app, root, ['--command', 'recovery-status'], label + '-review')
+                if operation == 'install' and not a.managed_recovery:
+                    review(app, root, work / (label + '-review.json'))
+                invoke(app, root, ['--command', 'recover', '--expected-plan', status['plan_id']], label + '-no-consent', expect=False)
+                invoke(app, root, ['--command', 'recover', '--expected-plan', 'stale', '--confirm-recovery'], label + '-stale', expect=False)
+                result = invoke(app, root, ['--command', 'recover', '--expected-plan', status['plan_id'], '--confirm-recovery'], label + '-rollback')
+                assert result['action'] == 'rollback' and result['recovered'], result
+                archive = Path(result['recovery_archive'])
+                assert archive.parent == root.parent and archive.is_dir(), result
+                assert (archive / 'snapshot.json').is_file() and list(archive.glob('rollback-*/snapshot.json'))
+                assert user.read_text() == 'Unowned work created after interruption'
+                assert not invoke(app, root, ['--command', 'recovery-status'], label + '-clear')['pending']
+                if before is None:
+                    assert not (root / '.wpilib-manager.json').exists()
+                    assert invoke(app, root, ['--command', 'list'], label + '-empty')['inventory'] == {}
+                    invoke(app, root, ['--command', 'install', '--bundle', str(a.baseline.resolve()), '--profile', 'cpp', '--accept-licenses'], label + '-retry-install')
+                else:
+                    assert verify_payloads(root) == before, 'Rollback did not restore original manager state and payloads'
+                retained = executable(root)
+                assert retained.is_file()
+                invoke(retained, root, ['--command', 'list'], label + '-retained-list')
+                invoke(retained, root, ['--command', 'uninstall', '--accept-licenses'], label + '-retained-uninstall')
+                assert not verify_payloads(root)['packages'] and user.read_text() == 'Unowned work created after interruption'
+                # A fresh retry reserves a new identity after rollback removes
+                # the old key. Decode only this fixture's committed Qt settings.
+                registration = registration_path(root)
             else:
                 assert status['can_recover']
                 if checkpoint == 'started':
@@ -421,7 +458,7 @@ def check(a):
                         maintenance_entries(root, registration, empty=True)
             report['checks'].append({'name': label, 'passed': True,
                                      'recovery_action': status['action']})
-            cleanup_registration(root, registration, published=checkpoint != 'worker-unrecorded')
+            cleanup_registration(root, registration, published=True)
             shutil.rmtree(data)  # Only this successful scenario's disposable files.
         report['status'] = 'passed'
     finally:

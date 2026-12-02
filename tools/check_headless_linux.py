@@ -81,8 +81,8 @@ def check(a):
             for path in re.findall(r'calling init: (\S+)', loader_output):
                 assert not Path(path).name.startswith(('libLLVM', 'libGL.', 'libGLX', 'libEGL', 'libgbm')), path
                 if Path(path).name not in LINUX_BASE:
-                    assert ('/.installation.qt-worker/runtime/lib/' in path or path.startswith('/tmp/wpilib-csharp-app-')), path
-                    if '/.installation.qt-worker/runtime/lib/' in path: private.append(path)
+                    assert ('/.installation.operation/qt-worker/runtime/lib/' in path or path.startswith('/tmp/wpilib-csharp-app-')), path
+                    if '/.installation.operation/qt-worker/runtime/lib/' in path: private.append(path)
                 loaded.add(Path(path).name)
             assert bool(private) == worker, (name, private)
             value = json.loads(result.stdout)
@@ -100,7 +100,7 @@ def check(a):
             limited = subprocess.run([
                 *base, '--tmpfs', f'/small:uid={uid},gid={gid},size=32m', image,
                 '/bin/sh', '-c',
-                '"$@"; result=$?; test ! -e /small/installation && test ! -e /small/.installation.qt-worker || exit 125; exit "$result"',
+                '"$@"; result=$?; test ! -e /small/installation && test ! -e /small/.installation.operation/qt-worker || exit 125; exit "$result"',
                 'check', *args], capture_output=True, text=True, timeout=300)
             (case / f'low-space-{command}.log').write_text(limited.stdout + '\n' + limited.stderr)
             value = json.loads(limited.stdout)

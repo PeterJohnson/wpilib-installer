@@ -161,6 +161,7 @@ internal static class RecoveryFiles
         ".dat",
         "installer.dat",
         "network.xml",
+        "InstallationLog.txt",
     ];
 
     public static string QtFingerprint(string root, CancellationToken token = default) =>

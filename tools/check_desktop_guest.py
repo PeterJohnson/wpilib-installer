@@ -158,10 +158,10 @@ def main(shared):
                 for library in paths:
                     if is_worker:
                         if Path(library).name not in BASE:
-                            assert '/.installation.qt-worker/runtime/lib/' in library, (label,library)
+                            assert '/.installation.operation/qt-worker/runtime/lib/' in library, (label,library)
                         worker_libs.add(library)
                     else:
-                        assert '/.installation.qt-worker/' not in library, (label,library)
+                        assert '/.installation.operation/qt-worker/' not in library, (label,library)
                         if '/wpilib-csharp-app-' in library and '/x11-compat/' in library:
                             assert backend == 'x11' and Path(library).name in ['libxcb-xkb.so.1','libxkbcommon.so.0','libxkbcommon-x11.so.0'], (label,library)
                         elif '/wpilib-csharp-app-' in library:

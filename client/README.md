@@ -63,10 +63,15 @@ blocks normal operations after coordinator termination. Use **Recover interrupte
 operation…** in the GUI, or inspect it with `--command recovery-status --root PATH`.
 A verified preparation can be cleared; a verified completed Qt operation can finish
 saving staged maintenance files and manager state without fetching packages.
+After partial Qt mutation, reviewed rollback restores the verified pre-operation
+files, metadata and owned Windows registration. It first preserves interrupted
+versions in a sibling `.operation.recovered-<id>` archive and keeps unrelated user
+files. Recovery asks before closing affected applications; refusal leaves them running.
 CLI recovery requires `--command recover --root PATH --expected-plan PLAN_ID
---confirm-recovery`, using the exact identity from the status review. Changed,
-corrupt or unproven evidence remains blocked. Partial mutation repair, power-loss
-qualification and Windows replacement/reboot behavior remain
+--confirm-recovery`, using the exact identity from the status review. Application
+shutdown uses the reviewed `--close-application` tokens. Corrupt backups, unsupported
+journal versions and changes after review remain blocked. Power-loss qualification
+and Windows replacement/reboot behavior remain
 [release work](../docs/operation-recovery.md).
 
 For packages with separately supplied upstream archives, add repeated `--asset PATH`

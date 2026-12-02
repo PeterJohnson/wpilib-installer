@@ -20,9 +20,9 @@ internal sealed partial class OperationJournal : IDisposable
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Version 8 adds reviewed restoration and canonical native security descriptors.
+    // Version 9 binds reviewed restoration, canonical security and the Qt log preimage.
     // Earlier pending journals remain preserved for repair.
-    const int ProofVersion = 8;
+    const int ProofVersion = 9;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -35,6 +35,7 @@ internal sealed partial class OperationJournal : IDisposable
     // Tests can terminate a managed coordinator at real transaction boundaries.
     // The delivered application exposes no flag/environment variable for this hook.
     internal static Action<string>? Checkpoint { get; set; }
+    internal static Action<System.Diagnostics.Process>? WorkerStarted { get; set; }
 
     OperationJournal(
         string root,

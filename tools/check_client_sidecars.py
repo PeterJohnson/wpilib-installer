@@ -225,7 +225,7 @@ def main():
             args += ['--isolation', 'test-application-firewall']
         else:
             context = windows_firewall([app_path(a.work / 'download'), app_path(a.work / 'installation'),
-                                       a.work / '.installation.qt-worker/engine.exe', a.work / 'installation/.wpilib-engine.exe'], all_outbound=True)
+                                       a.work / '.installation.operation/qt-worker/engine.exe', a.work / 'installation/.wpilib-engine.exe'], all_outbound=True)
             args += ['--isolation', 'all-outbound-firewall']
     else:
         raise ValueError('Unsupported platform')

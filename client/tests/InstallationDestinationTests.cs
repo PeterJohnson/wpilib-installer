@@ -146,6 +146,36 @@ internal static class InstallationDestinationTests
             Require(File.ReadAllText(original) == "legacy bytes", "Legacy files changed");
             Directory.Delete(Path.Combine(root, "installUtils"), true);
             await List(root);
+            foreach (
+                string privateName in new[]
+                {
+                    ".wpilib-engine.ini",
+                    ".wpilib-manager.json",
+                    ".dat",
+                    "network.xml",
+                    "installerResources",
+                    "wpilib-manager",
+                    "WPILibManager.exe",
+                    "WPILib Manager.app",
+                }
+            )
+            {
+                string path = Path.Combine(root, privateName);
+                File.WriteAllText(path, "preserve unowned installer state");
+                try
+                {
+                    InstallationDestination.RequireFresh(root);
+                    throw new Exception(
+                        "Existing private installer state was accepted: " + privateName
+                    );
+                }
+                catch (ExistingInstallationException) { }
+                Require(
+                    File.ReadAllText(path) == "preserve unowned installer state",
+                    "Fresh-root check changed private state"
+                );
+                File.Delete(path);
+            }
             // A legacy payload appearing after a review must also block apply.
             Directory.CreateDirectory(Path.Combine(root, "jdk"));
             try

@@ -111,12 +111,15 @@ internal sealed partial class OperationJournal
                 Files.Text(intent["snapshot_sha256"])
             ),
             ["registration"] = RollbackRegistration(),
-            ["running_applications"] = RunningApplications.Describe(
-                root,
-                RollbackPackages(),
-                new JsonObject(),
-                Selected
-            ),
+            ["running_applications"] = Directory.Exists(root)
+                ? new JsonArray(
+                    RunningApplications
+                        .Describe(root, RollbackPackages(), new JsonObject(), Selected)
+                        .OrderBy(entry => entry!["pid"]!.GetValue<int>())
+                        .Select(entry => entry!.DeepClone())
+                        .ToArray()
+                )
+                : new JsonArray(),
         };
     }
 
@@ -153,15 +156,16 @@ internal sealed partial class OperationJournal
             "Installation changed after rollback review"
         );
         DiskSpace.RequireEnough(RollbackStorage(reviewed));
-        await RunningApplications.CloseApproved(
-            root,
-            RollbackPackages(),
-            new JsonObject(),
-            Selected,
-            closeApplications,
-            log,
-            control.Token
-        );
+        if (Directory.Exists(root))
+            await RunningApplications.CloseApproved(
+                root,
+                RollbackPackages(),
+                new JsonObject(),
+                Selected,
+                closeApplications,
+                log,
+                control.Token
+            );
         log("Preserving interrupted files before restoring the original installation…");
         string attempt = "rollback-" + Guid.NewGuid().ToString("N");
         string preservation = FilePath(attempt);
@@ -184,7 +188,8 @@ internal sealed partial class OperationJournal
             RecoveryFiles.Under(preservation, "registration.json"),
             registrationBytes
         );
-        RunningApplications.RequireClosed(root, RollbackPackages(), new JsonObject(), Selected);
+        if (Directory.Exists(root))
+            RunningApplications.RequireClosed(root, RollbackPackages(), new JsonObject(), Selected);
         control.BeginApply();
         control.Stage(OperationStage.SavingInstallation);
         Save(

@@ -165,8 +165,8 @@ non-following directory/link metadata primitives, snapshots, bounded Qt settings
 maintenance entry arguments and journal contracts. The
 structure checks can also run locally with `--recovery-structure-tests`. They
 exercise restoration of directory/link metadata, dangling links and preservation
-of unrelated children and live link targets; this primitive is not a complete
-interrupted-operation rollback. Windows
+of unrelated children and live link targets; the integrated journal tests also exercise reviewed rollback and restart after
+interrupted restoration. Windows
 also captures actual typed uninstall-registration values and security with owned
 fixture keys; use `--recovery-registration-tests` for only those contracts. Other
 platforms check its identity/cancellation/platform guards. Windows journal contracts
@@ -303,7 +303,10 @@ application exposes no fault injection switch. Recovery and subsequent retained
 maintenance use the packaged native app. `--managed-recovery` is a faster local
 iteration option and does not establish packaged acceptance. The native matrix
 runs the packaged mode on every target. These are process-termination checks;
-reboot, partial Qt rollback and storage-fault acceptance remain separate.
+the harness also terminates the actual Qt worker after an observed owned-file
+change during install, update, removal and uninstall. It requires verified rollback,
+preserved user files, retry and retained maintenance. Reboot and storage-fault
+acceptance remain separate.
 
 The core contracts also accept `--mac-metadata-tests` for focused signed-attribute
 validation. On macOS they exercise the real native API, including empty, missing

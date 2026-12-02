@@ -436,7 +436,7 @@ def main():
     elif os.name == 'nt':
         w = a.work.resolve()
         programs = [app_path(w / 'download'), app_path(w / 'installation'),
-                    w / '.installation.qt-worker/engine.exe', w / 'installation/.wpilib-engine.exe']
+                    w / '.installation.operation/qt-worker/engine.exe', w / 'installation/.wpilib-engine.exe']
         if os.environ.get('GITHUB_ACTIONS') == 'true':
             # Keep runner heartbeats reachable while denying every test executable,
             # including private coordinator copies whose paths are generated at launch.

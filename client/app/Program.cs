@@ -1165,11 +1165,14 @@ internal sealed class ManagerWindow : Window
                 req.Cached = false;
                 req.ExpectedPlan = Files.Text(plan["plan_id"]);
                 req.ConfirmRecovery = true;
+                req.CloseApplications = review.CloseApplications;
                 result = await Execute(req);
                 InvalidateCatalog();
-                status.Text = T(
-                    "Recovery completed. Open Installed packages or check a package source to continue."
-                );
+                status.Text = result["recovery_archive"] is { } archive
+                    ? F("Previous installation restored. Recovery copies: {0}", Files.Text(archive))
+                    : T(
+                        "Recovery completed. Open Installed packages or check a package source to continue."
+                    );
                 return;
             }
             if (command == "clean-cache")

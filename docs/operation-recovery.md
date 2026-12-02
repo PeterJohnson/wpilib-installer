@@ -1,8 +1,34 @@
 # Interrupted-operation recovery
 
-Status: the private coordinator and local commit-recovery path are implemented.
-Recovery can clear verified preparation, clear a started operation whose complete
-preimage is still intact, or finish bookkeeping after proven Qt completion. Partial mutation repair and power-loss acceptance remain release work.
+Status: reviewed rollback now restores verified pre-operation files, metadata and
+owned Windows registration after partial Qt mutation. It preserves interrupted
+versions before restoration and retires the journal to a sibling
+`.operation.recovered-<id>` archive. Untouched preparation can still be cleared,
+and proven Qt completion can finish bookkeeping. Power-loss acceptance remains
+release work.
+
+Proof version 9 includes the Qt installation log in the preimage. The private Qt
+workspace lives inside the operation journal, so an abrupt stop preserves it with
+the recovery archive without blocking a later operation. Earlier development
+journal versions remain preserved and unsupported; existing committed installation
+state remains compatible.
+
+Recovery binds the current files, registration and affected running applications
+to an explicit review. It checks free space, obtains separate shutdown consent,
+preserves the interrupted state, restores and verifies the original state, and only
+then clears the active journal. A crash during restoration can be reviewed again;
+each attempt retains its interrupted versions. Changed reviews, damaged originals,
+foreign registrations and unsafe filesystem objects fail closed. Unrelated user
+files survive rollback and a later fresh installation; installer-state and payload
+collisions remain rejected.
+
+The focused NativeAOT recovery matrix at `6f06566` passed on all four targets,
+including Windows standard-user copy/restore and interrupted restoration contracts
+([run 46808175671](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46808175671)).
+This establishes the native restoration primitives and journal contracts. The newer
+recovery UI and actual Qt partial-mutation harness still require packaged acceptance.
+The sections below retain historical implementation checkpoints and their scope;
+older statements excluding rollback describe those earlier checkpoints.
 
 ## Current failure boundary
 
@@ -49,7 +75,9 @@ verification and state persistence. This adds no public executable or installed
 runtime. Verification, planning and cache cleanup still run in the front end.
 Coordinator termination can still interrupt bookkeeping. The journal and explicit
 recovery review described below handle verified preparation and completion records.
-A partial or ambiguous Qt mutation remains blocked pending a repair implementation.
+A partial Qt mutation can use the reviewed rollback described above when the
+original snapshot and ownership evidence verify; ambiguous or damaged evidence
+remains blocked.
 
 Before mutation, persist a bounded operation record and stage the information
 needed to finish bookkeeping. Bind it to the installation, bootstrap scope, exact

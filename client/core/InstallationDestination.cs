@@ -63,12 +63,20 @@ public static class InstallationDestination
             "elastic",
             "components.xml",
             "installer.dat",
+            "installerResources",
+            "network.xml",
+            "InstallationLog.txt",
+            ".dat",
+            "wpilib-manager",
+            "WPILibManager.exe",
+            "WPILib Manager.app",
         ];
         if (
             Directory
                 .EnumerateFileSystemEntries(root)
                 .Any(path =>
-                    reserved.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+                    Path.GetFileName(path).StartsWith(".wpilib", StringComparison.OrdinalIgnoreCase)
+                    || reserved.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
                 )
         )
         {

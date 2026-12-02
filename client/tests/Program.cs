@@ -145,6 +145,19 @@ if (args.FirstOrDefault() == "--recovery-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--recovery-registration-identity")
+{
+    var identity = QtRegistration.SavedIdentity(Path.GetFullPath(args[1]));
+    Console.WriteLine(
+        new JsonObject
+        {
+            ["product_uuid"] = identity.ProductId.ToString("B"),
+            ["all_users"] = identity.AllUsers,
+        }.ToJsonString()
+    );
+    return;
+}
+
 if (args.FirstOrDefault() == "--recovery-operation")
 {
     // Development-only fault driver: the shipped application has no injection hook.
@@ -161,6 +174,82 @@ if (args.FirstOrDefault() == "--recovery-operation")
         Thread.Sleep(Timeout.Infinite); // The harness terminates only its owned process.
     };
     var request = Request.Parse(args[5..]);
+    if (checkpoint == "qt-partial")
+    {
+        OperationJournal.WorkerStarted = worker =>
+        {
+            // This strong Process reference owns the actual worker we just
+            // started. No persisted PID or unrelated process can be targeted.
+            var root = Path.GetFullPath(request.Root!);
+            var directory = Path.Combine(
+                Path.GetDirectoryName(root)!,
+                "." + Path.GetFileName(root) + ".operation"
+            );
+            var snapshot = Storage.Object(Path.Combine(directory, "snapshot.json"))[
+                "entries"
+            ]!.AsObject();
+            var intent = Storage.Object(Path.Combine(directory, "intent.json"))["body"]!;
+            var after = Storage.Object(Path.Combine(directory, "after.json"))[
+                "packages"
+            ]!.AsObject();
+            var beforePath = Path.Combine(directory, "before.json");
+            var before = File.Exists(beforePath)
+                ? Storage.Object(beforePath)["packages"]!.AsObject()
+                : new JsonObject();
+            var names = RecoveryFiles
+                .Affected(before, after, intent["selected"]!.AsArray().Select(Files.Text))
+                .ToArray();
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (deadline.Elapsed < TimeSpan.FromSeconds(60) && !worker.HasExited)
+            {
+                foreach (string name in names)
+                {
+                    bool changed;
+                    try
+                    {
+                        var current = RecoveryFiles.Record(RecoveryFiles.Under(root, name));
+                        var original = snapshot[name];
+                        changed =
+                            Files.Text(original?["kind"]) == "absent"
+                                ? current is not null
+                                : Files.Text(original?["kind"]) == "file"
+                                    && (
+                                        current is null
+                                        || Files.Text(current["sha256"])
+                                            != Files.Text(original?["record"]?["sha256"])
+                                    );
+                    }
+                    catch (IOException)
+                    {
+                        continue;
+                    }
+                    if (!changed || worker.HasExited)
+                        continue;
+                    worker.Kill(entireProcessTree: true);
+                    worker.WaitForExit();
+                    Archive.Require(
+                        worker.ExitCode != 0,
+                        "Worker finished before partial-mutation termination"
+                    );
+                    File.WriteAllText(
+                        Path.ChangeExtension(marker, ".partial.json"),
+                        new JsonObject
+                        {
+                            ["owned_path"] = name,
+                            ["worker_exit_code"] = worker.ExitCode,
+                            ["worker_was_running"] = true,
+                        }.ToJsonString()
+                    );
+                    File.WriteAllText(marker, checkpoint);
+                    Thread.Sleep(Timeout.Infinite);
+                }
+                Thread.Sleep(1);
+            }
+            throw new IOException(
+                "Qt did not remain running after an observable owned-file mutation"
+            );
+        };
+    }
     var result = await Installation.Execute(request, Console.Error.WriteLine);
     Console.WriteLine(result.ToJsonString());
     return;
