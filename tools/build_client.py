@@ -10,12 +10,14 @@ if __package__:
     from .collect_ifw_notices import collect as collect_ifw_notices
     from .collect_qt_notices import collect as collect_qt_notices
     from .debian_runtime_sources import inventory as source_inventory
+    from .manager_source_archive import capture as capture_source
 else:
     from bootstrap_avalonia import build_environment, build_properties
     from collect_nuget_notices import collect as collect_nuget_notices
     from collect_ifw_notices import collect as collect_ifw_notices
     from collect_qt_notices import collect as collect_qt_notices
     from debian_runtime_sources import inventory as source_inventory
+    from manager_source_archive import capture as capture_source
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -110,7 +112,7 @@ def build(source, ifw, output, assets, *, mac_signing=None, require_release_evid
     if pin['target'] != host_target(): raise ValueError('Bootstrap must match build host')
     assets.mkdir(parents=True, exist_ok=True);shutil.copy2(source, assets / 'bootstrap.json')
     # A failed rebuild must not leave evidence describing an older application.
-    for name in ('manager-sbom.cdx.json', 'manager-provenance.json', 'build-source-identity.json'):
+    for name in ('manager-sbom.cdx.json', 'manager-provenance.json', 'build-source-identity.json', 'manager-source.tar'):
         (assets / name).unlink(missing_ok=True)
     ifw_inventory = collect_ifw_notices(ifw, assets / 'ifw-notices')
     collect_qt_notices(ifw_inventory, assets / 'qt-notices')
@@ -170,6 +172,7 @@ def build(source, ifw, output, assets, *, mac_signing=None, require_release_evid
         report_path.write_text(json.dumps(report, indent=2) + '\n')
     (assets / 'sizes.json').write_text(json.dumps({'application_bytes':exe.stat().st_size,'download_zip_bytes':(output.parent / 'manager-application.zip').stat().st_size,'download_zip_sha256':download_hash,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'private_files':{f.name:f.stat().st_size for f in (work / 'private').iterdir() if f.is_file() and f.suffix not in ('.pdb','.dbg')}},indent=2)+'\n')
     if not source_record['modified']:
+        capture_source(REPO, assets / 'manager-source.tar', source_record)
         generate(REPO, assets, work, output.parent / 'manager-application.zip', source_record)
         (assets / 'build-source-identity.json').write_text(json.dumps(source_record, indent=2) + '\n')
     # Development builds may contain uncommitted inputs. Never describe them

@@ -261,6 +261,7 @@ jobs:
             build/online-fixture/assets/sizes.json
             build/online-fixture/assets/manager-provenance.json
             build/online-fixture/assets/manager-sbom.cdx.json
+            build/online-fixture/assets/manager-source.tar
             build/online-fixture/assets/build-source-identity.json
             build/online-fixture/assets/windows-imports.json
             build/online-fixture/native/*.json

@@ -34,6 +34,12 @@ unsigned local build statements, not a verified build-platform attestation or a
 SLSA level claim. The protected macOS release requires this evidence; development
 builds with uncommitted inputs omit it and remove any stale copies.
 
+Clean builds also retain `manager-source.tar`, bound as a provenance subject. It
+captures the actual tracked checkout bytes, executable modes and links, including
+platform line-ending transformations. Capture verifies the tree digest and rejects
+a checkout changed during capture. This prevents a later source archive from
+silently substituting normalized Git blob bytes for the files actually compiled.
+
 The [CycloneDX 1.6 BOM](https://cyclonedx.org/docs/1.6/json/) records resolved NuGet
 package hashes and the files in the private application, Qt worker and embedded
 Linux runtime archives. Build dependencies may be trimmed from NativeAOT output.
@@ -94,9 +100,12 @@ If an installed version has left the live apt index, configure an appropriate
 never substitute the latest source version. This is a Linux source collection
 step, not complete manager source/relinking coverage or a published source offer.
 
-`tools/prepare_manager_sources.py` assembles those collected Linux sources with
-the manager's exact committed tree, pinned IFW/Qt source archives and upstream
-build recipes. It uses the build's provenance and BOM to reject a different
+`tools/prepare_manager_sources.py` assembles platform source inputs with the
+manager's exact tree, pinned IFW/Qt source archives and upstream build recipes.
+Windows includes the three reviewed compression-library sources; Linux includes
+the collected Ubuntu sources and packaging patches. macOS uses its separate IFW
+source revision and OS-provided compression libraries. The assembler uses the
+build's provenance and BOM to reject a different
 application, substituted inventory, source version or archive bytes. It reads the
 built Git revision even if the working checkout has subsequently changed. The
 source tree must match the recorded tree hash; the tool never includes untracked
@@ -107,6 +116,7 @@ python tools/prepare_manager_sources.py \
   --application build/client/manager-application.zip \
   --provenance build/client/assets/manager-provenance.json \
   --sbom build/client/assets/manager-sbom.cdx.json \
+  --manager-source build/client/assets/manager-source.tar \
   --private build/client/aot/application.zip \
   --runtime build/client/assets/runtime.zip \
   --ubuntu-sources build/source-delivery/ubuntu \
@@ -124,8 +134,11 @@ supplier build environment or absence of additional supplier patches.
 The resulting manifest hashes every retained input and remains explicitly
 incomplete. Native transitive attribution, .NET/NuGet source and relinking
 coverage, supplier modifications, and authenticated source publication still
-require closure. This assembler currently covers Linux; a source kit is neither
-license clearance nor a substitute for the platform release acceptance gates.
+require closure. The assembler supports all four targets. Only the Linux source
+kit has been assembled against a real native build so far; the other target paths
+have fixture coverage. A source kit is neither license clearance nor a substitute
+for platform release acceptance. Omit `--runtime` and `--ubuntu-sources` for
+Windows/macOS; retain the exact build's `--manager-source` archive on every host.
 
 ## Dependency updates
 

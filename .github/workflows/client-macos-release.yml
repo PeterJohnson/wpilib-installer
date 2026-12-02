@@ -144,4 +144,5 @@ jobs:
             tooling/build/client/assets/sizes.json
             tooling/build/client/assets/manager-provenance.json
             tooling/build/client/assets/manager-sbom.cdx.json
+            tooling/build/client/assets/manager-source.tar
             tooling/build/client/assets/build-source-identity.json

@@ -9,6 +9,7 @@ import zipfile
 from tools.client_provenance import source_identity
 from tools.collect_debian_sources import digest, verify
 from tools.prepare_manager_sources import prepare
+from tools.manager_source_archive import capture, verify as verify_source_archive
 
 
 class ManagerSourcesTests(unittest.TestCase):
@@ -140,3 +141,96 @@ class ManagerSourcesTests(unittest.TestCase):
             archive.writestr('OpenSSL-source-packages.json', '{}')
         with self.assertRaisesRegex(ValueError, 'differs from the built manager'):
             prepare(**self.args)
+
+    def test_exact_checkout_capture_preserves_crlf_and_binds_assembly(self):
+        (self.repo / '.gitattributes').write_text('*.md text eol=crlf\n')
+        subprocess.run(['git', '-C', str(self.repo), 'add', '.gitattributes'], check=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Source Test',
+                        '-c', 'user.email=source@example.invalid', '-c', 'commit.gpgsign=false',
+                        'commit', '-qm', 'source line endings'], check=True)
+        (self.repo / 'README.md').write_bytes(b'committed manager source\r\n')
+        subprocess.run(['git', '-C', str(self.repo), 'add', 'README.md'], check=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Source Test',
+                        '-c', 'user.email=source@example.invalid', '-c', 'commit.gpgsign=false',
+                        'commit', '--allow-empty', '-qm', 'normalized source index'], check=True)
+        identity = source_identity(self.repo)
+        self.assertFalse(identity['modified'])
+        archive = self.root / 'manager-source.tar'
+        capture(self.repo, archive, identity)
+        verify_source_archive(archive, identity['tracked_tree_sha256'])
+        self.provenance['predicate']['buildDefinition']['externalParameters']['source'] = identity
+        self.provenance['subject'].append({'name': archive.name, 'digest': {'sha256': digest(archive)}})
+        self.write(self.args['provenance'], self.provenance)
+        result = prepare(**self.args, manager_source=archive)
+        self.assertEqual(result['manager_source'], identity)
+        self.args['output'] = self.root / 'other-output.zip'
+        archive.write_bytes(b'substituted source archive')
+        with self.assertRaisesRegex(ValueError, 'source archive differs from build provenance'):
+            prepare(**self.args, manager_source=archive)
+        self.assertFalse(self.args['output'].exists())
+
+    def test_changed_checkout_cannot_replace_captured_source(self):
+        archive = self.root / 'manager-source.tar'
+        capture(self.repo, archive, self.source)
+        before = archive.read_bytes()
+        (self.repo / 'README.md').write_text('different source')
+        with self.assertRaisesRegex(ValueError, 'unchanged clean build tree'):
+            capture(self.repo, archive, self.source)
+        self.assertEqual(archive.read_bytes(), before)
+
+    def bind_platform(self, target, worker, native):
+        self.write(self.repo / 'client/vendor/ifw-notices/source-lock.json', self.lock)
+        subprocess.run(['git', '-C', str(self.repo), 'add', '.'], check=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Source Test',
+                        '-c', 'user.email=source@example.invalid', '-c', 'commit.gpgsign=false',
+                        'commit', '--allow-empty', '-qm', target], check=True)
+        ifw = json.dumps(dict(worker, qt=self.lock['qt'], reported_qt_version='6.9.3',
+                              native_dependencies=native)).encode()
+        with zipfile.ZipFile(self.args['private']) as archive:
+            contents = {name: archive.read(name) for name in archive.namelist()}
+        contents['ifw-notices/inventory.json'] = ifw
+        with zipfile.ZipFile(self.args['private'], 'w') as archive:
+            for name, data in contents.items():
+                archive.writestr(name, data)
+        bom = json.loads(self.args['sbom'].read_bytes())
+        for component in bom['components']:
+            if component['bom-ref'] == 'private:ifw-notices/inventory.json':
+                component['hashes'][0]['content'] = hashlib.sha256(ifw).hexdigest()
+        self.write(self.args['sbom'], bom)
+        self.provenance['subject'][1]['digest']['sha256'] = digest(self.args['sbom'])
+        self.provenance['predicate']['buildDefinition']['externalParameters'] = {
+            'target': target, 'source': source_identity(self.repo)}
+        self.write(self.args['provenance'], self.provenance)
+        self.args.update(runtime=None, ubuntu_sources=None, output=self.root / (target + '.zip'))
+
+    def test_windows_sources_include_each_reviewed_compression_input(self):
+        native = [{'name': name, 'version': '1', 'source_archive': self.upstream(name + '.tar.gz', name.encode())}
+                  for name in ('zlib', 'xz', 'bzip2')]
+        self.lock['native_dependencies'] = {'Windows': native}
+        self.bind_platform('windows-x64', self.lock, native)
+        result = prepare(**self.args)
+        self.assertEqual(result['target'], 'windows-x64')
+        for entry in native:
+            self.assertIn('upstream/' + entry['name'] + '.tar.gz', result['files'])
+        self.assertNotIn('ubuntu/manifest.json', result['files'])
+
+    def test_mac_source_commit_and_shared_recipe_archive_are_bound(self):
+        source = self.upstream('mac-ifw.tar.gz', b'mac source and build recipes')
+        worker = {'commit': 'd' * 40, 'source_archive': source}
+        self.lock['platform_sources'] = {'Darwin': worker}
+        recipes = json.loads(self.args['recipes'].read_bytes())
+        recipes['sources'].append(dict(source, component='ifw', revision=worker['commit'], file='mac-ifw.tar.gz'))
+        self.write(self.args['recipes'], recipes)
+        for target in ('macos-x64', 'macos-arm64'):
+            with self.subTest(target=target):
+                self.bind_platform(target, worker, [])
+                result = prepare(**self.args)
+                self.assertEqual(result['target'], target)
+                self.assertIn('upstream/mac-ifw.tar.gz', result['files'])
+                self.assertNotIn('upstream/ifw.tar.xz', result['files'])
+
+    def test_windows_sources_without_compression_mapping_are_rejected(self):
+        self.bind_platform('windows-x64', self.lock, [])
+        with self.assertRaisesRegex(ValueError, 'compression source mappings'):
+            prepare(**self.args)
+        self.assertFalse(self.args['output'].exists())

@@ -131,7 +131,8 @@ def generate(repo, assets, work, archive, source_record):
     # No process environment, credentials, local absolute paths or private keys.
     provenance = {'_type': 'https://in-toto.io/Statement/v1',
                   'subject': [{'name': archive.name, 'digest': {'sha256': application_hash}},
-                              {'name': bom_path.name, 'digest': {'sha256': digest(bom_path)}}],
+                              {'name': bom_path.name, 'digest': {'sha256': digest(bom_path)}},
+                              {'name': 'manager-source.tar', 'digest': {'sha256': digest(assets / 'manager-source.tar')}}],
                   'predicateType': 'https://slsa.dev/provenance/v1',
                   'predicate': {'buildDefinition': {
                       'buildType': 'urn:wpilib:installer:native-manager-build:v1',

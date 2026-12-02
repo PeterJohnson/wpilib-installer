@@ -1,4 +1,4 @@
-"""Assemble verified Linux manager source inputs without network access.
+"""Assemble verified manager source inputs without network access.
 
 This archive binds source inputs to existing unsigned build evidence. It is not
 complete corresponding-source/relinking coverage or a signed release approval.
@@ -19,9 +19,11 @@ import zipfile
 if __package__:
     from .client_provenance import canonical
     from .collect_debian_sources import digest, verify
+    from .manager_source_archive import verify as source_tree
 else:
     from client_provenance import canonical
     from collect_debian_sources import digest, verify
+    from manager_source_archive import verify as source_tree
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -53,24 +55,6 @@ def verify_shipped(inventory, prefix, files):
     return result
 
 
-def source_tree(archive, expected):
-    records = {}
-    with tarfile.open(archive) as source:
-        for member in source:
-            if member.isdir():
-                continue
-            if member.name in records:
-                raise ValueError('Duplicate manager source file')
-            if member.issym():
-                records[member.name] = {'link': member.linkname}
-            elif member.isfile():
-                records[member.name] = {'sha256': hashlib.file_digest(source.extractfile(member), 'sha256').hexdigest()}
-            else:
-                raise ValueError('Unsupported manager source entry')
-    if hashlib.sha256(canonical(records)).hexdigest() != expected:
-        raise ValueError('Git archive differs from the build source tree')
-
-
 class Bundle:
     def __init__(self, archive):
         self.archive = archive
@@ -99,18 +83,19 @@ class Bundle:
         self.add(name, io.BytesIO(data))
 
 
-def prepare(*, application, provenance, sbom, private, runtime, ubuntu_sources,
-            source_cache, output, repo=REPO, recipes=REPO / 'tools/manager-source-recipes.json'):
-    application, provenance, sbom, private, runtime, ubuntu_sources, source_cache, output, repo, recipes = map(
-        Path, (application, provenance, sbom, private, runtime, ubuntu_sources, source_cache, output, repo, recipes))
+def prepare(*, application, provenance, sbom, private, source_cache, output, runtime=None, ubuntu_sources=None,
+            repo=REPO, recipes=REPO / 'tools/manager-source-recipes.json', manager_source=None):
+    application, provenance, sbom, private, source_cache, output, repo, recipes = map(
+        Path, (application, provenance, sbom, private, source_cache, output, repo, recipes))
     statement = json.loads(provenance.read_bytes())
     subjects = {entry['name']: entry['digest']['sha256'] for entry in statement['subject']}
     if len(subjects) != len(statement['subject']) or subjects.get(application.name) != digest(application) or subjects.get(sbom.name) != digest(sbom):
         raise ValueError('Application or BOM differs from build provenance')
     build = statement['predicate']['buildDefinition']
     source = build['externalParameters']['source']
-    if build['externalParameters']['target'] != 'linux-x64' or source['modified'] or not re.fullmatch(r'[a-f0-9]{40}', source['revision']):
-        raise ValueError('Expected a clean Linux manager build')
+    target = build['externalParameters']['target']
+    if target not in ('linux-x64', 'windows-x64', 'macos-x64', 'macos-arm64') or source['modified'] or not re.fullmatch(r'[a-f0-9]{40}', source['revision']):
+        raise ValueError('Expected a clean supported manager build')
     bom = json.loads(sbom.read_bytes())
     files = {}
     for entry in bom['components']:
@@ -121,20 +106,27 @@ def prepare(*, application, provenance, sbom, private, runtime, ubuntu_sources,
             files[identity] = entry['hashes'][0]['content']
     inventories = []
     needed = set()
-    for archive, name, prefix in ((private, 'OpenSSL-source-packages.json', 'private:'),
-                                   (runtime, 'source-packages.json', 'runtime:')):
+    linux = target == 'linux-x64'
+    if linux and (runtime is None or ubuntu_sources is None):
+        raise ValueError('Linux source assembly requires exact runtime and Ubuntu source inputs')
+    shipped = [(private, 'OpenSSL-source-packages.json', 'private:'),
+               (runtime, 'source-packages.json', 'runtime:')] if linux else []
+    for archive, name, prefix in shipped:
         data, value = read_inventory(archive, name, prefix, files)
         inventories.append((name, data))
         needed |= verify_shipped(value, prefix, files)
     ifw_data, ifw = read_inventory(private, 'ifw-notices/inventory.json', 'private:', files)
-    sources = json.loads((ubuntu_sources / 'manifest.json').read_bytes())
-    if sources.get('schema') != 1 or sources.get('ubuntu_sources_verified') is not True:
-        raise ValueError('Expected verified Ubuntu source collection')
-    source_records = {(entry['source_package'], entry['source_version']): entry for entry in sources['sources']}
-    if len(source_records) != len(sources['sources']) or set(source_records) != needed:
-        raise ValueError('Collected Ubuntu sources differ from the shipped inventory')
-    if {entry['sha256'] for entry in sources['inputs']} != {hashlib.sha256(data).hexdigest() for _, data in inventories}:
-        raise ValueError('Ubuntu source collection used different inventories')
+    sources = {'sources': []}
+    if linux:
+        ubuntu_sources = Path(ubuntu_sources)
+        sources = json.loads((ubuntu_sources / 'manifest.json').read_bytes())
+        if sources.get('schema') != 1 or sources.get('ubuntu_sources_verified') is not True:
+            raise ValueError('Expected verified Ubuntu source collection')
+        source_records = {(entry['source_package'], entry['source_version']): entry for entry in sources['sources']}
+        if len(source_records) != len(sources['sources']) or set(source_records) != needed:
+            raise ValueError('Collected Ubuntu sources differ from the shipped inventory')
+        if {entry['sha256'] for entry in sources['inputs']} != {hashlib.sha256(data).hexdigest() for _, data in inventories}:
+            raise ValueError('Ubuntu source collection used different inventories')
     recipe_lock = json.loads(recipes.read_bytes())
     required_recipes = {('ifw', ifw['commit']), ('qt', ifw['reported_qt_version'])}
     selected_recipes = [entry for entry in recipe_lock['sources'] if (entry['component'], entry['revision']) in required_recipes]
@@ -145,16 +137,27 @@ def prepare(*, application, provenance, sbom, private, runtime, ubuntu_sources,
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.manager-sources-', dir=output.parent) as temporary:
         temporary = Path(temporary)
-        manager = temporary / 'manager.tar'
-        subprocess.run(['git', '-C', str(repo.resolve()), 'archive', '--format=tar',
-                        '--output=' + str(manager.resolve()), source['revision']], check=True)
+        if manager_source is None:
+            manager = temporary / 'manager.tar'
+            subprocess.run(['git', '-C', str(repo.resolve()), 'archive', '--format=tar',
+                            '--output=' + str(manager.resolve()), source['revision']], check=True)
+        else:
+            manager = Path(manager_source)
+            if subjects.get('manager-source.tar') != digest(manager):
+                raise ValueError('Manager source archive differs from build provenance')
         source_tree(manager, source['tracked_tree_sha256'])
         with tarfile.open(manager) as tree:
             lock_data = tree.extractfile('client/vendor/ifw-notices/source-lock.json').read()
         lock = json.loads(lock_data)
-        if (lock['commit'] != ifw['commit'] or lock['source_archive'] != ifw['source_archive']
+        platform = 'Darwin' if target.startswith('macos-') else 'Windows' if target == 'windows-x64' else 'Linux'
+        worker = lock.get('platform_sources', {}).get(platform, lock)
+        native = lock.get('native_dependencies', {}).get(platform, [])
+        if (worker['commit'] != ifw['commit'] or worker['source_archive'] != ifw['source_archive']
+                or native != ifw.get('native_dependencies', [])
                 or lock['qt'] != ifw['qt']):
             raise ValueError('Worker source pins differ from the manager source revision')
+        if target == 'windows-x64' and {entry['name'] for entry in native} != {'zlib', 'xz', 'bzip2'}:
+            raise ValueError('Windows source assembly requires the reviewed compression source mappings')
         staged = temporary / 'sources.zip'
         with zipfile.ZipFile(staged, 'w', allowZip64=True) as archive:
             bundle = Bundle(archive)
@@ -165,7 +168,8 @@ def prepare(*, application, provenance, sbom, private, runtime, ubuntu_sources,
                 bundle.data('evidence/' + name, data)
             bundle.data('evidence/ifw-inventory.json', ifw_data)
             bundle.file('evidence/source-recipes.json', recipes)
-            bundle.file('ubuntu/manifest.json', ubuntu_sources / 'manifest.json')
+            if linux:
+                bundle.file('ubuntu/manifest.json', ubuntu_sources / 'manifest.json')
             for entry in sources['sources']:
                 directory = safe_name(entry['directory'])
                 source_dir = ubuntu_sources / directory
@@ -174,14 +178,21 @@ def prepare(*, application, provenance, sbom, private, runtime, ubuntu_sources,
                 for name, record in entry['files'].items():
                     bundle.file('ubuntu/' + directory + '/' + safe_name(name), source_dir / name,
                                 record['sha256'], record['size'])
-            upstream = [dict(entry, file=safe_name(Path(urlparse(entry['url']).path).name))
-                        for entry in (ifw['source_archive'], ifw['qt']['source_archive'])]
+            upstream = []
+            for entry in [ifw['source_archive'], ifw['qt']['source_archive'], *(v['source_archive'] for v in native)]:
+                recipe = next((v for v in selected_recipes if v['sha256'] == entry['sha256']), None)
+                name = recipe['file'] if recipe else Path(urlparse(entry['url']).path).name
+                upstream.append(dict(entry, file=safe_name(name)))
             for entry in upstream + selected_recipes:
                 name = safe_name(entry['file'])
+                if 'upstream/' + name in bundle.files:
+                    if bundle.files['upstream/' + name]['sha256'] != entry['sha256']:
+                        raise ValueError('Conflicting upstream source archive identity')
+                    continue
                 bundle.file('upstream/' + name, source_cache / name, entry['sha256'], entry.get('size'))
-            manifest = {'schema': 1, 'target': 'linux-x64', 'manager_source': source,
+            manifest = {'schema': 1, 'target': target, 'manager_source': source,
                         'application_sha256': subjects[application.name],
-                        'scope': 'Manager tree, IFW/Qt source and upstream build recipes, exact Ubuntu sources and patches',
+                        'scope': 'Manager tree, IFW/Qt source and build recipes, platform native dependency source inputs',
                         'complete': False,
                         'remaining': ['Native transitive attribution and source/relinking coverage for .NET and NuGet inputs',
                                       'Supplier build modifications not established by source/version correspondence',
@@ -195,9 +206,13 @@ def prepare(*, application, provenance, sbom, private, runtime, ubuntu_sources,
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('application', 'provenance', 'sbom', 'private', 'runtime', 'ubuntu-sources', 'source-cache', 'output'):
+    for name in ('application', 'provenance', 'sbom', 'private', 'source-cache', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    for name in ('runtime', 'ubuntu-sources'):
+        parser.add_argument('--' + name, type=Path, help='Required for Linux build inputs')
     parser.add_argument('--repo', type=Path, default=REPO)
+    parser.add_argument('--manager-source', type=Path,
+                        help='Exact checkout archive retained by the native build, including line endings')
     args = parser.parse_args()
     result = prepare(**vars(args))
     print(json.dumps({'output': str(args.output), 'files': len(result['files']), 'complete': result['complete']}))

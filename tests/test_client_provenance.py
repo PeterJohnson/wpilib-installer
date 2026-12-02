@@ -25,6 +25,7 @@ class ClientProvenanceTests(unittest.TestCase):
                      'client/vendor/nuget-notices/sources.json'):
             path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('{}')
         (self.assets / 'bootstrap.json').write_text('{"target":"linux-x64"}')
+        (self.assets / 'manager-source.tar').write_bytes(b'verified source archive fixture')
         self.inputs = []
         for name in ('App', 'Launcher'):
             path = self.work / 'artifacts/obj' / name / 'project.assets.json'
@@ -48,6 +49,7 @@ class ClientProvenanceTests(unittest.TestCase):
         self.assertEqual(len(bom['components']), 4)
         self.assertEqual(provenance['subject'][0]['digest']['sha256'], digest(self.archive))
         self.assertEqual(provenance['subject'][1]['digest']['sha256'], digest(self.assets / 'manager-sbom.cdx.json'))
+        self.assertEqual(provenance['subject'][2]['digest']['sha256'], digest(self.assets / 'manager-source.tar'))
         self.assertNotIn(str(self.root), json.dumps(provenance))
         first = digest(self.assets / 'manager-provenance.json')
         self.generate()
