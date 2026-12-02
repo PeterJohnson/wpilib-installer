@@ -55,7 +55,10 @@ internal static class RecoveryRegistrationTests
         else
         {
             Reject<PlatformNotSupportedException>(() => RecoveryRegistration.Inspect(id, false));
-            Passed("registration capture cannot access another platform");
+            Reject<PlatformNotSupportedException>(() =>
+                RecoveryRegistration.Restore(new JsonObject(), new JsonObject())
+            );
+            Passed("registration capture and restoration cannot access another platform");
         }
         return checks;
     }
@@ -199,9 +202,65 @@ internal static class RecoveryRegistrationTests
                 "DACL change detected"
             );
             passed("registration DACL changes are observable");
+            Set(key, "post-interruption-user-value", 3, [5, 6]);
+            var changed = RecoveryRegistration.Inspect(id, false);
+            Reject<IOException>(() => RecoveryRegistration.Restore(captured, captured));
+            RecoveryRegistration.Restore(captured, changed);
+            Require(
+                JsonNode.DeepEquals(captured, RecoveryRegistration.Inspect(id, false)),
+                "all exact typed values and original security restored"
+            );
+            passed("registration restoration preserves raw unterminated values and exact security");
+            Set(key, "binary", 3, [8]);
+            changed = RecoveryRegistration.Inspect(id, false);
+            Reject<InvalidOperationException>(() =>
+                RecoveryRegistration.Restore(captured, changed, checkpoint: point =>
+                {
+                    if (point == "registration-value-restored")
+                        throw new InvalidOperationException("simulated stop");
+                })
+            );
+            RecoveryRegistration.Restore(captured, RecoveryRegistration.Inspect(id, false));
+            Require(
+                JsonNode.DeepEquals(captured, RecoveryRegistration.Inspect(id, false)),
+                "interrupted restore can resume from verified current state"
+            );
+            passed("registration restore resumes after an interrupted value write");
+            var replacementId = Guid.NewGuid();
+            var missing = RecoveryRegistration.Inspect(replacementId, false);
+            var recreated = captured.DeepClone().AsObject();
+            recreated["product_uuid"] = replacementId.ToString("B");
+            try
+            {
+                RecoveryRegistration.Restore(recreated, missing);
+                Require(
+                    JsonNode.DeepEquals(
+                        recreated,
+                        RecoveryRegistration.Inspect(replacementId, false)
+                    ),
+                    "missing registration recreated"
+                );
+                RecoveryRegistration.Restore(missing, recreated);
+                Require(
+                    JsonNode.DeepEquals(
+                        missing,
+                        RecoveryRegistration.Inspect(replacementId, false)
+                    ),
+                    "fresh interrupted registration removed"
+                );
+            }
+            finally
+            {
+                hive.DeleteSubKeyTree(
+                    RecoveryRegistration.KeyPath(replacementId),
+                    throwOnMissingSubKey: false
+                );
+            }
+            passed("exact reserved registration can be recreated or removed without other keys");
 
             using (key.CreateSubKey("foreign-child")) { }
             Reject<IOException>(() => RecoveryRegistration.Inspect(id, false));
+            Reject<IOException>(() => RecoveryRegistration.Restore(captured, captured));
             key.DeleteSubKey("foreign-child");
             passed("foreign registration subkeys are rejected");
             Set(key, "foreign-type", 8, [1, 2, 3, 4]);

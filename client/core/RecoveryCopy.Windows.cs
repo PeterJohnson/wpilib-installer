@@ -67,15 +67,25 @@ internal static partial class RecoveryCopy
         // equivalence. Explicitly retain owner, group and DACL, including protection.
         var bytes = ReadSecurity(source);
         var descriptor = new RawSecurityDescriptor(bytes, 0);
+        var targetDescriptor = new RawSecurityDescriptor(ReadSecurity(destination), 0);
+        // A standard user may be unable to assign even an unchanged primary
+        // group SID. Request ownership writes only when they are actually needed.
+        var sections = AccessControlSections.Access;
+        uint information = 4;
+        if (descriptor.Owner != targetDescriptor.Owner)
+        {
+            sections |= AccessControlSections.Owner;
+            information |= 1;
+        }
+        if (descriptor.Group != targetDescriptor.Group)
+        {
+            sections |= AccessControlSections.Group;
+            information |= 2;
+        }
         if ((descriptor.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0)
         {
             var security = new FileSecurity();
-            security.SetSecurityDescriptorBinaryForm(
-                bytes,
-                AccessControlSections.Owner
-                    | AccessControlSections.Group
-                    | AccessControlSections.Access
-            );
+            security.SetSecurityDescriptorBinaryForm(bytes, sections);
             new FileInfo(destination).SetAccessControl(security);
         }
         else
@@ -87,7 +97,7 @@ internal static partial class RecoveryCopy
                 (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0
                     ? 0x80000000u
                     : 0x20000000u;
-            if (!SetSecurity(ExtendedPath(destination), 7 | protection, bytes))
+            if (!SetSecurity(ExtendedPath(destination), information | protection, bytes))
                 throw NativeFailure("preserve legacy file security");
         }
     }

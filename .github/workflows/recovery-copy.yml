@@ -16,7 +16,7 @@ on:
     branches: [main]
     paths:
       - 'client/core/RecoveryCopy*'
-      - 'client/core/RecoveryRegistration.cs'
+      - 'client/core/RecoveryRegistration*'
       - 'client/core/OperationJournal.cs'
       - 'client/core/QtRegistration.cs'
       - 'client/core/QtSavedVariables.cs'
@@ -38,7 +38,7 @@ on:
   pull_request:
     paths:
       - 'client/core/RecoveryCopy*'
-      - 'client/core/RecoveryRegistration.cs'
+      - 'client/core/RecoveryRegistration*'
       - 'client/core/OperationJournal.cs'
       - 'client/core/QtRegistration.cs'
       - 'client/core/QtSavedVariables.cs'
@@ -83,15 +83,30 @@ jobs:
         working-directory: client
         run: |
           dotnet tool restore
-          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration.cs core/RecoverySnapshot.cs core/OperationJournal.cs core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
+          dotnet csharpier check core/RecoveryCopy* core/RecoveryRegistration* core/RecoverySnapshot.cs core/OperationJournal.cs core/QtRegistration.cs core/QtSavedVariables.cs core/MaintenanceRegistration.cs tests/OperationJournalTests.cs tests/QtSavedVariablesTests.cs tests/MacMetadataTests.cs tests/MaintenanceEntryTests.cs tests/RecoveryCopyTests.cs tests/RecoverySnapshotTests.cs tests/RecoveryStructureTests.cs tests/RecoveryRegistrationTests.cs recovery-tests
       - name: Publish focused NativeAOT recovery probe
         run: dotnet publish client/recovery-tests/RecoveryTests.csproj -c Release -o build/recovery-copy
       - name: Exercise native copy, registration and journal contracts
         shell: bash
         run: ./build/recovery-copy/RecoveryTests build/recovery-copy/report.json
+      - name: Exercise regular-file recovery as a standard Windows user
+        if: runner.os == 'Windows' && !cancelled()
+        shell: python
+        run: |
+          from pathlib import Path
+          from tools.windows_offline import run
+          root = Path.cwd()
+          output = root / 'build/recovery-copy-user'
+          output.mkdir(exist_ok=True)
+          run([root / 'build/recovery-copy/RecoveryTests.exe', output / 'report.json', '--copy-only'],
+              cwd=root, read_paths=[root], write_paths=[output],
+              report=root / 'build/recovery-copy-isolation/report.json', timeout=300)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: recovery-copy-${{ matrix.os }}
-          path: build/recovery-copy/report.json
+          path: |
+            build/recovery-copy/report.json
+            build/recovery-copy-user/**
+            build/recovery-copy-isolation/**
           if-no-files-found: warn

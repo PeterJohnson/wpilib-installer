@@ -51,6 +51,13 @@ internal static partial class RecoveryCopy
                 File.GetAttributes(destination) & ~FileAttributes.ReadOnly
             );
         DurableFile.Move(staging, destination, overwrite: expected is not null);
+        // Windows rename can set FILE_ATTRIBUTE_ARCHIVE even when the saved
+        // file had it cleared. Restore the complete attributes after publication.
+        if (OperatingSystem.IsWindows())
+            File.SetAttributes(
+                destination,
+                (FileAttributes)saved["metadata"]!["attributes"]!.GetValue<int>()
+            );
         checkpoint?.Invoke("file-published");
         Verify(destination, saved, token);
     }

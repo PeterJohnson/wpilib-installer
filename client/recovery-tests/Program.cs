@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
-if (args.Length != 1)
+if (args.Length != 1 && !(args.Length == 2 && args[1] == "--copy-only"))
     throw new ArgumentException("Expected report path");
 var report = new JsonObject
 {
@@ -9,6 +9,12 @@ var report = new JsonObject
     ["checks"] = RecoveryCopyTests.Run(),
     ["status"] = "passed",
 };
+if (args.Length == 2)
+{
+    report["scope"] = "regular-file-copy-and-restore";
+    File.WriteAllText(args[0], report.ToJsonString());
+    return;
+}
 report["registration_checks"] = RecoveryRegistrationTests.Run();
 report["structure_checks"] = RecoveryStructureTests.Run();
 RecoverySnapshotTests.Run();

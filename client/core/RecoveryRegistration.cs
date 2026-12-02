@@ -10,7 +10,7 @@ namespace Wpilib.Installer;
 // Read-only preimage primitive for Qt's exact uninstall registration. The caller
 // must establish the installation's identity and scope; a record does not grant
 // authority to restore or delete a key. Never discover ownership by DisplayName.
-internal static class RecoveryRegistration
+internal static partial class RecoveryRegistration
 {
     internal const string UninstallBranch = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     const int ValueLimit = 16 * 1024 * 1024;
