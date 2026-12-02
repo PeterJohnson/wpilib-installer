@@ -85,6 +85,39 @@ If an installed version has left the live apt index, configure an appropriate
 never substitute the latest source version. This is a Linux source collection
 step, not complete manager source/relinking coverage or a published source offer.
 
+`tools/prepare_manager_sources.py` assembles those collected Linux sources with
+the manager's exact committed tree, pinned IFW/Qt source archives and upstream
+build recipes. It uses the build's provenance and BOM to reject a different
+application, substituted inventory, source version or archive bytes. It reads the
+built Git revision even if the working checkout has subsequently changed. The
+source tree must match the recorded tree hash; the tool never includes untracked
+files or extracts upstream archives. Failed assembly leaves no output archive.
+
+```sh
+python tools/prepare_manager_sources.py \
+  --application build/client/manager-application.zip \
+  --provenance build/client/assets/manager-provenance.json \
+  --sbom build/client/assets/manager-sbom.cdx.json \
+  --private build/client/aot/application.zip \
+  --runtime build/client/assets/runtime.zip \
+  --ubuntu-sources build/source-delivery/ubuntu \
+  --source-cache build/source-delivery \
+  --output build/source-delivery/manager-linux-sources.zip
+```
+
+The source cache must contain the filenames from the built IFW source lock and
+`tools/manager-source-recipes.json`. The small official IFW source archive omits
+its `coin` build recipes; a separately hash-pinned Git snapshot supplies them.
+The Qt supermodule snapshot supplies its static-release configurations alongside
+the full Qt source archive. These are upstream recipes, not proof of the exact
+supplier build environment or absence of additional supplier patches.
+
+The resulting manifest hashes every retained input and remains explicitly
+incomplete. Native transitive attribution, .NET/NuGet source and relinking
+coverage, supplier modifications, and authenticated source publication still
+require closure. This assembler currently covers Linux; a source kit is neither
+license clearance nor a substitute for the platform release acceptance gates.
+
 ## Dependency updates
 
 Treat a private runtime update as a new manager release. Review the .NET SDK and

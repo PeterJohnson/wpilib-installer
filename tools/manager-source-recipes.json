@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "sources": [
+    {
+      "component": "ifw",
+      "revision": "aac2cf9c93b80a0f5959ab6c8a00bc378c54fdec",
+      "file": "ifw-aac2cf9c93b80a0f5959ab6c8a00bc378c54fdec.tar.gz",
+      "url": "https://codeload.github.com/qtproject/installer-framework/tar.gz/aac2cf9c93b80a0f5959ab6c8a00bc378c54fdec",
+      "sha256": "0790f134f4f881f7ab6f8d06149024de755e25b261174accf5a2950d5a6a14c5"
+    },
+    {
+      "component": "qt",
+      "revision": "6.9.3",
+      "file": "qt5-v6.9.3.tar.gz",
+      "url": "https://codeload.github.com/qt/qt5/tar.gz/refs/tags/v6.9.3",
+      "sha256": "a6a10afb765e03034d52e4e462467f77e50307daba83eaf3dccfff5ed67823d2"
+    }
+  ]
+}
