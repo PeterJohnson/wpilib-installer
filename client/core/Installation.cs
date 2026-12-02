@@ -369,6 +369,20 @@ public static class Installation
             _ = InstalledRecords(state, installed);
             return await ManagerMaintenance.Execute(request, root, source, state!, log, control);
         }
+        if (command == "linux-sandbox-policy")
+        {
+            Archive.Require(state is not null, "No managed installation");
+            Archive.Require(
+                request.Packages.Count == 0
+                    && request.Assets.Count == 0
+                    && request.Profile is null
+                    && request.Bundle is null
+                    && !request.Online
+                    && !request.Cached,
+                "Sandbox policy preparation uses only committed local inventory"
+            );
+            return LinuxSandboxPolicy.Describe(root, InstalledRecords(state, installed));
+        }
         if (command == "refresh-shortcuts")
         {
             Archive.Require(state is not null, "No managed installation");

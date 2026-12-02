@@ -35,6 +35,15 @@ and projects remain outside the package payloads. The WPILib extension discovers
 installed tools through the retained manager, so its tool picker uses these same
 verified launch commands.
 
+On Linux, `--command linux-sandbox-policy --root PATH` prepares a JSON review
+document from verified installed VS Code/AdvantageScope executables. It contains
+an AppArmor policy for those exact paths, a hash and a suggested administrator-owned
+filename. It does not write or load host policy. Administrator activation and the
+guided setup flow remain separate work; this command alone does not establish
+pristine-host sandbox acceptance. The policy follows the
+[Chromium application-specific user-namespace approach](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).
+Paths are escaped as literals, including AppArmor wildcard/variable syntax.
+
 Before changing installed packages, the manager checks for running executables
 owned by the affected components and rechecks immediately before Qt starts.
 Changing a language extension also checks the installed editor. The review lists

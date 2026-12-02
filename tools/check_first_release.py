@@ -142,6 +142,17 @@ def exercise(args):
     for package in state['packages'].values():
         verify_installed(root, package)
     record('all-24-owned-payloads-at-fixed-root', state_bytes=(root / '.wpilib-manager.json').stat().st_size)
+    if sys.platform == 'linux':
+        state_hash = digest(root / '.wpilib-manager.json')
+        policy = cli('linux-sandbox-policy', 'linux-sandbox-policy')
+        assert policy['applied'] is False and policy['administrator_required_to_apply'] is True
+        assert {app['executable'] for app in policy['applications']} == {
+            str(root / 'vscode/VSCode-linux-x64/code'),
+            str(root / 'tools/advantagescope/advantagescope-wpilib')}
+        assert hashlib.sha256(policy['policy'].encode()).hexdigest() == policy['sha256']
+        assert digest(root / '.wpilib-manager.json') == state_hash
+        (report.parent / 'linux-sandbox.apparmor').write_text(policy['policy'], encoding='utf-8')
+        record('reviewable-linux-sandbox-policy', policy_sha256=policy['sha256'], applied=False)
     shortcuts = cli('refresh-user-shortcuts', 'refresh-shortcuts')['shortcuts']
     assert shortcuts['status'] == 'ok', shortcuts
     shortcut_directory = Path(shortcuts['directory'])

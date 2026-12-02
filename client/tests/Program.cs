@@ -1,6 +1,11 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--linux-sandbox-tests")
+{
+    LinuxSandboxPolicyTests.Run(args.Length == 2 ? args[1] : null);
+    return;
+}
 if (args.FirstOrDefault() == "--manager-update-probe")
 {
     try
@@ -604,6 +609,7 @@ CacheCleanupTests.Run();
 PackageRemovalTests.Run();
 await InstallationDestinationTests.Run();
 EditorIntegrationTests.Run();
+LinuxSandboxPolicyTests.Run();
 ToolIntegrationTests.Run();
 ShortcutTests.Run();
 RunningApplicationsTests.Run();
