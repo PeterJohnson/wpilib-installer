@@ -476,3 +476,13 @@ editor discovery remains a separate acceptance requirement. On macOS the same
 workflow runs `tools/check_macos_destination.py` in a network-denied sandbox,
 including the historical GradleRIO `.wpilib` alias, publication interruption,
 foreign-link rejection and retained maintenance through the alias.
+
+For a focused cross-platform check of manager provenance, upstream notice collection
+and macOS bundle-layout contracts, without Qt or SDK packaging, use:
+
+```sh
+gh workflow run tooling.yml -f platform=windows-2022 -f build_evidence_only=true
+```
+
+Select another supported runner or `all` as needed. This mode validates Python
+build contracts only; it does not establish NativeAOT or release acceptance.

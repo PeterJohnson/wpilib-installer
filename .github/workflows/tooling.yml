@@ -1,6 +1,16 @@
 name: Publisher tooling and publication gates
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Tooling target (all for the complete matrix)
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
+      build_evidence_only:
+        description: Check manager build evidence, upstream notices and signing layout without Qt/SDK builds
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -39,15 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            installer: wpilib-installer
-          - os: windows-2022
-            installer: wpilib-installer.exe
-          - os: macos-15
-            installer: wpilib-installer.app
-          - os: macos-15-intel
-            installer: wpilib-installer.app
+        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -58,24 +60,32 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - uses: ./.github/actions/cache-build-tools
+        if: ${{ !inputs.build_evidence_only }}
         with:
           nuget: 'false'
       - run: python -m pip install '.[ci]'
-      - if: runner.os == 'Linux'
+      - if: ${{ !inputs.build_evidence_only && runner.os == 'Linux' }}
         run: bash .github/scripts/install-linux-dependencies.sh
-      - if: runner.os == 'macOS'
+      - if: ${{ !inputs.build_evidence_only && runner.os == 'macOS' }}
         run: brew install sevenzip
       - run: python tools/bootstrap_ifw.py
+        if: ${{ !inputs.build_evidence_only }}
       - name: Build native installer and verify Qt runtime dependencies
-        run: python -m installer_tooling build-installer --ifw .tools/ifw --output build/${{ matrix.installer }}
-      - name: Native install, upgrade, offline, and publication tests
+        if: ${{ !inputs.build_evidence_only }}
+        run: python -m installer_tooling build-installer --ifw .tools/ifw --output build/${{ runner.os == 'Windows' && 'wpilib-installer.exe' || runner.os == 'macOS' && 'wpilib-installer.app' || 'wpilib-installer' }}
+      - name: Selected tooling contracts
         shell: bash
         env:
           IFW_PATH: ${{ github.workspace }}/.tools/ifw
         run: |
           mkdir -p build
-          python -m unittest discover -v 2>&1 | tee build/tests.log
+          if [ "${{ inputs.build_evidence_only }}" = "true" ]; then
+            python -m unittest -v tests.test_client_provenance tests.test_nuget_notices tests.test_macos_signing 2>&1 | tee build/tests.log
+          else
+            python -m unittest discover -v 2>&1 | tee build/tests.log
+          fi
       - name: Exercise the offline publication platform gate
+        if: ${{ !inputs.build_evidence_only }}
         run: python tools/check_offline_fixture.py --ifw .tools/ifw --work build/fixture --report build/fixture-report.json
       - uses: actions/upload-artifact@v4
         if: always()
