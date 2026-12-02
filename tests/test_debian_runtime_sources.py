@@ -12,6 +12,7 @@ class DebianRuntimeSourcesTests(unittest.TestCase):
     def test_exact_binary_and_source_versions_are_distinct(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'libfixture.so'; path.write_bytes(b'actual shipped bytes')
+            path = path.resolve()
             with patch('tools.debian_runtime_sources.query', side_effect=[
                 f'libfixture1:amd64: {path}',
                 'libfixture1:amd64\t1.2-3ubuntu4\tfixture\t1.2-3ubuntu4\tamd64',
@@ -25,7 +26,7 @@ class DebianRuntimeSourcesTests(unittest.TestCase):
 
     def test_ambiguous_missing_and_incomplete_ownership_fail(self):
         with tempfile.NamedTemporaryFile() as file:
-            path = Path(file.name)
+            path = Path(file.name).resolve()
             for answers in ([f'one: {path}\ntwo: {path}'],
                             [f'one: {path}', 'one\t1\t\t\tamd64'],
                             [subprocess.CalledProcessError(1, 'dpkg-query')]):
