@@ -163,8 +163,7 @@ def renew(source, store, keys):
         raise ValueError('Manager renewal scope differs from the approved bootstrap')
     for record in release['artifacts'].values():
         path = str(safe_path(record['path']))
-        value = store.get(path)
-        if value is None or content_info(value.data) != {key: record[key] for key in ('size', 'sha256')}:
+        if store.artifact_info(path) != {key: record[key] for key in ('size', 'sha256')}:
             raise ValueError('Manager renewal requires every exact published artifact')
     result = publish_catalog(store, trust, keys)
     return {**result, 'sequence': release['sequence'], 'version': release['version']}

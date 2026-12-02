@@ -97,6 +97,16 @@ class ArtifactoryTests(unittest.TestCase):
                 "releases/2/org.example.tool/tool archive.7z": b"archive",
                 "releases/2/release.json": b"signed manifest"}
 
+    def test_artifact_identity_uses_storage_checksum_without_fetching_payload(self):
+        name = 'releases/2/manager.zip'
+        data = b'large-artifact-identity-fixture'
+        self.server.files['release-local/' + self.prefix + name] = data
+        self.server.requests.clear()
+        self.assertEqual(self.store.artifact_info(name), {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+        self.assertEqual([path for _, path, _ in self.server.requests],
+                         ['api/storage/release-local/' + self.prefix + name])
+        self.assertIsNone(self.store.artifact_info('missing.zip'))
+
     def test_stages_complete_set_promotes_exact_paths_then_updates_only_live_index(self):
         old = self.store.get("index.json")
         self.server.requests.clear()

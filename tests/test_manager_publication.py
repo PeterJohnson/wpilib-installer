@@ -78,6 +78,56 @@ class ManagerPublicationTests(unittest.TestCase):
                         sequence=sequence, version=version, revision=self.revision)
             self.assertEqual(stores[0].writes, before)
 
+    def test_large_manager_renewal_never_uses_bounded_metadata_reader(self):
+        self.executable = b'x' * (9 * 1024 * 1024)
+        with zipfile.ZipFile(self.zip, 'w') as zipped:
+            info = zipfile.ZipInfo('wpilib-manager'); info.external_attr = 0o100755 << 16
+            zipped.writestr(info, self.executable)
+            zipped.writestr('WPILib-LICENSE.txt', 'BSD license fixture')
+        self.acceptance['application_sha256'] = hashlib.sha256(self.executable).hexdigest()
+        self.evidence()
+        stores = [MemoryStore(), MemoryStore()]
+        generation = self.root / 'initial'
+        frozen = FrozenPublication(generation, *stores, ['primary', 'backup'])
+        result = publish(self.source, frozen, self.keys, self.artifact, self.acceptance,
+                         sequence=1, version='1.0.0', revision=self.revision, initialize=True)
+        frozen.seal(result)
+        publish_generation(generation, stores, ['primary', 'backup'])
+        original = origin_state(stores[0], self.source['client_updates'])[3]
+        for store in stores:
+            read = store.get
+            def bounded(name, read=read):
+                value = read(name)
+                if value is not None and len(value.data) > 8 * 1024 * 1024:
+                    raise ValueError('Origin metadata exceeds 8 MiB')
+                return value
+            store.get = bounded
+        renewal = self.root / 'renewal'
+        frozen = FrozenPublication(renewal, *stores, ['primary', 'backup'])
+        frozen.seal(renew(self.source, frozen, self.keys))
+        publish_generation(renewal, stores, ['primary', 'backup'])
+        self.assertEqual(origin_state(stores[0], self.source['client_updates'])[3], original)
+        self.assertEqual(stores[0].objects, stores[1].objects)
+        # Renewal must also recheck large artifacts after preparation, before
+        # committing any refreshed discovery metadata.
+        retry = self.root / 'interrupted-renewal'
+        frozen = FrozenPublication(retry, *stores, ['primary', 'backup'])
+        frozen.seal(renew(self.source, frozen, self.keys))
+        path = original['artifacts']['application']['path']
+        stores[1].seed(path, b'changed during preparation')
+        previous = [dict(store.objects) for store in stores]
+        with self.assertRaisesRegex(ValueError, 'Origin artifact changed'):
+            publish_generation(retry, stores, ['primary', 'backup'])
+        self.assertEqual([store.objects for store in stores], previous)
+
+    def test_directory_artifact_identity_matches_the_published_bytes(self):
+        from installer_tooling.tuf_repository import DirectoryStore
+        store = DirectoryStore(self.root / 'local-store')
+        store.publish_immutable({'releases/manager.zip': self.zip})
+        self.assertEqual(store.artifact_info('releases/manager.zip'),
+                         {'size': self.zip.stat().st_size, 'sha256': digest(self.zip)})
+        self.assertIsNone(store.artifact_info('missing.zip'))
+
     def test_ci_entry_point_freezes_and_replicates_with_manager_role_keys(self):
         from installer_tooling.ci_publication import main
         self.source['transport_mirrors'] = [{'primary': 'https://example.org/manager/', 'backup': 'https://backup.example.org/manager/'}]

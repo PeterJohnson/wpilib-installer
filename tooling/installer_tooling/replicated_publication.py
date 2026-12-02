@@ -70,7 +70,7 @@ class FrozenPublication:
         (self.directory / 'objects').mkdir()
         self.stores = (primary, backup)
         self.plan = {'schema': 1, 'state': 'preparing', 'destinations': destinations,
-                     'immutable': {}, 'heads': {}, 'observed': {}}
+                     'immutable': {}, 'heads': {}, 'observed': {}, 'observed_artifacts': {}}
         self._save()
 
     def _save(self):
@@ -119,6 +119,24 @@ class FrozenPublication:
 
     def reserved(self, name):
         return self._read(name, 'reserved')
+
+    def artifact_info(self, name):
+        safe_path(name)
+        record = self.plan['immutable'].get(name)
+        if record is not None:
+            path = self.directory / 'objects' / record['sha256']
+            if content_info(path) != record:
+                raise ValueError('Frozen artifact changed')
+            return record
+        records = [store.artifact_info(name) for store in self.stores]
+        if records[0] != records[1]:
+            raise PublicationConflict('Replica artifact history differs')
+        observed = self.plan['observed_artifacts']
+        if name in observed and observed[name] != records[0]:
+            raise PublicationConflict('Origin artifact changed during generation preparation')
+        observed[name] = records[0]
+        self._save()
+        return records[0]
 
     def publish_immutable(self, files):
         if self.plan['state'] != 'preparing':
@@ -192,9 +210,18 @@ def publish_generation(directory, stores, destinations, *, public_check=None):
     heads = {name: blob(head['content']).read_bytes() for name, head in plan['heads'].items()}
     for name in plan['observed']:
         safe_path(name)
+    for name, record in plan.get('observed_artifacts', {}).items():
+        safe_path(name)
+        if record is not None and (set(record) != {'sha256', 'size'}
+                or not isinstance(record['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', record['sha256'])
+                or type(record['size']) is not int or record['size'] < 0):
+            raise ValueError('Invalid observed artifact record')
 
     def verify_baseline():
         for store in stores:
+            for name, expected in plan.get('observed_artifacts', {}).items():
+                if store.artifact_info(name) != expected:
+                    raise PublicationConflict('Origin artifact changed; frozen generation cannot renew it')
             for name, expected in plan['observed'].items():
                 actual = fingerprint(store.get(name))
                 committed = plan['heads'].get(name, {}).get('content') or plan['immutable'].get(name)

@@ -21,7 +21,7 @@ from tuf.api.serialization.json import JSONSerializer
 from tuf.ngclient import Updater, UpdaterConfig
 from tuf.ngclient.fetcher import FetcherInterface
 
-from .common import atomic_json, canonical, check_url, keygen, resource_url, urlopen
+from .common import atomic_json, canonical, check_url, keygen, resource_url, safe_path, urlopen
 
 SERIALIZER = JSONSerializer(compact=True)
 ROLES = ("targets", "snapshot", "timestamp")
@@ -290,6 +290,11 @@ class DirectoryStore:
         return Object(path.read_bytes(), hashlib.sha256(path.read_bytes()).hexdigest()) if path.exists() else None
 
     reserved = get
+
+    def artifact_info(self, name):
+        from .publication_storage import content_info
+        path = self.root / safe_path(name)
+        return content_info(path) if path.is_file() else None
 
     def publish_immutable(self, files):
         from .publication_storage import PublicationConflict, content_info

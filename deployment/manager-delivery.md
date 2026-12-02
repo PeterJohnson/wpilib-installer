@@ -28,6 +28,15 @@ not independently trusted attestations: the protected caller must validate their
 producing jobs and artifact provenance before invoking publication. These checks
 do not waive source/license obligations or manual release approval.
 
+Renewal verifies each immutable artifact's recorded SHA-256 and length through
+the same origin checksum contract used after upload (R2 object metadata and
+Artifactory storage checksums). It does not pass executable/source archives
+through the 8 MiB metadata reader. A frozen renewal records these observations
+for both replicas and rechecks them before advancing discovery heads; a missing,
+changed or divergent artifact blocks renewal. Public payload byte verification
+still occurs when publishing a new generation, and clients verify downloaded
+payload bytes against authenticated hashes.
+
 Use the [replicated configuration example](manager-publications/linux-x64.json.example)
 with actual reviewed deployment mappings. Provision independent
 `MANAGER_TUF_TARGETS_KEY`, `MANAGER_TUF_SNAPSHOT_KEY` and

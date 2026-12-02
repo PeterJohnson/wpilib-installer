@@ -92,6 +92,20 @@ class S3Store:
             raise ValueError("Origin metadata exceeds 8 MiB")
         return Object(data, response["ETag"])
 
+    def artifact_info(self, name):
+        """Use the same immutable-object checksum contract as upload verification."""
+        from botocore.exceptions import ClientError
+        try:
+            response = self.client.head_object(Bucket=self.bucket, Key=self.key(name))
+        except ClientError as exc:
+            if exc.response['Error']['Code'] in ('NoSuchKey', 'NotFound', '404'):
+                return None
+            raise
+        checksum, size = response.get('Metadata', {}).get('sha256'), response.get('ContentLength')
+        if not isinstance(checksum, str) or not re.fullmatch(r'[a-f0-9]{64}', checksum) or type(size) is not int or size < 0:
+            raise ValueError('S3 artifact metadata lacks a SHA-256 or valid size')
+        return {'sha256': checksum, 'size': size}
+
     def put(self, name, value, *, previous=None, immutable=False):
         """Stream files; small mutable metadata is bytes. None means create-only."""
         from botocore.exceptions import ClientError
@@ -343,6 +357,9 @@ class ArtifactoryStore:
 
     def get(self, name):
         return self.read(self.release, name)
+
+    def artifact_info(self, name):
+        return self.info(self.release, name)
 
     def reserved(self, name):
         return self.get(name) or self.read(self.staging, name)

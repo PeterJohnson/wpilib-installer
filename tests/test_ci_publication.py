@@ -26,6 +26,11 @@ class MemoryStore:
         self.reads.append(name)
         return self.objects.get(name)
 
+    def artifact_info(self, name):
+        from installer_tooling.publication_storage import content_info
+        value = self.objects.get(name)
+        return content_info(value.data) if value is not None else None
+
     def reserved(self, name):
         return self.get(name)
 
@@ -249,6 +254,21 @@ class S3ContractTests(unittest.TestCase):
         self.stub.add_response("get_object", {"Body": StreamingBody(io.BytesIO(data), len(data)), "ETag": '"etag"'}, params)
         with self.assertRaisesRegex(ValueError, "8 MiB"):
             self.store.get("index.json")
+
+    def test_large_artifact_identity_uses_head_and_rejects_missing_checksum(self):
+        from botocore.exceptions import ClientError
+        params = {'Bucket': 'test-bucket', 'Key': 'publisher/manager.zip'}
+        self.stub.add_response('head_object', {'ContentLength': 90 * 1024 * 1024,
+                               'Metadata': {'sha256': 'a' * 64}}, params)
+        self.assertEqual(self.store.artifact_info('manager.zip'), {'size': 90 * 1024 * 1024, 'sha256': 'a' * 64})
+        self.stub.add_response('head_object', {'ContentLength': 90 * 1024 * 1024}, params)
+        with self.assertRaisesRegex(ValueError, 'lacks a SHA-256'):
+            self.store.artifact_info('manager.zip')
+        self.stub.add_client_error('head_object', '404', http_status_code=404, expected_params=params)
+        self.assertIsNone(self.store.artifact_info('manager.zip'))
+        self.stub.add_client_error('head_object', 'AccessDenied', http_status_code=403, expected_params=params)
+        with self.assertRaises(ClientError):
+            self.store.artifact_info('manager.zip')
 
     def test_mutable_pointer_uses_compare_and_swap_and_conflict_fails(self):
         params = {"Bucket": "test-bucket", "Key": "publisher/index.json", "Body": b"{}", "ContentLength": 2,
