@@ -158,6 +158,26 @@ internal static class RecoveryStructureTests
             "captured metadata is independent"
         );
         Passed("metadata changes detected while saved values remain independent");
+        if (OperatingSystem.IsWindows())
+            File.WriteAllBytes(directory + ":later-notes", [3, 2]);
+        else
+            RecoveryCopyTests.SetAttribute(directory, "user.later-notes", [3, 2]);
+        var changedMetadata = RecoveryCopy.InspectStructure(directory, false);
+        Reject<IOException>(() => RecoveryCopy.RestoreStructure(directory, record, record));
+        var childRecord = RecoveryCopy.Inspect(child);
+        RecoveryCopy.RestoreStructure(directory, record, changedMetadata);
+        Require(
+            JsonNode.DeepEquals(record, RecoveryCopy.InspectStructure(directory, false)),
+            "directory metadata restored"
+        );
+        RecoveryCopy.Verify(child, childRecord);
+        var restoredDirectory = Path.Combine(work.Path, "restored-directory");
+        RecoveryCopy.RestoreStructure(restoredDirectory, record, null);
+        Require(
+            !Directory.EnumerateFileSystemEntries(restoredDirectory).Any(),
+            "new directory does not copy children"
+        );
+        Passed("directory restoration preserves metadata without changing unrelated children");
 
         var link = Path.Combine(work.Path, "link");
         File.CreateSymbolicLink(link, "target.txt");
@@ -184,6 +204,18 @@ internal static class RecoveryStructureTests
                 "target attributes excluded"
             );
         Passed("relative and dangling symlinks captured without target data or metadata");
+        var restoredLink = Path.Combine(work.Path, "restored-link");
+        RecoveryCopy.RestoreStructure(restoredLink, linked, null);
+        Require(!File.Exists(target), "dangling target remains absent after link restoration");
+        Reject<IOException>(() => RecoveryCopy.RestoreStructure(restoredLink, linked, null));
+        Passed("dangling symlink restored without following or creating its target");
+        File.WriteAllText(target, "user content created after interruption");
+        var targetRecord = RecoveryCopy.Inspect(target);
+        var liveLink = Path.Combine(work.Path, "live-restored-link");
+        RecoveryCopy.RestoreStructure(liveLink, linked, null);
+        RecoveryCopy.Verify(target, targetRecord);
+        Passed("restored links preserve live target contents and metadata");
+
         if (OperatingSystem.IsMacOS())
         {
             RecoveryCopyTests.SetAttribute(link, "user.link-only", [7, 6]);
@@ -193,6 +225,9 @@ internal static class RecoveryStructureTests
                     .SequenceEqual(new byte[] { 7, 6 }),
                 "link attributes captured"
             );
+            RecoveryCopy.RestoreStructure(link, linked, changed);
+            var attributeLink = Path.Combine(work.Path, "attribute-link");
+            RecoveryCopy.RestoreStructure(attributeLink, changed, null);
             Passed("macOS link attributes retained on the link itself");
         }
         var directoryLink = Path.Combine(work.Path, "directory-link");
@@ -216,6 +251,9 @@ internal static class RecoveryStructureTests
                 "junction tag preserved"
             );
             Directory.Delete(junction);
+            RecoveryCopy.RestoreStructure(junction, junctionRecord, null);
+            RecoveryCopy.Verify(child, childRecord);
+            Directory.Delete(junction);
             Passed("Windows junction retains native tag and target without traversal");
         }
         using var cancellation = new CancellationTokenSource();
@@ -223,6 +261,11 @@ internal static class RecoveryStructureTests
         Reject<OperationCanceledException>(() =>
             RecoveryCopy.InspectStructure(directory, false, cancellation.Token)
         );
+        var cancelledRestore = Path.Combine(work.Path, "cancelled-restore");
+        Reject<OperationCanceledException>(() =>
+            RecoveryCopy.RestoreStructure(cancelledRestore, record, null, cancellation.Token)
+        );
+        Require(!Directory.Exists(cancelledRestore), "cancelled restore creates nothing");
         Passed("cancelled structure capture stops before metadata reads");
         return checks;
     }

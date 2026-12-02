@@ -163,7 +163,10 @@ gh workflow run client.yml -f recovery_copy=true -f platform=all
 On Windows the probe is `RecoveryTests.exe`. This checks the backup-copy and
 non-following directory/link metadata primitives, snapshots, bounded Qt settings,
 maintenance entry arguments and journal contracts. The
-structure checks can also run locally with `--recovery-structure-tests`. Windows
+structure checks can also run locally with `--recovery-structure-tests`. They
+exercise restoration of directory/link metadata, dangling links and preservation
+of unrelated children and live link targets; this primitive is not a complete
+interrupted-operation rollback. Windows
 also captures actual typed uninstall-registration values and security with owned
 fixture keys; use `--recovery-registration-tests` for only those contracts. Other
 platforms check its identity/cancellation/platform guards. Windows journal contracts
