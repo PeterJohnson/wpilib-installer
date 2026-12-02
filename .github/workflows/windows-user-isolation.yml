@@ -10,9 +10,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
       - name: Probe account-scoped network denial and GUI access
         shell: powershell
         run: tools/check_windows_user_isolation.ps1 -Report build/windows-user-isolation/report.json
+      - name: Check bounded user isolation and detached process cleanup
+        shell: bash
+        run: python -u tools/check_windows_offline.py --work "$RUNNER_TEMP/user-isolation-contracts" --report build/windows-user-isolation/controller-report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
