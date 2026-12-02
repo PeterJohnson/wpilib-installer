@@ -25,6 +25,7 @@ def collect(ifw, output, *, notices=NOTICES):
     if lock.get('schema') != 1:
         raise ValueError('Unsupported IFW source notice inventory')
     source = lock.get('platform_sources', {}).get(platform.system(), lock)
+    native_dependencies = lock.get('native_dependencies', {}).get(platform.system(), [])
     executable = tool(ifw, 'installerbase')
     result = subprocess.run([executable, '--version'], check=True, capture_output=True,
                             text=True, timeout=30)
@@ -34,12 +35,16 @@ def collect(ifw, output, *, notices=NOTICES):
     if (not identity or not commit or identity[1] != lock['version'] or commit[1] != source['commit']
             or identity[2] != lock['qt']['version']):
         raise ValueError('IFW worker source differs from the reviewed notice inventory: ' + version.strip()[:1024])
+    for dependency in native_dependencies:
+        if not re.search(r'(?<!\S)' + re.escape(dependency['reported_identity']) + r'(?!\S)', version):
+            raise ValueError('IFW native dependency differs from the reviewed source notices: ' + dependency['name'])
     executable_hash = hashlib.sha256()
     with executable.open('rb') as stream:
         while chunk := stream.read(1024 * 1024):
             executable_hash.update(chunk)
     files = {}
-    for entry in lock['notices']:
+    notices_to_copy = [*lock['notices'], *(entry for dependency in native_dependencies for entry in dependency['notices'])]
+    for entry in notices_to_copy:
         name = entry['path']
         if not re.fullmatch(r'[A-Za-z0-9_.-]+\.txt', name) or name in files:
             raise ValueError('Invalid IFW source notice path')
@@ -54,7 +59,8 @@ def collect(ifw, output, *, notices=NOTICES):
         raise ValueError('IFW source notice inventory is empty')
     inventory = {
         'schema': 1, 'version': lock['version'], 'commit': source['commit'],
-        'source_archive': source['source_archive'], 'notices': lock['notices'],
+        'source_archive': source['source_archive'], 'notices': notices_to_copy,
+        'native_dependencies': native_dependencies,
         'complete': False, 'reported_qt_version': identity[2], 'qt': lock['qt'],
         'installerbase_sha256': executable_hash.hexdigest(),
         'installerbase_version_output': version.strip(),

@@ -25,7 +25,8 @@ class IfwNoticesTests(unittest.TestCase):
         (self.ifw / ('installerbase.exe' if os.name == 'nt' else 'installerbase')).write_bytes(b'fixture')
         self.output = self.root / 'output'
         self.version = (f'IFW Version: {self.lock["version"]}, built with Qt 6.9.3.\n'
-                        f'Installer Framework SHA1: {self.source["commit"]}\n')
+                        f'Installer Framework SHA1: {self.source["commit"]}\n'
+                        'Libarchive version: libarchive 3.8.5 zlib/1.3.1 liblzma/5.6.4 bz2lib/1.0.8 cng/1.0 libb2/bundled\n')
 
     def collect(self, version=None):
         with patch('tools.collect_ifw_notices.subprocess.run', return_value=
@@ -38,7 +39,7 @@ class IfwNoticesTests(unittest.TestCase):
         self.assertEqual(result['reported_qt_version'], '6.9.3')
         self.assertEqual(result['qt'], self.lock['qt'])
         self.assertEqual(result['installerbase_sha256'], hashlib.sha256(b'fixture').hexdigest())
-        self.assertEqual(len(result['notices']), 8)
+        self.assertEqual(len(result['notices']), 8 + sum(len(d['notices']) for d in result['native_dependencies']))
         for entry in result['notices']:
             data = (self.output / entry['path']).read_bytes()
             self.assertEqual(data, (NOTICES / entry['path']).read_bytes())
@@ -67,6 +68,16 @@ class IfwNoticesTests(unittest.TestCase):
             self.assertEqual(result['source_archive'], source['source_archive'])
             with self.assertRaisesRegex(ValueError, 'worker source'):
                 self.collect(version.replace(source['commit'], self.lock['commit']))
+
+    def test_windows_compression_notices_require_exact_reported_versions(self):
+        version = self.version.replace(self.source['commit'], self.lock['commit'])
+        with patch('tools.collect_ifw_notices.platform.system', return_value='Windows'):
+            result = self.collect(version)
+            self.assertEqual([v['name'] for v in result['native_dependencies']], ['zlib', 'xz', 'bzip2'])
+            self.assertEqual(len(result['notices']), 16)
+            for old, new in [('liblzma/5.6.4', 'liblzma/5.6.5'), ('bz2lib/1.0.8', 'bz2lib/1.0.80'), ('zlib/1.3.1', '')]:
+                with self.subTest(old=old), self.assertRaisesRegex(ValueError, 'native dependency differs'):
+                    self.collect(version.replace(old, new))
 
     def test_modified_notice_fails_before_replacing_output(self):
         self.collect()

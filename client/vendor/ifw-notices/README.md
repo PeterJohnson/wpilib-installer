@@ -17,6 +17,13 @@ the source distribution; it does not assert that every offered license applies
 to every delivered file. The inventory also records the actual binary's Qt and
 compression-library version output.
 
+On Windows, the inventory additionally retains original zlib 1.3.1, XZ 5.6.4
+and bzip2 1.0.8 notices from their hash-pinned upstream source archives. The
+collector checks the actual worker's reported compression versions before using
+those notices. Linux has exact Ubuntu source-package mappings for the bundled
+libraries; macOS uses OS compression dylibs. These original source notices do not
+establish whether the binary supplier applied additional source modifications.
+
 This is partial attribution. The Qt framework and complete native dependency
 inventory, corresponding-source distribution and any required relinking materials
 remain separate release work. The original source archive is not embedded in the
