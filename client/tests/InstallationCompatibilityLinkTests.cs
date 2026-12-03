@@ -107,6 +107,64 @@ internal static class InstallationCompatibilityLinkTests
             )
         );
         File.Delete(parent);
+        // An existing parent alias already maps every release to its fixed root.
+        // Keep its target and never create a self-link at the year folder.
+        string rootParent = Path.GetDirectoryName(root)!;
+        foreach (
+            string target in new[]
+            {
+                rootParent,
+                rootParent + Path.DirectorySeparatorChar,
+                Path.GetRelativePath(home, rootParent),
+            }
+        )
+        {
+            Directory.CreateSymbolicLink(parent, target);
+            InstallationCompatibilityLink.Require(root, path, "2027_alpha7", home, platform);
+            Reject(() =>
+                InstallationCompatibilityLink.Publish(
+                    root,
+                    path,
+                    "2027_alpha7",
+                    home,
+                    _ => throw new IOException("interruption"),
+                    platform
+                )
+            );
+            InstallationCompatibilityLink.Publish(
+                root,
+                path,
+                "2027_alpha7",
+                home,
+                _ => { },
+                platform
+            );
+            Require(new DirectoryInfo(parent).LinkTarget == target);
+            Require(new DirectoryInfo(root).LinkTarget is null);
+            Require(File.ReadAllText(Path.Combine(path, "project.txt")) == "preserved");
+            Reject(() =>
+                InstallationCompatibilityLink.Require(
+                    root + "-other",
+                    path,
+                    "2027_alpha7",
+                    home,
+                    platform
+                )
+            );
+            File.Delete(parent);
+        }
+        // A redirected year directory must still fail closed.
+        string movedRoot = root + "-saved";
+        Directory.Move(root, movedRoot);
+        Directory.CreateSymbolicLink(parent, rootParent);
+        InstallationCompatibilityLink.Require(root, path, "2027_alpha7", home, platform);
+        Directory.CreateSymbolicLink(root, movedRoot);
+        Reject(() =>
+            InstallationCompatibilityLink.Require(root, path, "2027_alpha7", home, platform)
+        );
+        File.Delete(root);
+        Directory.Move(movedRoot, root);
+        File.Delete(parent);
         Reject(() =>
             InstallationCompatibilityLink.Require(
                 root,

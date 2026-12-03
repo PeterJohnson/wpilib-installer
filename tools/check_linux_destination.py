@@ -77,6 +77,19 @@ def check(args):
     assert shared_root.is_dir() and not shared_root.is_symlink()
     assert 'linux_compatibility_link' not in json.loads((shared_root / '.wpilib-manager.json').read_text())
 
+    linked_home = work / 'linked-parent-home'
+    linked_parent = linked_home / 'wpilib'
+    linked_destination = linked_home / '.local/share/wpilib'
+    linked_destination.mkdir(parents=True)
+    linked_parent.symlink_to('.local/share/wpilib', target_is_directory=True)
+    linked_inode = linked_parent.lstat().st_ino
+    linked_root = linked_destination / year
+    cli('existing-parent-alias-install', linked_home, 'install', *select)
+    assert linked_parent.lstat().st_ino == linked_inode
+    assert linked_parent.readlink() == Path('.local/share/wpilib')
+    assert linked_root.is_dir() and not linked_root.is_symlink()
+    assert json.loads((linked_root / '.wpilib-manager.json').read_text())['linux_compatibility_link'] == str(linked_parent / year)
+
     if args.tests:
         # Terminate only this owned development driver after the durable link
         # barrier, then finish with the delivered native manager. No fault hook
@@ -133,6 +146,13 @@ def check(args):
     assert alias.is_symlink() and alias.readlink() == root and retained.is_file()
     cli('retained-reinstall-keeps-alias', home, 'install', '--package', 'org.wpilib.elastic', '--accept-licenses', application=retained)
     assert alias.readlink() == root
+    linked_manager = linked_parent / year / 'wpilib-manager'
+    cli('parent-alias-launch-discovers-owned-root', linked_home, 'verify', application=linked_manager)
+    cli('parent-alias-retained-uninstall', linked_home, 'uninstall', '--accept-licenses', application=linked_manager)
+    cli('parent-alias-retained-reinstall', linked_home, 'install', '--package', 'org.wpilib.elastic',
+        '--accept-licenses', application=linked_manager)
+    assert linked_parent.lstat().st_ino == linked_inode
+    assert linked_parent.readlink() == Path('.local/share/wpilib') and not linked_root.is_symlink()
     atomic_json(args.report, {'status': 'passed', 'isolation': 'docker-network-none',
                              'application_sha256': application_hash, 'checks': checks})
 

@@ -69,7 +69,8 @@ internal static class InstallationCompatibilityLink
             "Invalid installation compatibility link receipt"
         );
         RecoveryFiles.Directory(home);
-        RecoveryFiles.Directory(Path.GetDirectoryName(path)!);
+        if (ParentProvidesAlias(root, path))
+            return;
         if (RecoveryFiles.Attributes(path) is null)
             return;
         string? target = new FileInfo(path).LinkTarget;
@@ -79,6 +80,34 @@ internal static class InstallationCompatibilityLink
                 + path
                 + ". Move the conflicting file, directory or link before continuing."
         );
+    }
+
+    static bool ParentProvidesAlias(string root, string path)
+    {
+        string parent = Path.GetDirectoryName(path)!;
+        string? target = new DirectoryInfo(parent).LinkTarget;
+        if (target is null)
+        {
+            RecoveryFiles.Directory(parent);
+            return false;
+        }
+        // Existing installers/users may link the entire wpilib directory. In
+        // that layout path already names root; creating a year link would create
+        // a self-link in the actual installation. Never mutate this parent link.
+        target = Path.TrimEndingDirectorySeparator(
+            Path.GetFullPath(target, Path.GetDirectoryName(parent)!)
+        );
+        Archive.Require(
+            Path.Combine(target, Path.GetFileName(path)) == root,
+            "The WPILib compatibility path is already in use: "
+                + parent
+                + ". Its link must point directly to "
+                + Path.GetDirectoryName(root)
+                + "."
+        );
+        RecoveryFiles.Directory(target);
+        RecoveryFiles.Directory(root);
+        return true;
     }
 
     internal static void Require(string root, JsonObject? before, JsonObject after)
@@ -132,6 +161,11 @@ internal static class InstallationCompatibilityLink
     )
     {
         Require(root, path, yearFolder, home, platform);
+        if (ParentProvidesAlias(root, path))
+        {
+            checkpoint(platform + "-compatibility-link");
+            return;
+        }
         string parent = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(parent);
         Require(root, path, yearFolder, home, platform);

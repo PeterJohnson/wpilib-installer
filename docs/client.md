@@ -10,6 +10,13 @@ Online operations authenticate the registry and each publisher repository, downl
 
 Offline bundles preserve their registry revision and independent indefinite archival authorization. Old media cannot reset online rollback floors. An offline installation can later use online updates. The client retains its public application and verified media/caches so maintenance works after original downloads and USB media are removed.
 
+Release compatibility paths also support an existing parent-directory symlink:
+for example, Linux `~/wpilib` may already point directly to
+`~/.local/share/wpilib` (or the configured XDG destination). The manager preserves
+that link and uses the real release directory without creating a per-year
+self-link. Links to other destinations and redirected release directories are
+rejected before installation.
+
 Packages may declare upstream archives that must be downloaded separately rather
 than hosted in publisher repositories. Release schema 2 and offline bundle schema
 4 bind each direct URL, browser filename, length and SHA-256 to the signed publisher
