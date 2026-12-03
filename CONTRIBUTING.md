@@ -4,7 +4,7 @@
 
 Python 3.11+ is for build, publishing, and test tooling. .NET SDK 11.0.100 is pinned in `client/global.json`; NativeAOT targets .NET 11.0.0. Avalonia 12.1.6 is built from [pinned patched sources](client/vendor/avalonia/README.md); Git is required on build hosts. Qt Installer Framework 4.11.0 is pinned in `tools/ifw-lock.json`; the bootstrap verifies its archive hash. Download extraction requires `7z` or `7zz`.
 
-On Ubuntu build hosts, `.github/scripts/install-linux-dependencies.sh` installs Qt tool dependencies and the extractor. Linux client compilation runs in Docker on an Ubuntu 22.04 baseline and includes its .NET SDK and native compiler. Native GUI tests additionally need a display or Xvfb. Clean Desktop acceptance uses host-only QEMU/KVM and xorriso; no packages are installed in the Desktop guest. These are development requirements, not end-user prerequisites.
+On Ubuntu 24.04 build hosts, `bash .github/scripts/install-linux-dependencies.sh` installs Qt tool dependencies and the extractor using sudo; its package repositories are specific to that Ubuntu release. On other distributions, install the equivalent dependencies using the host package manager. Linux client compilation runs in Docker on an Ubuntu 22.04 baseline and includes its .NET SDK and native compiler; a host .NET SDK is only needed for managed development and tests. Verify that your user can run `docker info` before building. Native GUI tests additionally need a display or Xvfb. Clean Desktop acceptance uses host-only QEMU/KVM and xorriso; no packages are installed in the Desktop guest. These are development requirements, not end-user prerequisites.
 
 Windows native builds require MSVC build tools and the pinned .NET SDK. macOS builds use the pinned .NET SDK, Xcode command-line tools and `sevenzip`; deployment target is macOS 14, with macOS 15 CI on Intel and ARM. Linux/Windows ARM client releases are not enabled.
 
@@ -15,7 +15,7 @@ python -m pip install -e '.[ci]'
 python tools/bootstrap_ifw.py
 ```
 
-On Windows use `python` and activate `.venv\Scripts\Activate.ps1`. Never commit generated private keys. Use a new build directory for each fixture preparation run.
+On Windows use `python` and activate `.venv\Scripts\Activate.ps1`. Bootstrap IFW once: it refuses to overwrite an existing `.tools/ifw`. Never commit generated private keys. Use a new build directory for each fixture preparation run.
 
 ## Fast local UI development
 
@@ -216,7 +216,58 @@ language requires automated report mode. English is currently the only shipped
 human language; adding translations does not establish native screen-reader,
 right-to-left or locale-formatting acceptance.
 
+## Build the full first-release catalog
+
+After prerequisite setup, use `tools/prepare_first_release.py` to assemble all 24
+components from the pinned alpha-8 inputs, including Java/C++, tools, editor and
+Python API docs. RobotPy is excluded. This downloads and packages the real payloads
+and needs substantially more disk space and time than the synthetic fixture.
+Build on the target host; leave `--target` unset to select it automatically.
+
+Linux additionally needs the pinned rebuilt debugger. To build it locally, use
+fresh work/output directories:
+
+```sh
+docker build -t wpilib-gdb-builder:22.04 packaging/toolchains/linux-gdb
+python -m installer_tooling.gdb_rebuild --work build/gdb-build --output build/gdb-release --jobs 4
+python tools/prepare_first_release.py --work build/first-release-input --debugger-inputs build/gdb-release/payload
+```
+
+On Windows or macOS, prepare the catalog without that Linux-only input:
+
+```sh
+python tools/prepare_first_release.py --work build/first-release-input
+```
+
+Then build the matching native application on any supported host:
+
+```sh
+python tools/build_client.py --source build/first-release-input/registry-source.json --ifw .tools/ifw --assets build/first-release-client/assets --output build/first-release-client/download
+```
+
+On macOS, append `--macos-adhoc-signing` to exercise the signed app layout without
+production credentials. The public executable/app is under
+`build/first-release-client/download/`, and its downloadable ZIP is
+`build/first-release-client/manager-application.zip`.
+
+The offline package ZIP is under `build/first-release-input/bundle/`. The Microsoft
+editor archive stays separate in `build/first-release-input/`; its exact filename
+is recorded as `editor.download_name` in `acceptance-input.json`. To open the wizard
+with this media, pass `--bundle PATH_TO_BUNDLE_ZIP --asset PATH_TO_EDITOR_ARCHIVE`
+to the matching manager. Use `--root PATH_TO_DISPOSABLE_INSTALLATION` for a local
+test; omitting it selects the configured fixed release root. Preserve the matching
+application, bundle and editor archive together. Do not distribute the whole input
+directory: it contains disposable private signing keys under `keys/`.
+
+Catalog preparation requires a new `--work` directory on each run; downloaded
+upstream archives are reused from `build/upstream-cache`. These are development
+builds with disposable trust, not production releases. Building does not run native
+acceptance; the [CI ownership](#ci-ownership) section describes
+the full-catalog gate and reuse of an already tested Linux debugger artifact.
+
 ## Client build and local checks
+
+These commands build a small synthetic fixture, not the complete WPILib catalog.
 
 ```sh
 python tools/prepare_client_fixture.py --ifw .tools/ifw --work build/client-fixture
