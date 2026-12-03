@@ -428,7 +428,10 @@ def main():
         args += ['--' + name, str(getattr(a, name).resolve())]
     context = nullcontext()
     if sys.platform == 'linux':
+        # sudo can set HOME=/root; setpriv changes UID without restoring HOME.
+        # Keep the invoking user's profile available to native shortcut setup.
         prefix = ['sudo', '-n', 'unshare', '-n', '--', 'setpriv', '--reuid', str(os.getuid()), '--regid', str(os.getgid()), '--init-groups', 'env',
+                  f'HOME={Path.home()}',
                   *(f'{k}={os.environ[k]}' for k in ['DISPLAY', 'XAUTHORITY', 'LD_LIBRARY_PATH', 'PYTHONPATH'] if k in os.environ)]
         args = [*prefix, *args, '--isolation', 'network-namespace']
     elif sys.platform == 'darwin':
