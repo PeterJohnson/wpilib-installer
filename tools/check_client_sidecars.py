@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import xml.etree.ElementTree as ET
 
 from check_client_offline import app_path, unpack_manifest
 from installer_tooling.client_isolation import (
@@ -76,7 +77,7 @@ def check(a):
         value = json.loads(report.read_text())
         assert not value.get('error'), value
         return record(name, value)
-    editor, helper = 'org.example.editor', 'org.example.tools'
+    editor, helper = 'org.example.editor', 'org.example.editor.tools'
     baseline, candidate = bundles
     cli('sidecar-catalog', 'verify', '--bundle', baseline)
     plan = cli('missing-prerequisite-preview', 'plan', '--operation', 'install', '--bundle', baseline, '--package', editor)
@@ -138,7 +139,15 @@ def check(a):
         shutil.rmtree(media)
         application = app_path(root)
         cli('retained-source-verification', 'verify')
+        # Simulate an older manager's inventory without flat tree locations.
+        xml = ET.parse(root / 'components.xml')
+        for package in xml.getroot().findall('Package'):
+            for tree_name in package.findall('TreeName'):
+                package.remove(tree_name)
+        xml.write(root / 'components.xml', encoding='utf-8', xml_declaration=True)
         cli('retained-remove', 'remove', '--package', editor, '--accept-licenses')
+        assert inventory(root) == {helper: '1.0.0'}
+        verify_installed(root, initial[helper])
         cli('retained-reinstall', 'install', '--package', editor, '--accept-licenses')
         verify_installed(root, current[editor])
         state = json.loads((root / '.wpilib-manager.json').read_text())
@@ -200,7 +209,7 @@ def check(a):
             gui('bundle-download-default-install', 'verify,install', '--bundle', baseline,
                 '--package', editor, '--accept-licenses')
             verify_installed(root, initial[editor])
-            assert inventory(root)[editor] == '1.0.0'
+            assert inventory(root) == {editor: '1.0.0'}
             assert requests and all('/upstream/editor-1.zip' in request for request in requests)
             saved_pin = json.loads((root / '.wpilib-manager.json').read_text())['offline_registry']
             shutil.rmtree(download); shutil.rmtree(media)

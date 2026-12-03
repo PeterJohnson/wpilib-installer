@@ -6,6 +6,11 @@
 
 The client verifies archival authorization, publisher manifests, payload hashes, dependency closure, profiles, package ownership and versions before staging a local repository for Qt. Qt owns component operations and installed inventory. Installation locks and retained state bind maintenance to the installation's trust and scope.
 
+The manager gives Qt flat component-tree locations so dotted package IDs do not
+implicitly select or remove other packages. Package IDs and explicit dependencies
+remain unchanged. Only private working indexes and journal-protected installed Qt
+inventory are normalized; signed bundles and cached publisher metadata stay intact.
+
 Online operations authenticate the registry and each publisher repository, download only requested archives, and reverify caches before use. Metadata verification failures never become network fallback. Verified root and timestamp progress survives failed refreshes. Every root transition is verified from the original bootstrap, with a 1,024-new-root per-operation budget and no fixed lifetime rotation limit. When a pass reaches that budget, the GUI explains that verified progress is saved and offers Retry to continue. The CLI retains the `root-update-pending` identifier; only the typed continuation condition receives that guidance.
 
 Offline bundles preserve their registry revision and independent indefinite archival authorization. Old media cannot reset online rollback floors. An offline installation can later use online updates. The client retains its public application and verified media/caches so maintenance works after original downloads and USB media are removed.

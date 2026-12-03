@@ -1427,6 +1427,13 @@ public static class Installation
         }
         try
         {
+            // Only private, authenticated working indexes are changed. Retained
+            // inventory is normalized after the journal has captured its preimage,
+            // so old installations also get exact selections with verified rollback.
+            foreach (var repository in repositories)
+                QtComponentTree.Flatten(Path.Combine(repository, "Updates.xml"), "PackageUpdate");
+            if (!fresh)
+                QtComponentTree.Flatten(Path.Combine(root, "components.xml"), "Package");
             var engine = EnginePath(root);
             if (fresh)
             {

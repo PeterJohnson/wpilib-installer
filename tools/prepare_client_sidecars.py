@@ -30,8 +30,8 @@ def prepare_sidecars(fixture, ifw):
     base = f'{scheme}://127.0.0.1:{port}/{target}'
     registry = {key: source[key] for key in ('target', 'season', 'channel', 'archive_policy')}
     registry.update(schema=1, online_trust='tuf', bundle_public_key=json.loads((fixture / 'online-registry.json').read_text())['bundle_public_key'],
-                    repository_order=['editor'], profiles={'editor': ['org.example.editor'], 'tools': ['org.example.tools']},
-                    repositories={'editor': {'url': base + '/editor', 'components': ['org.example.editor', 'org.example.tools'],
+                    repository_order=['editor'], profiles={'editor': ['org.example.editor'], 'tools': ['org.example.editor.tools']},
+                    repositories={'editor': {'url': base + '/editor', 'components': ['org.example.editor', 'org.example.editor.tools'],
                         'public_key': keygen(work / 'keys/editor.pem'), 'external_origins': [f'{scheme}://127.0.0.1:{port}'],
                         'tuf': demo_trust(work / 'keys/editor-tuf', 'sidecar-editor-' + target, base + '/editor/tuf')}})
     shutil.copytree(home / 'store' / target / 'registry', store / target / 'registry')
@@ -83,7 +83,7 @@ def prepare_sidecars(fixture, ifw):
                         'licenses': [{'name': 'Fixture terms', 'text': 'Synthetic archive for installer testing.'}],
                         'external_archive': {'url': base + f'/upstream/editor-{revision}.zip?download=1', 'download_name': archive.name,
                             'prefix': 'editor', 'size': archive.stat().st_size, 'sha256': digest(archive)}},
-                        {'id': 'org.example.tools', 'name': 'Independent tools', 'version': '1.0.0', 'dependencies': {}, 'payload': 'helper'}]}
+                        {'id': 'org.example.editor.tools', 'name': 'Independent tools', 'version': '1.0.0', 'dependencies': {}, 'payload': 'helper'}]}
             atomic_json(work / 'spec.json', spec)
             publish(work / 'spec.json', store, work / 'keys/editor.pem', registry, ifw)
             if revision <= 2:
