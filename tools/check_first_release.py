@@ -386,6 +386,7 @@ def linux_container(args):
         rewritten.append(':'.join(fields))
     passwd.write_text('\n'.join(rewritten) + '\n')
     command = ['docker', 'run', '--rm', '--init', '--network', 'none', '--ulimit', 'core=0',
+        '--tmpfs', f'/tmp:exec,uid={os.getuid()},gid={os.getgid()},size=512m',
         '--security-opt', 'seccomp=unconfined', '--user', f'{os.getuid()}:{os.getgid()}',
         '-v', f'{REPO}:/work:ro', '-v', f'{args.fixture}:/fixture:ro',
         '-v', f'{args.app.parent}:/application:ro', '-v', f'{home}:/home/wpilib',
@@ -412,6 +413,10 @@ if __name__ == '__main__':
         setattr(args, name, getattr(args, name).resolve())
     if args.worker:
         checked_exercise(args)
+    elif sys.platform == 'linux':
+        # Local Linux validation uses the same disposable, network-disabled
+        # container; it never installs into the host's fixed release root.
+        linux_container(args)
     elif os.environ.get('GITHUB_ACTIONS') != 'true':
         parser.error('Host orchestration is restricted to disposable CI; Linux runs worker inside a network-disabled container')
     elif sys.platform == 'darwin':
@@ -422,7 +427,5 @@ if __name__ == '__main__':
             subprocess.run([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], '--worker'], check=True, timeout=3600)
         else:
             windows_worker(args)
-    elif sys.platform == 'linux':
-        linux_container(args)
     else:
         parser.error('Linux worker requires the network-disabled acceptance container')

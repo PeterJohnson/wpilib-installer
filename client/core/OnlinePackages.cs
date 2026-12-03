@@ -243,7 +243,8 @@ public static class OnlinePackages
         string cache,
         bool cacheOnly,
         Action<string> log,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        string? workspaceParent = null
     )
     {
         log = TransferBatch.Synchronized(log);
@@ -385,7 +386,7 @@ public static class OnlinePackages
             catalogs.Add(c);
         }
         var chosen = Choose(order, available);
-        var workspace = new Workspace();
+        var workspace = new Workspace(workspaceParent);
         try
         {
             var references = new JsonObject();

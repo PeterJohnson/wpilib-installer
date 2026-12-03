@@ -40,15 +40,22 @@ public sealed class Bundle : IDisposable
         Workspace.Dispose();
     }
 
+    internal void ReleaseArchive()
+    {
+        archive?.Dispose();
+        archive = null;
+    }
+
     public static Bundle Open(
         string path,
         JsonObject source,
         Action<string> log,
         bool metadataOnly = false,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        string? workspaceParent = null
     )
     {
-        var workspace = new Workspace();
+        var workspace = new Workspace(workspaceParent);
         BundleArchive? archive = null;
         try
         {

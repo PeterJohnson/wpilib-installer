@@ -652,7 +652,9 @@ public static class Installation
             || request.Cached
             || request.Bundle is null && state?["last_source"]?.GetValue<string>() == "online";
         var onlineCache = Path.Combine(parent, "." + Path.GetFileName(root) + ".online");
-        using var work = new Workspace();
+        // Previews read only small metadata and can still report an installation
+        // filesystem that is too full to hold a staging workspace.
+        using var work = new Workspace(preview || command == "check-updates" ? null : parent);
         string? hash = null,
             snapshot = null;
         Bundle bundle;
@@ -667,7 +669,8 @@ public static class Installation
                     onlineCache,
                     request.Cached,
                     log,
-                    cancellationToken
+                    cancellationToken,
+                    workspaceParent: work.Path
                 );
             }
             else
@@ -706,7 +709,8 @@ public static class Installation
                         source,
                         log,
                         metadataOnly: true,
-                        cancellationToken: cancellationToken
+                        cancellationToken: cancellationToken,
+                        workspaceParent: work.Path
                     );
                 }
                 else
@@ -758,7 +762,8 @@ public static class Installation
                         source,
                         log,
                         metadataOnly: command != "verify",
-                        cancellationToken: cancellationToken
+                        cancellationToken: cancellationToken,
+                        workspaceParent: work.Path
                     );
                 }
             }
@@ -1012,6 +1017,9 @@ public static class Installation
             );
             log("Staging interrupted-operation recovery data…");
             using var stagingTimer = new OperationTiming(log, "recovery.stage");
+            // All selected archives have been verified and staged. Close the ZIP
+            // handle so Windows can transfer the owned snapshot into the journal.
+            bundle.ReleaseArchive();
             using var journal = OperationJournal.Prepare(
                 root,
                 Binding(source),
@@ -1021,7 +1029,8 @@ public static class Installation
                 next,
                 selected,
                 retainBundle ? snapshot : null,
-                cancellationToken
+                cancellationToken,
+                takeBundleOwnership: true
             );
             stagingTimer.Dispose();
             InstallationPaths.Check(root, before, planned, selected, requireFresh: state is null);
@@ -1108,7 +1117,7 @@ public static class Installation
     )
     {
         var parent = Path.GetDirectoryName(root)!;
-        var temporary = Path.GetTempPath();
+        var temporary = parent;
         long newFiles = 0,
             backupFiles = 0,
             archives = 0,
@@ -1236,7 +1245,6 @@ public static class Installation
                     + archives
                     + 2L * InstallationState.Limit
                     + manager
-                    + retained
                     + 8L * 1024 * 1024
                 )
             ),
@@ -1327,7 +1335,7 @@ public static class Installation
         OperationControl control
     )
     {
-        using var workspace = new Workspace();
+        using var workspace = new Workspace(Path.GetDirectoryName(root)!);
         // Qt's installed operations own removal. An empty local repository keeps
         // maintenance independent of deleted caches and unavailable publishers.
         var repo = Path.Combine(workspace.Path, "empty-repository");
@@ -1459,9 +1467,10 @@ public static class Installation
                 start.ArgumentList.Add(argument);
             start.Environment["QT_QPA_PLATFORM"] = "offscreen";
             // Match Qt's temporary allocations to the filesystem in the estimate.
-            start.Environment["TMPDIR"] = Path.GetTempPath();
-            start.Environment["TMP"] = Path.GetTempPath();
-            start.Environment["TEMP"] = Path.GetTempPath();
+            using var temporary = new Workspace(worker);
+            start.Environment["TMPDIR"] = temporary.Path;
+            start.Environment["TMP"] = temporary.Path;
+            start.Environment["TEMP"] = temporary.Path;
             if (OperatingSystem.IsLinux())
             {
                 // Keep Qt's private libraries separate from Avalonia and host graphics.

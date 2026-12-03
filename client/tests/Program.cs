@@ -1,6 +1,12 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--disk-space-tests")
+{
+    DiskSpaceTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--linux-sandbox-tests")
 {
     LinuxSandboxPolicyTests.Run(args.Length == 2 ? args[1] : null);

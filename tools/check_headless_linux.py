@@ -112,6 +112,11 @@ def check(a):
             checks.append({'name': 'low-space-' + command, 'passed': True})
             print('PASS', image, 'low-space-' + command, flush=True)
 
+        preview = invoke('plan-installation-staging', 'plan', '--operation', 'install',
+                         '--bundle', '/work/usb/baseline.zip', '--package', primary)
+        allocations = [a for v in preview['storage']['filesystems'] for a in v['allocations']]
+        temporary = [a for a in allocations if a['purpose'] == 'Temporary extraction and archive staging']
+        assert temporary and all(a['path'] == '/work' for a in temporary), temporary
         invoke('verify-without-worker-runtime', 'verify', '--bundle', '/work/usb/baseline.zip')
         invoke('offline-install', 'install', '--bundle', '/work/usb/baseline.zip', '--package', primary,
                '--package', secondary, '--accept-licenses', worker=True)

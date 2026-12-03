@@ -120,6 +120,24 @@ internal static class DiskSpaceTests
         Directory.CreateDirectory(temp);
         try
         {
+            string staged;
+            using (var workspace = new Workspace(temp))
+            {
+                staged = workspace.Path;
+                Require(Path.GetDirectoryName(staged) == temp, "Bulk staging used system temp");
+                using var other = new Workspace(temp);
+                Require(other.Path != staged, "Concurrent workspaces shared a directory");
+                File.WriteAllText(Path.Combine(staged, "owned"), "staged package");
+                if (!OperatingSystem.IsWindows())
+                {
+                    Require(
+                        (File.GetUnixFileMode(staged) & (UnixFileMode)63) == 0,
+                        "Bulk staging is accessible to other users"
+                    );
+                }
+            }
+            Require(!Directory.Exists(staged), "Disposed staging workspace was retained");
+            Require(Directory.Exists(temp), "Workspace cleanup deleted its parent");
             // Exercise the native ABI on every CI OS, including nearest-existing
             // parents and filesystem identity through POSIX symbolic links.
             var actual = DiskSpace.Inspect(Path.Combine(temp, "not-created", "install"));

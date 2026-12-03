@@ -187,7 +187,8 @@ internal sealed partial class OperationJournal : IDisposable
         JsonObject after,
         IReadOnlySet<string> selected,
         string? bundle,
-        CancellationToken token
+        CancellationToken token,
+        bool takeBundleOwnership = false
     )
     {
         Guard(root);
@@ -257,7 +258,22 @@ internal sealed partial class OperationJournal : IDisposable
             {
                 var record = RecoveryFiles.Record(source, token)
                     ?? throw new IOException("Missing maintenance asset: " + source);
-                Copy(source, journal.FilePath(name), record, token);
+                if (name == "bundle" && takeBundleOwnership)
+                {
+                    // The caller owns this verified snapshot on the same
+                    // filesystem. Transfer it into recovery without rewriting it.
+                    token.ThrowIfCancellationRequested();
+                    using (var file = new FileStream(source, FileMode.Open, FileAccess.ReadWrite))
+                    {
+                        DurableFile.Flush(file);
+                    }
+                    DurableFile.Move(source, journal.FilePath(name));
+                    RecoveryFiles.Verify(journal.FilePath(name), record);
+                }
+                else
+                {
+                    Copy(source, journal.FilePath(name), record, token);
+                }
                 intent["assets"]![name] = new JsonObject
                 {
                     ["record"] = record.DeepClone(),

@@ -126,7 +126,7 @@ internal static class OperationJournalTests
             };
         }
 
-        public OperationJournal Prepare() =>
+        public OperationJournal Prepare(string? bundle = null, bool takeBundleOwnership = false) =>
             OperationJournal.Prepare(
                 Root,
                 Binding,
@@ -135,8 +135,9 @@ internal static class OperationJournalTests
                 null,
                 State,
                 new HashSet<string> { Id },
-                null,
-                CancellationToken.None
+                bundle,
+                CancellationToken.None,
+                takeBundleOwnership
             );
 
         public void QtFinished()
@@ -1173,6 +1174,26 @@ internal static class OperationJournalTests
 
     public static void Run()
     {
+        foreach (bool owned in new[] { false, true })
+        {
+            using var fixture = new Fixture();
+            var bundle = Path.Combine(Path.GetDirectoryName(fixture.Application)!, "bundle.zip");
+            File.WriteAllText(bundle, "authenticated offline fixture");
+            var hash = Files.Hash(bundle);
+            fixture.State["bundle_sha256"] = hash;
+            using var journal = fixture.Prepare(bundle, owned);
+            Require(File.Exists(bundle) != owned, "Bundle ownership transfer was ignored");
+            journal.Start();
+            fixture.QtFinished();
+            journal.Complete();
+            // Recover after a completed worker: the moved snapshot must remain
+            // available in the journal until retained maintenance is committed.
+            fixture.Recover();
+            Require(
+                Files.Hash(Path.Combine(fixture.Root, ".wpilib-manager", hash + ".zip")) == hash,
+                "Recovery did not retain the authenticated offline bundle"
+            );
+        }
         if (OperatingSystem.IsWindows())
         {
             VerifyRegistration();

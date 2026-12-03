@@ -10,7 +10,32 @@ public sealed class Workspace : IDisposable
 {
     public string Path { get; }
 
-    public Workspace() => Path = Directory.CreateTempSubdirectory("wpilib-manager-").FullName;
+    public Workspace(string? parent = null)
+    {
+        if (parent is null)
+        {
+            Path = Directory.CreateTempSubdirectory("wpilib-manager-").FullName;
+            return;
+        }
+        // Bulk installation media belongs beside the installation, not on a
+        // potentially small RAM-backed system temporary filesystem.
+        Path = System.IO.Path.Combine(
+            System.IO.Path.GetFullPath(parent),
+            ".wpilib-manager-" + Guid.NewGuid().ToString("N")
+        );
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(Path);
+        }
+        else
+        {
+            Directory.CreateDirectory(
+                Path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            );
+        }
+        Files.RejectLink(Path);
+    }
 
     public void Dispose()
     {
