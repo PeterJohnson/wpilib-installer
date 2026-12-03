@@ -126,11 +126,19 @@ internal sealed class OperationReviewWindow : Window
             changes.Children.Add(
                 new TextBlock
                 {
-                    Text = F(
-                        "{0}: {1}",
-                        Files.Text(row!["download_name"]),
-                        Files.Text(row["status"])
-                    ),
+                    Text =
+                        Files.Text(row!["status"]) == "download online"
+                            ? F(
+                                "Download {0} ({1}) from {2}",
+                                Files.Text(row["download_name"]),
+                                DiskSpace.Display(row["size"]!.GetValue<long>()),
+                                new Uri(Files.Text(row["url"])).Host
+                            )
+                            : F(
+                                "{0}: {1}",
+                                Files.Text(row!["download_name"]),
+                                Files.Text(row["status"])
+                            ),
                     TextWrapping = TextWrapping.Wrap,
                 }
             );
@@ -139,7 +147,7 @@ internal sealed class OperationReviewWindow : Window
                 new TextBlock
                 {
                     Text = T(
-                        "Return to the main window and choose the required downloaded archives. Missing or corrupt files cannot be installed offline."
+                        "Return to the package source to enable downloads or choose the required archives. Replace any corrupt files before continuing."
                     ),
                     TextWrapping = TextWrapping.Wrap,
                 }

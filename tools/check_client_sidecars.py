@@ -112,7 +112,9 @@ def check(a):
             expected = {'download-list': 'external downloads differ', 'unapproved-origin': 'not authorized',
                         'embedded-archive': 'must not be embedded'}[mutation]
             assert expected in rejected['message'] and not root.exists(), rejected
-        gui('missing-prerequisite-review', 'verify,install', '--bundle', baseline, '--package', editor, '--accept-licenses')
+        offline_review = gui('missing-prerequisite-review', 'verify,install', '--bundle', baseline, '--package', editor,
+                             '--no-download-assets', '--accept-licenses')
+        assert not offline_review['download_assets']
         review = json.loads((work / 'missing-prerequisite-review.review-ui.json').read_text())
         assert not review['archives_ready'] and not review['apply_enabled'] and not root.exists()
         bad = work / 'wrong/editor-1.zip'
@@ -149,13 +151,7 @@ def check(a):
         cli('uninstall-without-media', 'uninstall', '--accept-licenses')
         assert inventory(root) == {}
     else:
-        cli('offline-baseline-install', 'install', '--bundle', baseline, '--package', editor,
-            '--asset', media / 'editor-1.zip', '--accept-licenses')
-        saved_pin = json.loads((root / '.wpilib-manager.json').read_text())['offline_registry']
-        shutil.rmtree(download)
-        shutil.rmtree(media)
-        application = app_path(root)
-        mode = {'redirect': True}
+        mode = {'redirect': True, 'tamper': False}
         class Handler(SimpleHTTPRequestHandler):
             def log_message(self, *_args): pass
             def do_GET(self):
@@ -164,6 +160,12 @@ def check(a):
                     self.send_response(302)
                     self.send_header('Location', '/forbidden-redirect-target')
                     self.end_headers()
+                elif '/upstream/' in self.path and mode['tamper']:
+                    data = (upstream / 'editor-1.zip').read_bytes()
+                    self.send_response(200)
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(bytes([data[0] ^ 1]) + data[1:])
                 else:
                     super().do_GET()
         server = ThreadingHTTPServer(('127.0.0.1', config['port']), partial(Handler, directory=str(fixture / 'store')))
@@ -171,6 +173,45 @@ def check(a):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
+            ready = cli('bundle-download-preview', 'plan', '--operation', 'install', '--bundle', baseline,
+                        '--package', editor, '--download-assets')
+            assert ready['archive_prerequisites']['ready'] and not requests and not root.exists()
+            default_review = gui('bundle-download-default-review', 'verify,install', '--bundle', baseline, '--package', editor)
+            assert default_review['download_assets']
+            review = json.loads((work / 'bundle-download-default-review.review-ui.json').read_text())
+            assert review['archives_ready'] and not requests and not root.exists()
+            cli('bundle-download-requires-licenses', 'install', '--bundle', baseline,
+                '--package', editor, '--download-assets', ok=False)
+            cli('cached-source-rejects-download-opt-in', 'plan', '--operation', 'install',
+                '--cached', '--download-assets', '--package', editor, ok=False)
+            bad = work / 'wrong/editor-1.zip'
+            bad.parent.mkdir(); bad.write_text('wrong file')
+            cli('bundle-download-rejects-wrong-local-file', 'install', '--bundle', baseline,
+                '--package', editor, '--download-assets', '--asset', bad, '--accept-licenses', ok=False)
+            assert not requests and not root.exists()
+            cli('bundle-download-rejects-redirect', 'install', '--bundle', baseline,
+                '--package', editor, '--download-assets', '--accept-licenses', ok=False)
+            assert '/forbidden-redirect-target' not in requests and not root.exists()
+            mode.update(redirect=False, tamper=True)
+            cli('bundle-download-rejects-tampered-bytes', 'install', '--bundle', baseline,
+                '--package', editor, '--download-assets', '--accept-licenses', ok=False)
+            assert not root.exists()
+            mode['tamper'] = False
+            gui('bundle-download-default-install', 'verify,install', '--bundle', baseline,
+                '--package', editor, '--accept-licenses')
+            verify_installed(root, initial[editor])
+            assert inventory(root)[editor] == '1.0.0'
+            assert requests and all('/upstream/editor-1.zip' in request for request in requests)
+            saved_pin = json.loads((root / '.wpilib-manager.json').read_text())['offline_registry']
+            shutil.rmtree(download); shutil.rmtree(media)
+            application = app_path(root)
+            count = len(requests)
+            cli('bundle-download-retained-remove', 'remove', '--package', editor, '--accept-licenses')
+            cli('bundle-download-retained-reinstall', 'install', '--package', editor,
+                '--download-assets', '--accept-licenses')
+            verify_installed(root, initial[editor])
+            assert len(requests) == count
+            mode['redirect'] = True
             if config.get('roots', 1) > 1024:
                 pending = cli('root-history-pending', 'check-updates', '--online', ok=False)
                 assert 'root-update-pending' in pending['message'], pending

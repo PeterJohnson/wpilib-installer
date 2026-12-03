@@ -12,6 +12,9 @@ public sealed class Request
     public string? Bundle { get; set; }
     public List<string> Packages { get; set; } = [];
     public List<string> Assets { get; set; } = [];
+
+    // CLI requires opt-in; an unset value lets the GUI offer its visible default.
+    public bool? DownloadAssets { get; set; }
     public string? Profile { get; set; }
     public bool Online { get; set; }
     public bool Cached { get; set; }
@@ -84,6 +87,12 @@ public sealed class Request
                 case "--asset":
                     r.Assets.Add(Value());
                     break;
+                case "--download-assets":
+                    r.DownloadAssets = true;
+                    break;
+                case "--no-download-assets":
+                    r.DownloadAssets = false;
+                    break;
                 case "--package":
                     r.Packages.Add(Value());
                     break;
@@ -147,6 +156,7 @@ public sealed class Request
                     && r.Profile is null
                     && r.Packages.Count == 0
                     && r.Assets.Count == 0
+                    && r.DownloadAssets != true
                     && !r.Online
                     && !r.Cached
                     && !r.AcceptLicenses
@@ -532,6 +542,10 @@ public static class Installation
         Archive.Require(
             !(request.Online || request.Cached) || request.Bundle is null,
             "Choose online or offline media"
+        );
+        Archive.Require(
+            !request.Cached || request.DownloadAssets != true,
+            "Verified online cache cannot be combined with upstream downloads"
         );
         if (command == "clean-cache")
         {
@@ -922,7 +936,7 @@ public static class Installation
                 bundle.RequiredFiles(selected),
                 onlineCache,
                 request.Assets,
-                online && !request.Cached
+                !request.Cached && (online || request.DownloadAssets == true)
             );
             plan["storage"] = SpaceForOperation(
                 root,
@@ -980,11 +994,12 @@ public static class Installation
                             onlineCache,
                             Storage.Under(bundle.Repositories[file.Publisher], file.Name),
                             request.Assets,
-                            false,
+                            request.DownloadAssets == true,
                             source["allow_loopback_http"]?.GetValue<bool>() == true,
                             bundle.Registry["repositories"]![file.Publisher]!,
                             log,
-                            cancellationToken
+                            cancellationToken,
+                            control.Advance
                         );
                 }
             }

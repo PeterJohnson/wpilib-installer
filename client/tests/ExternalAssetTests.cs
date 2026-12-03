@@ -161,6 +161,29 @@ internal static class ExternalAssetTests
             request.Assets.SequenceEqual(new[] { "first.zip", "second.zip" }),
             "Repeated asset arguments lost"
         );
+        Require(request.DownloadAssets is null, "CLI enabled downloads without opt-in");
+        Require(
+            Request.Parse(["--download-assets"]).DownloadAssets == true,
+            "Download opt-in lost"
+        );
+        Require(
+            Request.Parse(["--no-download-assets"]).DownloadAssets == false,
+            "Offline choice lost"
+        );
+        foreach (bool? download in new bool?[] { null, false, true })
+        {
+            request.Command = "install";
+            request.DownloadAssets = download;
+            var decoded = CoordinatorRequest.Decode(CoordinatorRequest.Encode(request));
+            Require(
+                decoded.DownloadAssets == download,
+                "Coordinator changed archive download policy"
+            );
+            Require(
+                new OperationRetry(request).CreateRequest().DownloadAssets == download,
+                "Retry changed archive download policy"
+            );
+        }
         Console.WriteLine(
             "Passed external source policy, local archive import, prerequisite and retained-cache checks"
         );

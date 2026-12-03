@@ -35,6 +35,7 @@ internal static class CoordinatorRequest
             ),
             ["profile"] = request.Profile,
             ["online"] = request.Online,
+            ["download_assets"] = request.DownloadAssets,
             ["cached"] = request.Cached,
             ["accept_licenses"] = request.AcceptLicenses,
             ["close_applications"] = new JsonArray(
@@ -57,6 +58,7 @@ internal static class CoordinatorRequest
             "assets",
             "profile",
             "online",
+            "download_assets",
             "cached",
             "accept_licenses",
             "close_applications",
@@ -103,6 +105,7 @@ internal static class CoordinatorRequest
             Assets = Items("assets"),
             Profile = Text("profile"),
             Online = message["online"]!.GetValue<bool>(),
+            DownloadAssets = message["download_assets"]?.GetValue<bool>(),
             Cached = message["cached"]!.GetValue<bool>(),
             AcceptLicenses = message["accept_licenses"]!.GetValue<bool>(),
             CloseApplications = Items("close_applications"),

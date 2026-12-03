@@ -288,7 +288,7 @@ public static class ExternalAssets
                     + file.Package
                     + ": "
                     + Files.Text(source["download_name"])
-                    + ". Choose the downloaded archive or supply --asset PATH."
+                    + ". Choose the downloaded archive, supply --asset PATH, or enable --download-assets."
             );
             log("Downloading upstream archive " + Files.Text(source["download_name"]));
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

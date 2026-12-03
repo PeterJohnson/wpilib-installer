@@ -25,6 +25,7 @@ public sealed class OperationRetry
             Cached = request.Cached,
             Packages = [.. request.Packages],
             Assets = [.. request.Assets],
+            DownloadAssets = request.DownloadAssets,
             Profile = request.Profile,
         };
 }

@@ -91,8 +91,21 @@ and Windows replacement/reboot behavior remain
 For packages with separately supplied upstream archives, add repeated `--asset PATH`
 arguments or use **Additional upstream downloads** in the GUI. The archive must
 match the signed size and SHA-256; browser-renamed files are accepted by content.
-Offline operations use only supplied files or the retained verified cache. Online
-operations use the approved direct URL and reject redirects. Package catalogs
+For bundle installs, the GUI enables **Download missing archives (including VS Code)**
+by default. It uses a supplied file or verified cache first, then downloads the exact
+bundle-pinned archive directly from its publisher (Microsoft for VS Code). The review
+shows the download's size and host; downloading starts after you accept the licenses.
+Turn the option off, or launch with `--no-download-assets`, for strictly offline use.
+CLI bundle operations remain offline unless you add `--download-assets`:
+
+```sh
+wpilib-manager --command install --bundle bundle.zip --profile full --download-assets --accept-licenses
+```
+
+This downloads only missing upstream archives; package metadata and versions still
+come from the bundle. It does not switch to online repositories. `--cached` cannot
+be combined with `--download-assets`. All downloads use the approved direct URL,
+verify the signed size and SHA-256, and reject redirects. Package catalogs
 include `external_downloads`; plans include `archive_prerequisites` with each
 required file's availability. A missing/corrupt prerequisite disables Apply in the
 GUI, and CLI installation rejects it before invoking Qt. Removing packages does
@@ -148,7 +161,7 @@ Open **Network settings…** beside Package source to choose system proxy settin
 a direct connection, or a manual HTTP/HTTPS proxy. This one policy covers registry
 and publisher metadata, manifests, package archives and external downloads. Saving
 settings clears the previous catalog/retry so the next operation verifies again.
-Settings can be changed while idle. Offline operations and explicit verified-cache
+Settings can be changed while idle. Bundle operations without downloads and explicit verified-cache
 operations do not require working proxy settings or an available CA file.
 
 The default settings file is `WPILib/installer/network.json` beneath .NET's

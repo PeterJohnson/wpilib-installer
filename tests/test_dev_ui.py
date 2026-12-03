@@ -28,11 +28,13 @@ class DevUiTests(unittest.TestCase):
                 (root / name).touch()
             args = arguments(['--work', tmp, '--assets', tmp, '--manager', str(root / 'manager'),
                               '--bundle', str(root / 'bundle.zip'), '--report', str(root / 'ui.json'),
-                              '--ui-command', 'verify,install', '--package', 'org.example.sdk'])
+                              '--ui-command', 'verify,install', '--package', 'org.example.sdk',
+                              '--no-download-assets'])
             command, env, _ = launch_arguments(args)
             self.assertEqual(env['WPILIB_MANAGER_APPLICATION'], str((root / 'manager').resolve()))
             self.assertIn('verify,install', command)
             self.assertNotIn('--accept-licenses', command)
+            self.assertIn('--no-download-assets', command)
             self.assertFalse((root / 'installation').exists())
 
     def test_maintenance_entry_uses_local_inventory_without_original_media(self):

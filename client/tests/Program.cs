@@ -97,6 +97,13 @@ if (args.FirstOrDefault() == "--coordinator-tests")
     return;
 }
 
+if (args.FirstOrDefault() == "--external-asset-tests")
+{
+    await ExternalAssetTests.Run();
+    RetryTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--coordinator-process")
 {
     Environment.ExitCode = await CoordinatorProcessTests.Probe(args);

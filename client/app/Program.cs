@@ -127,6 +127,21 @@ internal sealed class ManagerWindow : Window
 {
     readonly Request initial;
     readonly List<string> assets = [];
+    readonly CheckBox downloadAssets = new()
+    {
+        Content = new TextBlock
+        {
+            Text = T("Download missing archives (including VS Code)"),
+            TextWrapping = TextWrapping.Wrap,
+        },
+    };
+    readonly TextBlock downloadAssetsHelp = new()
+    {
+        Text = T(
+            "VS Code downloads directly from Microsoft. Existing files and verified cached downloads are used first. Turn this off to install without internet access."
+        ),
+        TextWrapping = TextWrapping.Wrap,
+    };
     readonly TextBlock assetSummary = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBox upstreamDownloads = new()
     {
@@ -274,6 +289,7 @@ internal sealed class ManagerWindow : Window
             && request.MaintenanceAction is null
             && !File.Exists(Path.Combine(request.Root, ".wpilib-manager.json"));
         assets.AddRange(request.Assets);
+        downloadAssets.IsChecked = request.DownloadAssets ?? true;
         ShowAssets();
         selected = new HashSet<string>(request.Packages);
         Title = T("WPILib Manager");
@@ -418,6 +434,21 @@ internal sealed class ManagerWindow : Window
         sourceInputs.Children.Add(Row(source, networkSettings));
         sourceInputs.Children.Add(new TextBlock { Text = T("Offline bundle ZIP") });
         sourceInputs.Children.Add(Row(media, browseBundle));
+        sourceInputs.Children.Add(downloadAssets);
+        sourceInputs.Children.Add(downloadAssetsHelp);
+        Avalonia.Automation.AutomationProperties.SetName(
+            downloadAssets,
+            T("Download missing archives (including VS Code)")
+        );
+        Avalonia.Automation.AutomationProperties.SetHelpText(
+            downloadAssets,
+            downloadAssetsHelp.Text
+        );
+        downloadAssets.IsCheckedChanged += (_, _) =>
+        {
+            ClearRetry();
+            UpdateSourceSummary();
+        };
         sourceInputs.Children.Add(
             new Expander
             {
@@ -430,7 +461,7 @@ internal sealed class ManagerWindow : Window
                         new TextBlock
                         {
                             Text = T(
-                                "Some packages require original archives downloaded separately. Choose those intact files for offline installation."
+                                "If you already have the required VS Code or other upstream archive, choose the intact file here."
                             ),
                             TextWrapping = TextWrapping.Wrap,
                         },
@@ -913,6 +944,17 @@ internal sealed class ManagerWindow : Window
             ShowWizardStep(1);
             await Task.Delay(150);
             Capture("wizard-source");
+            var sourceWidth = Width;
+            var sourceHeight = Height;
+            Width = MinWidth;
+            Height = MinHeight;
+            await Task.Delay(150);
+            if (downloadAssets.IsVisible)
+                downloadAssetsHelp.BringIntoView();
+            await Task.Delay(150);
+            Capture("wizard-source-compact");
+            Width = sourceWidth;
+            Height = sourceHeight;
             ShowWizardStep(2);
             await Task.Delay(150);
             Capture("wizard-ready");
@@ -1063,6 +1105,7 @@ internal sealed class ManagerWindow : Window
                 Cached = source.SelectedIndex == 3,
                 Packages = selection?.Roots.ToList() ?? selected.ToList(),
                 Assets = assets.ToList(),
+                DownloadAssets = source.SelectedIndex == 1 && downloadAssets.IsChecked == true,
                 // Consent is specific to each review; an earlier GUI operation must not
                 // pre-accept terms for another selection. Explicit CLI consent is preserved.
                 AcceptLicenses = initial.AcceptLicenses,
@@ -1201,6 +1244,7 @@ internal sealed class ManagerWindow : Window
                 req.Bundle = null;
                 req.Online = false;
                 req.Cached = false;
+                req.DownloadAssets = false;
                 req.ExpectedPlan = Files.Text(plan["plan_id"]);
                 req.ConfirmRecovery = true;
                 req.CloseApplications = review.CloseApplications;
@@ -1219,6 +1263,7 @@ internal sealed class ManagerWindow : Window
                 req.Bundle = null;
                 req.Online = false;
                 req.Cached = false;
+                req.DownloadAssets = false;
                 status.Text = T("Finding downloaded cache files for review…");
                 var plan = await Execute(
                     new Request
@@ -1272,6 +1317,7 @@ internal sealed class ManagerWindow : Window
                         Cached = req.Cached,
                         Packages = req.Packages,
                         Assets = req.Assets,
+                        DownloadAssets = req.DownloadAssets,
                         Profile = req.Profile,
                     }
                 );
@@ -1620,6 +1666,8 @@ internal sealed class ManagerWindow : Window
 
     void UpdateSourceSummary()
     {
+        downloadAssets.IsVisible = source.SelectedIndex == 1;
+        downloadAssetsHelp.IsVisible = downloadAssets.IsVisible;
         var sourceName = installedCatalog
             ? T("Installed packages (local records)")
             : source.SelectedItem?.ToString() ?? T("Last installation source");
@@ -1628,6 +1676,8 @@ internal sealed class ManagerWindow : Window
         {
             summary += Environment.NewLine + Path.GetFileName(media.Text);
         }
+        if (!installedCatalog && downloadAssets.IsVisible && downloadAssets.IsChecked == true)
+            summary += Environment.NewLine + T("Missing upstream archives will be downloaded.");
         sourceSummary.Text = summary;
         ToolTip.SetTip(sourceSummary, summary);
     }
@@ -1737,7 +1787,7 @@ internal sealed class ManagerWindow : Window
                 "Choose one or more workloads. Check a source to enable Advanced selection for individual packages."
             ),
             1 => T(
-                "Select online repositories or an offline bundle. This release uses the folder shown below. Add any separately downloaded editor archive."
+                "Select online repositories or an offline bundle. With a bundle, the manager can download VS Code for you, or you can supply its archive below."
             ),
             2 => T(
                 "Continue to review changes, storage and licenses. Use Back to change workloads or the source."
@@ -1863,6 +1913,8 @@ internal sealed class ManagerWindow : Window
             ["accessible_status"] = UiAccessibility.Name(status),
             ["source_details_expanded"] = sourceDetails.IsExpanded,
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
+            ["download_assets"] = downloadAssets.IsChecked == true,
+            ["download_assets_visible"] = WithinClient(downloadAssets),
             ["profile_visible"] = WithinClient(profile),
             ["wizard"] = wizard,
             ["wizard_step"] = wizardStep,
@@ -1933,6 +1985,7 @@ internal sealed class ManagerWindow : Window
                     folder,
                     media,
                     source,
+                    downloadAssets,
                     profile,
                     logs,
                     cancelOperation,

@@ -24,8 +24,13 @@ release and registry's exact origin allowlist. Only Qt data archives may use thi
 path; trust metadata and scripts remain publisher-hosted. The browser page lists
 additional downloads, and the GUI accepts their intact ZIP/tar.gz files. CLI users
 supply repeated `--asset PATH` arguments. Both use the same bounded, verified cache
-import and private staging before Qt runs. Offline operations never fetch a missing
-sidecar. Package selection and removal do not require unrelated archives. Online
+import and private staging before Qt runs. CLI bundle operations only fetch a missing
+sidecar when `--download-assets` is specified. The GUI offers this as a visible,
+enabled-by-default option, which can be turned off for strictly offline use. The
+review shows each needed download's size and host before license acceptance. Bundle
+metadata and package versions remain pinned; the manager fetches only the signed
+upstream archive, not online registry updates. Package selection and removal do not
+require unrelated archives. Online
 updates can fetch a newer archive directly, with redirects rejected, and retain it
 for subsequent cache-only maintenance. The operation review lists missing/corrupt
 prerequisites and prevents applying an incomplete offline selection.

@@ -31,6 +31,7 @@ def arguments(argv=None):
     parser.add_argument('--root', type=Path, help='Disposable installation root (defaults under --work)')
     parser.add_argument('--package', action='append', default=[])
     parser.add_argument('--asset', action='append', type=Path, default=[])
+    parser.add_argument('--download-assets', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--profile')
     parser.add_argument('--report', type=Path,
                         help='Capture UI reports/screenshots and exit; reviews cancel without applying')
@@ -104,6 +105,8 @@ def launch_arguments(args):
             command += ['--package', package]
         for asset in args.asset:
             command += ['--asset', str(require_file(asset))]
+        if args.download_assets is not None:
+            command += ['--download-assets' if args.download_assets else '--no-download-assets']
         if args.profile:
             command += ['--profile', args.profile]
     report = args.report or (work / 'startup.json' if args.startup_only else None)

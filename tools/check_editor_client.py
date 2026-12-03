@@ -163,7 +163,8 @@ def exercise(args, profile):
     missing = cli('missing-archive-preview', 'plan', '--operation', 'install', '--bundle', bundle, '--profile', 'editor')
     if missing['archive_prerequisites']['ready'] or root.exists():
         raise ValueError('Missing upstream archive was not shown as a prerequisite')
-    gui('missing-archive-review', 'verify,install', '--bundle', bundle, '--profile', 'editor', '--accept-licenses')
+    gui('missing-archive-review', 'verify,install', '--bundle', bundle, '--profile', 'editor',
+        '--no-download-assets', '--accept-licenses')
     review = json.loads((report.parent / 'missing-archive-review.review-ui.json').read_text())
     if review['archives_ready'] or review['apply_enabled'] or root.exists():
         raise ValueError('GUI allowed an offline installation without its archive')
