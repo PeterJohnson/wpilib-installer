@@ -124,6 +124,53 @@ jobs:
           diagnostic=()
           if [ "$NETWORK_DIAGNOSTIC" = true ]; then diagnostic=(--network-diagnostic); fi
           python -u tools/check_first_release.py --app "$app" --fixture "$RUNNER_TEMP/first-release-input" --work "$RUNNER_TEMP/first-release-native" --report build/first-release-results/report.json "${diagnostic[@]}" 2>&1 | tee build/first-release-results/check.log
+      - name: Select accepted development installation media
+        if: ${{ !inputs.network_diagnostic }}
+        id: media
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP']) / 'first-release-input'
+          manifest = json.loads((root / 'acceptance-input.json').read_text())
+          paths = {'bundle': root / manifest['bundle'], 'editor': root / manifest['editor']['download_name']}
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              for name, path in paths.items():
+                  if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+                      raise ValueError('Missing or invalid installation media: ' + str(path))
+                  print(f'{name}={path.as_posix()}', file=output)
+          PYTHON
+      - name: Upload matching development manager
+        if: ${{ !inputs.network_diagnostic }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-catalog-${{ inputs.runner }}-manager
+          retention-days: 14
+          compression-level: 0
+          path: build/first-release-client/manager-application.zip
+          if-no-files-found: error
+      - name: Upload matching development package bundle
+        if: ${{ !inputs.network_diagnostic }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-catalog-${{ inputs.runner }}-bundle
+          retention-days: 14
+          compression-level: 0
+          path: |
+            ${{ steps.media.outputs.bundle }}
+            ${{ runner.temp }}/first-release-input/acceptance-input.json
+            ${{ runner.temp }}/first-release-input/catalog.json
+          if-no-files-found: error
+      - name: Upload matching editor archive
+        if: ${{ !inputs.network_diagnostic }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-catalog-${{ inputs.runner }}-editor
+          retention-days: 14
+          compression-level: 0
+          path: ${{ steps.media.outputs.editor }}
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:

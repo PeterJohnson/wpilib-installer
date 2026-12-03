@@ -542,8 +542,17 @@ directory for `tools/prepare_first_release.py --work PATH`; it creates disposabl
 signing keys that must never be uploaded with results. The native acceptance
 requires an otherwise empty release root. Linux orchestration uses a private
 disk-backed home in a network-disabled container; Windows/macOS host orchestration
-is restricted to disposable CI runners. Only reports, screenshots and logs are
-uploaded, never editor payloads, user profiles or private keys.
+is restricted to disposable CI runners. After successful offline acceptance, each
+platform uploads three matching downloadable artifacts for 14 days:
+`full-catalog-RUNNER-manager` (the application ZIP), `full-catalog-RUNNER-bundle`
+(the package bundle, catalog and acceptance manifest), and
+`full-catalog-RUNNER-editor` (the separate upstream editor archive). Download all
+three from the same run and platform; extract the application ZIP to preserve
+executable modes and macOS app structure, then launch with `--bundle` and `--asset`
+as described in [the local build instructions](#build-the-full-first-release-catalog).
+These use disposable development trust; macOS is ad-hoc signed, not notarized.
+Diagnostic runs upload evidence only. User profiles and private keys are never
+uploaded.
 
 The client, editor, SDK and tooling workflows cache hash-pinned public IFW archives and Python dependencies. Linux native client jobs also cache and share NuGet packages between the host and compiler container through `NUGET_PACKAGES`. Windows/macOS use native NuGet restore: hosted-runner measurements showed that restoring their large expanded package caches cost more than downloading packages. IFW cache hits are rehashed against `tools/ifw-lock.json` before extraction. BuildKit caches Linux compiler/runtime layers; `WPILIB_CLIENT_IMAGES_READY=1` is set only after the workflow builds and loads both exact Dockerfiles. Local builds keep building their images normally. Package payloads, editor sidecars, temporary signing keys, installations and acceptance caches are excluded from these caches.
 

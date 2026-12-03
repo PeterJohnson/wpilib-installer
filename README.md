@@ -44,6 +44,8 @@ Run IFW bootstrap once; it refuses to overwrite an existing `.tools/ifw`. Use a 
 
 Both development build paths use throwaway trust keys. The resulting application and CI test artifacts are **test distributions**, not production installers. No signing secrets are embedded in the application. For UI-only iteration, use the [managed UI development workflow](CONTRIBUTING.md#fast-local-ui-development) instead of rebuilding the native installer.
 
+The manually dispatched [full-release CI workflow](.github/workflows/first-release.yml) builds and tests all four platforms. Successful platform jobs retain matching `full-catalog-RUNNER-manager`, `full-catalog-RUNNER-bundle` and `full-catalog-RUNNER-editor` artifacts for 14 days. Download all three from the same run and platform to try the complete development installer; see [CI ownership](CONTRIBUTING.md#ci-ownership).
+
 Real Elastic and AdvantageScope packaging uses [reviewed, hash-pinned releases](packaging/README.md). The [clean Desktop real-package gate](.github/workflows/desktop-real.yml) installs and upgrades both applications on fresh Ubuntu Desktop systems, then exercises cached maintenance after deleting the original installer and media. It also verifies AppArmor setup, a visible AdvantageScope window and sandboxed child processes; interactive administrator authorization remains a manual acceptance check.
 
 ## Publishing and trust
