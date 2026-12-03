@@ -543,11 +543,14 @@ signing keys that must never be uploaded with results. The native acceptance
 requires an otherwise empty release root. Linux orchestration uses a private
 disk-backed home in a network-disabled container; Windows/macOS host orchestration
 is restricted to disposable CI runners. After successful offline acceptance, each
-platform uploads three matching downloadable artifacts for 14 days:
+platform uploads two matching downloadable artifacts for 14 days:
 `full-catalog-RUNNER-manager` (the application ZIP), `full-catalog-RUNNER-bundle`
-(the package bundle, catalog and acceptance manifest), and
-`full-catalog-RUNNER-editor` (the separate upstream editor archive). Download all
-three from the same run and platform; extract the application ZIP to preserve
+(the package bundle, catalog, acceptance manifest and `EDITOR-DOWNLOAD.md`).
+The download instructions and job summary provide Microsoft's locked editor URL,
+filename, size and SHA-256. Obtain that archive directly from Microsoft; its
+[binary license](https://code.visualstudio.com/license) does not authorize rehosting
+it here. The editor archive used within CI is never uploaded.
+Download both GitHub artifacts from the same run and platform; extract the application ZIP to preserve
 executable modes and macOS app structure, then launch with `--bundle` and `--asset`
 as described in [the local build instructions](#build-the-full-first-release-catalog).
 These use disposable development trust; macOS is ad-hoc signed, not notarized.

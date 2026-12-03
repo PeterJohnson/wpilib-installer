@@ -134,12 +134,29 @@ jobs:
           from pathlib import Path
           root = Path(os.environ['RUNNER_TEMP']) / 'first-release-input'
           manifest = json.loads((root / 'acceptance-input.json').read_text())
-          paths = {'bundle': root / manifest['bundle'], 'editor': root / manifest['editor']['download_name']}
+          bundle = root / manifest['bundle']
+          if not bundle.is_file() or not bundle.resolve().is_relative_to(root.resolve()):
+              raise ValueError('Missing or invalid package bundle: ' + str(bundle))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              for name, path in paths.items():
-                  if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
-                      raise ValueError('Missing or invalid installation media: ' + str(path))
-                  print(f'{name}={path.as_posix()}', file=output)
+              print(f'bundle={bundle.as_posix()}', file=output)
+          # Microsoft's binary license does not authorize rehosting VS Code.
+          # Publish only its locked upstream reference, never the local archive.
+          editor = manifest['editor']
+          instructions = (
+              '# VS Code download for this development installer\n\n'
+              'Download the matching VS Code archive directly from Microsoft:\n\n'
+              f"{editor['url']}\n\n"
+              f"Save as: `{editor['download_name']}`\n\n"
+              f"Size: {editor['size']} bytes\n\nSHA-256: `{editor['sha256']}`\n\n"
+              'Carry that archive with the matching manager and package bundle. '
+              'Pass the package ZIP with `--bundle` and the VS Code archive with '
+              '`--asset`; the manager verifies the archive before installation.\n\n'
+              'VS Code is not included in these GitHub artifacts. License: '
+              'https://code.visualstudio.com/license\n'
+          )
+          (root / 'EDITOR-DOWNLOAD.md').write_text(instructions, encoding='utf-8')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write(instructions)
           PYTHON
       - name: Upload matching development manager
         if: ${{ !inputs.network_diagnostic }}
@@ -161,15 +178,7 @@ jobs:
             ${{ steps.media.outputs.bundle }}
             ${{ runner.temp }}/first-release-input/acceptance-input.json
             ${{ runner.temp }}/first-release-input/catalog.json
-          if-no-files-found: error
-      - name: Upload matching editor archive
-        if: ${{ !inputs.network_diagnostic }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: full-catalog-${{ inputs.runner }}-editor
-          retention-days: 14
-          compression-level: 0
-          path: ${{ steps.media.outputs.editor }}
+            ${{ runner.temp }}/first-release-input/EDITOR-DOWNLOAD.md
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
