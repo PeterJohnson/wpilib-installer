@@ -67,7 +67,9 @@ Update the composition, recipe locks and exact release selectors together. A new
 producer build whose bytes differ from the alpha-8 inventories requires reviewed
 inventory/version updates, not a hash bypass.
 
-The manifest names a composition, channel and four target sections. Each target
+The manifest names a composition, channel and four target sections. The current
+release uses `alpha`; channel selection is explicit, not inferred from the tag.
+Production bootstrap and publication destinations must match that channel. Each target
 must supply all 12 recipe families and revisions for all nine publishers. The
 composition retains all 24 components, seven profiles, fixed installation year
 folder and exact component versions for each target. Publisher revisions are
@@ -145,7 +147,7 @@ project builds, editor integration, tools and retained maintenance.
 
 The checked-in plans are `packaging/dashboard-releases/elastic.json` and
 `packaging/dashboard-releases/advantagescope.json`. They select real locked release
-pairs and initially propose revision 1 on `2027/stable`; these are preparation
+pairs and initially propose revision 1 on `2027/alpha`; these are preparation
 plans, not evidence that a production feed exists. Before publishing, update the
 exact tag/baseline, channel and per-target revision against the deployed feeds.
 Add new upstream release assets and license pins to `packaging/upstream-lock.json`

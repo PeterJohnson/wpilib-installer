@@ -6,7 +6,7 @@
   "release": "v2026.1.2",
   "baseline": "v2026.1.1",
   "season": "2027",
-  "channel": "stable",
+  "channel": "alpha",
   "targets": {
     "linux-x64": {
       "revision": 1,
