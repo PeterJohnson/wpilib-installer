@@ -213,6 +213,11 @@ internal sealed class ManagerWindow : Window
     readonly Dictionary<string, CheckBox> packageChoices = new(StringComparer.Ordinal);
     readonly Dictionary<string, CheckBox> workloadChoices = new(StringComparer.Ordinal);
     readonly StackPanel workloads = new() { Spacing = 8 };
+    readonly TextBlock workloadHelp = new()
+    {
+        Text = T("Selections start from installed packages. A dash means partly selected."),
+        TextWrapping = TextWrapping.Wrap,
+    };
     readonly StackPanel wizardNavigation = new()
     {
         Orientation = Orientation.Horizontal,
@@ -244,6 +249,7 @@ internal sealed class ManagerWindow : Window
         IsExpanded = false,
     };
     readonly bool wizard;
+    readonly bool workloadMode;
     int wizardStep;
     bool workloadDefaultsApplied;
     bool customizedWorkloads;
@@ -316,8 +322,9 @@ internal sealed class ManagerWindow : Window
     public ManagerWindow(Request request)
     {
         initial = request;
+        workloadMode = Installation.ReleaseYearFolder() is not null;
         wizard =
-            Installation.ReleaseYearFolder() is not null
+            workloadMode
             && request.MaintenanceAction is null
             && !File.Exists(Path.Combine(request.Root, ".wpilib-manager.json"));
         assets.AddRange(request.Assets);
@@ -517,7 +524,7 @@ internal sealed class ManagerWindow : Window
         inputs.Children.Add(sourceDetails);
         inputs.Children.Add(sourceSummary);
         UpdateSourceSummary();
-        if (wizard)
+        if (workloadMode)
         {
             foreach (
                 var (id, label) in new[]
@@ -528,7 +535,12 @@ internal sealed class ManagerWindow : Window
                 }
             )
             {
-                var box = new CheckBox { Content = label, IsChecked = true };
+                var box = new CheckBox
+                {
+                    Content = label,
+                    IsChecked = wizard,
+                    IsEnabled = wizard,
+                };
                 Avalonia.Automation.AutomationProperties.SetName(box, label);
                 workloadChoices.Add(id, box);
                 workloads.Children.Add(box);
@@ -540,14 +552,27 @@ internal sealed class ManagerWindow : Window
                     }
                     if (selection is null || profiles is null)
                     {
-                        ShowWizardStep(wizardStep);
+                        if (wizard)
+                            ShowWizardStep(wizardStep);
                         return;
                     }
                     ClearRetry();
-                    selection.ChooseProfiles(
-                        profiles,
-                        workloadChoices.Where(p => p.Value.IsChecked == true).Select(p => p.Key)
-                    );
+                    if (wizard)
+                        selection.ChooseProfiles(
+                            profiles,
+                            workloadChoices.Where(p => p.Value.IsChecked == true).Select(p => p.Key)
+                        );
+                    else
+                        selection = new PackageSelection(
+                            catalog!,
+                            WorkloadSelection.Toggle(
+                                catalog!,
+                                profiles,
+                                selection.Roots,
+                                id,
+                                box.IsChecked == true
+                            )
+                        );
                     customizedWorkloads = false;
                     renderingSelection = true;
                     profile.SelectedIndex = 0;
@@ -555,9 +580,23 @@ internal sealed class ManagerWindow : Window
                     RefreshSelection();
                 };
             }
-            inputs.Children.Insert(0, wizardHeading);
-            inputs.Children.Insert(1, wizardMessage);
-            inputs.Children.Insert(2, workloads);
+            if (wizard)
+            {
+                inputs.Children.Insert(0, wizardHeading);
+                inputs.Children.Insert(1, wizardMessage);
+                inputs.Children.Insert(2, workloads);
+            }
+            else
+            {
+                workloads.Orientation = Orientation.Horizontal;
+                workloads.Spacing = 24;
+                inputs.Children.Insert(
+                    0,
+                    new TextBlock { Text = T("Choose workloads"), FontSize = 20 }
+                );
+                inputs.Children.Insert(1, workloadHelp);
+                inputs.Children.Insert(2, workloads);
+            }
         }
         else
         {
@@ -589,7 +628,7 @@ internal sealed class ManagerWindow : Window
         };
         showPackages.IsCheckedChanged += (_, _) =>
             packageScroll.IsVisible = showPackages.IsChecked == true;
-        if (wizard)
+        if (workloadMode)
         {
             advancedSelection.Content = new StackPanel
             {
@@ -612,6 +651,9 @@ internal sealed class ManagerWindow : Window
                 }
             };
             inputs.Children.Add(advancedSelection);
+        }
+        if (wizard)
+        {
             wizardNavigation.Children.Add(wizardBack);
             wizardNavigation.Children.Add(wizardNext);
             wizardBack.Click += (_, _) => ShowWizardStep(Math.Max(0, wizardStep - 1));
@@ -644,7 +686,7 @@ internal sealed class ManagerWindow : Window
             };
             ShowWizardStep(0);
         }
-        else
+        else if (!workloadMode)
         {
             inputs.Children.Add(showPackages);
             inputs.Children.Add(packageScroll);
@@ -982,6 +1024,71 @@ internal sealed class ManagerWindow : Window
             ).ShowDialog<bool>(this);
             Archive.Require(!approved, "UI fixture authorized application shutdown");
             result = new JsonObject { ["status"] = "ok", ["cancelled"] = true };
+            return;
+        }
+        if (command == "maintenance-workloads-check" && initial.UiReport is not null)
+        {
+            Archive.Require(
+                workloadMode && !wizard && selection is not null && profiles is not null,
+                "Maintenance workload check requires an installed release catalog"
+            );
+            var original = selection!.Roots.ToHashSet();
+            Archive.Require(
+                original.SetEquals(result!["inventory"]!.AsObject().Select(p => p.Key)),
+                "Maintenance did not initialize from installed inventory"
+            );
+            Capture("maintenance-workloads-initial");
+            await Launch("verify");
+            Archive.Require(
+                error is null && selection!.Roots.SetEquals(original),
+                "Checking a source changed installed package choices"
+            );
+            var members = WorkloadSelection
+                .Names.SelectMany(n => profiles![n]!.AsArray().Select(Files.Text))
+                .ToHashSet();
+            var extras = original.Except(members).ToHashSet();
+            for (int mask = 0; mask < 8; mask++)
+            {
+                for (int bit = 0; bit < 3; bit++)
+                    workloadChoices[WorkloadSelection.Names[bit]].IsChecked =
+                        (mask & (1 << bit)) != 0;
+                var expected = WorkloadSelection
+                    .Names.Where((_, bit) => (mask & (1 << bit)) != 0)
+                    .SelectMany(n => profiles![n]!.AsArray().Select(Files.Text))
+                    .Concat(extras);
+                Archive.Require(
+                    selection!.Roots.SetEquals(expected),
+                    "Maintenance workload combination lost shared/custom choices"
+                );
+            }
+            // Show partial selection and the individual controls, then restore the
+            // installed selection. These report-only checks never apply packages.
+            packageChoices["org.wpilib.vscode.java"].IsChecked = false;
+            Archive.Require(
+                workloadChoices["java"].IsChecked is null
+                    && workloadChoices["cpp"].IsChecked == true,
+                "Advanced customization did not update workload states independently"
+            );
+            advancedSelection.IsExpanded = true;
+            await Task.Delay(150);
+            Capture("maintenance-workloads-advanced");
+            var width = Width;
+            var height = Height;
+            Width = MinWidth;
+            Height = MinHeight;
+            await Task.Delay(150);
+            Capture("maintenance-workloads-advanced-compact");
+            advancedSelection.IsExpanded = false;
+            Width = width;
+            Height = height;
+            selection = new PackageSelection(catalog!, original);
+            RefreshSelection();
+            result = new JsonObject
+            {
+                ["status"] = "ok",
+                ["maintenance_combinations"] = 8,
+                ["installed_selection_preserved"] = true,
+            };
             return;
         }
         if (command == "wizard-check" && initial.UiReport is not null)
@@ -1479,7 +1586,15 @@ internal sealed class ManagerWindow : Window
                 );
                 var previousProfile =
                     profile.SelectedIndex > 0 ? profile.SelectedItem as string : null;
-                var chosen = selection?.Roots ?? selected;
+                IEnumerable<string> chosen = selection?.Roots ?? selected;
+                if (
+                    workloadMode
+                    && !wizard
+                    && !workloadDefaultsApplied
+                    && initial.Profile is null
+                    && initial.Packages.Count == 0
+                )
+                    chosen = result["inventory"]!.AsObject().Select(p => p.Key);
                 selection = new PackageSelection(packages, chosen.Where(packages.ContainsKey));
                 profiles = result["profiles"]!.AsObject();
                 packageList.Children.Clear();
@@ -1512,7 +1627,13 @@ internal sealed class ManagerWindow : Window
                     packageList.Children.Add(box);
                 }
                 var names = new[] { T("Individual packages") }
-                    .Concat(profiles.Select(x => x.Key))
+                    .Concat(
+                        profiles
+                            .Where(p =>
+                                p.Value!.AsArray().All(id => packages.ContainsKey(Files.Text(id)))
+                            )
+                            .Select(x => x.Key)
+                    )
                     .ToArray();
                 renderingSelection = true;
                 profile.ItemsSource = names;
@@ -1521,6 +1642,9 @@ internal sealed class ManagerWindow : Window
                     !initialProfileApplied
                     && initial.Profile is not null
                     && profiles.ContainsKey(initial.Profile)
+                    && profiles[initial.Profile]!
+                        .AsArray()
+                        .All(id => packages.ContainsKey(Files.Text(id)))
                 )
                 {
                     selection.ChooseProfile(profiles, initial.Profile);
@@ -1552,6 +1676,8 @@ internal sealed class ManagerWindow : Window
                     workloadDefaultsApplied = true;
                     advancedSelection.IsVisible = true;
                 }
+                if (workloadMode && !wizard)
+                    workloadDefaultsApplied = true;
                 renderingSelection = false;
                 RefreshSelection();
                 status.Text = installedCatalog
@@ -1570,6 +1696,29 @@ internal sealed class ManagerWindow : Window
             {
                 // Removal uses local records. Keep the displayed source catalog
                 // but refresh installed status without fetching repositories.
+                if (workloadMode && !wizard)
+                {
+                    if (installedCatalog)
+                    {
+                        foreach (
+                            string id in catalog
+                                .Select(p => p.Key)
+                                .Where(id => !inventory.ContainsKey(id))
+                                .ToArray()
+                        )
+                        {
+                            catalog.Remove(id);
+                            packageList.Children.Remove(packageChoices[id]);
+                            packageChoices.Remove(id);
+                        }
+                    }
+                    selection = new PackageSelection(
+                        catalog,
+                        (selection?.Roots ?? selected).Where(id =>
+                            inventory.ContainsKey(id) && catalog.ContainsKey(id)
+                        )
+                    );
+                }
                 foreach (var (id, box) in packageChoices)
                 {
                     box.Tag = PackageLabel(id, catalog[id]!, inventory);
@@ -1770,6 +1919,17 @@ internal sealed class ManagerWindow : Window
         profiles = null;
         workloadDefaultsApplied = false;
         customizedWorkloads = false;
+        if (workloadMode && !wizard)
+        {
+            renderingSelection = true;
+            foreach (var box in workloadChoices.Values)
+            {
+                box.IsChecked = false;
+                box.IsEnabled = false;
+            }
+            advancedSelection.IsEnabled = false;
+            renderingSelection = false;
+        }
         selected.Clear();
         packageChoices.Clear();
         packageList.Children.Clear();
@@ -1815,6 +1975,30 @@ internal sealed class ManagerWindow : Window
                     ? T("Automatically required dependency")
                     : T("Explicit package choice")
             );
+        }
+        if (workloadMode && !wizard && profiles is not null)
+        {
+            workloadHelp.Text = WorkloadSelection.Names.Any(profiles.ContainsKey)
+                ? T("Selections start from installed packages. A dash means partly selected.")
+                : T(
+                    "Check a package source to load workload choices. Your installed packages remain selected."
+                );
+            foreach (var (id, box) in workloadChoices)
+            {
+                box.IsChecked = WorkloadSelection.State(profiles, id, included);
+                box.IsEnabled =
+                    profiles[id] is JsonArray members
+                    && members.Any(p => catalog!.ContainsKey(Files.Text(p)));
+                ToolTip.SetTip(
+                    box,
+                    box.IsEnabled
+                        ? T(
+                            "Select or clear this workload. Shared packages and other selections are preserved."
+                        )
+                        : T("Check a package source to select this workload.")
+                );
+            }
+            advancedSelection.IsEnabled = true;
         }
         renderingSelection = false;
         selectionSummary.Text = F(
@@ -1986,16 +2170,19 @@ internal sealed class ManagerWindow : Window
             ["source_summary_visible"] = sourceSummary.IsVisible && WithinClient(sourceSummary),
             ["download_assets"] = downloadAssets.IsChecked == true,
             ["download_assets_visible"] = WithinClient(downloadAssets),
-            ["profile_visible"] = WithinClient(profile),
+            ["profile_visible"] =
+                (!workloadMode || advancedSelection.IsExpanded) && WithinClient(profile),
+            ["workload_controls_visible"] =
+                workloadMode && workloadChoices.Values.All(WithinClient),
             ["wizard"] = wizard,
             ["wizard_step"] = wizardStep,
             ["wizard_heading_visible"] = wizard && WithinClient(wizardHeading),
             ["accessible_wizard_step"] = wizard ? UiAccessibility.Name(wizardHeading) : null,
-            ["advanced_selection_expanded"] = wizard && advancedSelection.IsExpanded,
+            ["advanced_selection_expanded"] = workloadMode && advancedSelection.IsExpanded,
             ["workloads"] = new JsonObject(
                 workloadChoices.Select(p => new KeyValuePair<string, JsonNode?>(
                     p.Key,
-                    JsonValue.Create(p.Value.IsChecked == true)
+                    JsonValue.Create(p.Value.IsChecked)
                 ))
             ),
             ["catalog_kind"] =

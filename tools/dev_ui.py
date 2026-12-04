@@ -140,7 +140,8 @@ def check_report(report, cancel_on=None, contrast=None):
         if not value['status_visible'] or not value['actions_visible']:
             raise ValueError(f'UI controls are clipped: {path}')
         if (phase == 'compact' and value.get('package_labels')
-                and not value.get('profile_visible') and not value.get('wizard_heading_visible')):
+                and not value.get('profile_visible') and not value.get('wizard_heading_visible')
+                and not value.get('workload_controls_visible')):
             raise ValueError(f'Use-case selection is hidden below source settings: {path}')
         if value.get('accessible_status') != value.get('status_text'):
             raise ValueError(f'Accessible status does not expose its current text: {path}')

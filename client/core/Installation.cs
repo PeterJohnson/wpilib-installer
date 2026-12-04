@@ -471,7 +471,7 @@ public static class Installation
                 ["installation"] = root,
                 ["catalog_kind"] = "installed",
                 ["packages"] = InstalledRecords(state, installed),
-                ["profiles"] = new JsonObject(),
+                ["profiles"] = MaintenanceProfiles.Load(root, state, source, log),
                 ["updates"] = new JsonArray(),
             };
         }
@@ -904,6 +904,7 @@ public static class Installation
                     ))
                 ),
                 ["packages"] = planned,
+                ["profiles"] = bundle.Registry["profiles"]!.DeepClone(),
             };
             // Workload maintenance must not forget a separately authenticated
             // manager update or let older installation media replace that manager.

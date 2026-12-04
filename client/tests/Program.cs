@@ -1,6 +1,12 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--workload-selection-tests")
+{
+    WorkloadSelectionTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--download-progress-tests")
 {
     OperationProgressTests.Run();
@@ -742,6 +748,7 @@ DiskSpaceTests.Run();
 await DownloadTests.Run();
 await PackageMirrorTests.Run();
 OperationProgressTests.Run();
+WorkloadSelectionTests.Run();
 await NetworkTests.Run();
 UiTextTests.Run();
 MaintenanceEntryTests.Run();

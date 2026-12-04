@@ -62,6 +62,20 @@ or authenticated content: hashes and inventory checks still must pass. The UI po
 immutable snapshots four times a second, so incoming chunks
 do not flood the dispatcher. Cancellation/error/completion messages take precedence.
 
+Release maintenance uses the same Java, C++ and Tools checkboxes as the fresh-install
+wizard. Initial choices come from actual installed inventory, including custom
+packages. A dash indicates a partial workload. Changing a workload preserves shared
+packages needed by other selected workloads and unrelated custom choices; Advanced
+selection exposes individual packages. Checking a source preserves the selection
+instead of enabling every workload. The installed-only view selects only packages
+already present; check a source to add missing components.
+
+New installations retain workload definitions in local state so maintenance can
+group packages without network access or package caches. Older installations read
+authenticated registry metadata from their retained bundle. If that metadata is
+unavailable, individual installed-package selection still works and the UI asks
+the user to check a source before enabling workload choices.
+
 Progress logs include `TIMING` JSON records for source loading, bundle copying/hashing, planning, payload staging, Qt execution and the complete operation. These timings exclude launcher startup; measure from the public process invocation when comparing end-to-end latency.
 
 The review includes a licenses and notices tab populated from authenticated package metadata. License text is plain text, available offline, and bound to the approval fingerprint. The client never fetches individual license documents or renders active markup. Historical bundles without inline text remain installable and explicitly identify missing documents; users must review their supplied license files. Removal requires no license acceptance. See the [package license contract](package-licenses.md).
