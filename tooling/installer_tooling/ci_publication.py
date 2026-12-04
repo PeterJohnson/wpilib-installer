@@ -201,6 +201,19 @@ def contained(root, relative):
     return result
 
 
+def publisher_spec(artifact, relative):
+    spec = contained(artifact, relative)
+    for package in json.loads(spec.read_text())["packages"]:
+        # External editor packages carry an authenticated descriptor, never a
+        # redistributable payload in the publication handoff.
+        if 'external_archive' in package:
+            if any(k in package for k in ('payload', 'data_archive', 'macos_xattrs', 'macos_xattr_script')):
+                raise ValueError('External publisher handoff must contain metadata only')
+        else:
+            contained(spec.parent, package['payload'])
+    return spec
+
+
 @contextmanager
 def secret_key(variable):
     # Remove the PEM from the environment before running any child processes.
@@ -322,9 +335,7 @@ def main():
                 stored_catalog_releases(store, current, registry, publisher)
                 result = publish_catalog(store, trust, keys)
             else:
-                spec = contained(args.artifact, args.spec)
-                for package in json.loads(spec.read_text())["packages"]:
-                    contained(spec.parent, package["payload"])
+                spec = publisher_spec(args.artifact, args.spec)
                 with secret_key("PUBLISHER_SIGNING_KEY") as key:
                     result = tuf_publisher_release(spec, registry, publisher, store, key, args.ifw, keys,
                                                    initialize=args.initialize)

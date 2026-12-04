@@ -84,8 +84,8 @@ def verified_archive(record, cache, *, archive=None, offline=False):
         if offline:
             archive = candidate
         else:
-            base, name = record['url'].rsplit('/', 1)
-            archive = cached_file(base, name, record, cache)
+            base = record['url'].rsplit('/', 1)[0]
+            archive = cached_file(base, 'artifact', record, cache, url=record['url'])
     archive = Path(archive)
     if not archive.is_file():
         raise ValueError(f"Missing locked input: {record['url']}")
@@ -233,6 +233,44 @@ def import_legacy(lock_path, release, target, output, cache, *, archive=None, of
         expected = {name: rec for p in definition['packages'] for name, rec in p['files'].items()}
         if inventory(tree) != expected:
             raise ValueError('Normalized legacy SDK differs from the installed-layout lock')
+        tree.rename(output)
+    return output
+
+
+def normalize(lock_path, release, target, inputs, output):
+    """Normalize pinned producer files in the recipe's raw input layout.
+
+    The historical ``legacy_files`` field is an inventory, not a requirement to
+    acquire the legacy installer. Maven files, JDK and Gradle can come directly
+    from their original producers.
+    """
+    _, definition = release_definition(lock_path, release, target)
+    inputs, output = Path(inputs).resolve(), Path(output).resolve()
+    if output.exists() or output.is_relative_to(inputs):
+        raise ValueError('SDK normalization needs a fresh output outside its inputs')
+    if inventory(inputs) != definition['legacy_files']:
+        raise ValueError('SDK producer files differ from the reviewed raw inventory')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.sdk-normalize-', dir=output.parent) as tmp:
+        tree = Path(tmp) / 'tree'
+        shutil.copytree(inputs, tree, symlinks=True)
+        gradle = definition['gradle']
+        archive = tree / str(safe_path(gradle['legacy_archive']))
+        unpacked = Path(tmp) / 'gradle'
+        extract(archive, unpacked)
+        destination = tree / 'gradle/distributions'
+        destination.mkdir(parents=True)
+        shutil.move(str(archive), destination / archive.name)
+        shutil.move(str(unpacked / str(safe_path(gradle['directory']))), destination / gradle['directory'])
+        (tree / 'installUtils').rmdir()
+        for name, text in definition['texts'].items():
+            path = tree / str(safe_path(name))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf-8', newline='\n')
+        normalize_modes(tree, target)
+        expected = {name: record for p in definition['packages'] for name, record in p['files'].items()}
+        if inventory(tree) != expected:
+            raise ValueError('Normalized SDK producer files differ from the installed-layout lock')
         tree.rename(output)
     return output
 

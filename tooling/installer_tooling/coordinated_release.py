@@ -1,0 +1,287 @@
+"""Assemble complete publisher handoffs from reviewed, pinned producer artifacts.
+
+There is deliberately no legacy-installer import or floating dependency resolver
+in this entry point. Recipe locks validate the final installed bytes as well as
+this manifest's transport pins. Preparation never receives production secrets.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+from urllib.parse import urlsplit
+
+from . import (cpp_packages, dashboard_packages, documentation_packages, editor_packages,
+               extension_packages, first_release, native_tool_packages, sdk_packages,
+               static_documentation, toolchain_packages, training_packages)
+from .common import atomic_json, digest, safe_path
+from .payload import inventory
+from .release_archive import extract
+
+FAMILIES = {'sdk', 'cpp', 'training', 'tools', 'docs', 'guide', 'python', 'extensions',
+            'compiler', 'editor', 'elastic', 'advantagescope'}
+RUNNERS = {'linux-x64': 'ubuntu-24.04', 'windows-x64': 'windows-2025',
+           'macos-x64': 'macos-15-intel', 'macos-arm64': 'macos-15'}
+PUBLISHERS = {'distribution', 'gradlerio', 'core', 'toolchains', 'vscode-wpilib',
+              'frc-docs', 'robotpy', 'elastic', 'advantagescope'}
+
+
+def contained(root, name):
+    if not isinstance(name, str) or any(ord(c) < 32 for c in name):
+        raise ValueError('Release paths cannot contain control characters')
+    root = Path(root).resolve()
+    path = root / str(safe_path(name))
+    if not path.resolve().is_relative_to(root) or path.is_symlink():
+        raise ValueError('Release input escapes its checkout')
+    return path
+
+
+def pin(value):
+    parsed = urlsplit(value['url'])
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+            or parsed.fragment or type(value['size']) is not int or value['size'] <= 0
+            or not re.fullmatch('[0-9a-f]{64}', value['sha256'])):
+        raise ValueError('Producer artifacts require HTTPS, positive size and SHA-256 pins')
+    if re.search(r'(wpilibinstaller|/WPILib_(?:Linux|Windows|macOS))', parsed.path, re.I):
+        raise ValueError('Use producer artifacts, not a legacy installer distribution')
+
+
+def materialize(sources, output, cache, *, offline=False):
+    """Map regular objects or selected archive subtrees into a recipe input tree.
+
+    Each mapping is explicit. No overlay wins, archive scripts are never run, and
+    links must still be contained after remapping. ZIP/TAR extraction uses the
+    same defensive reader as publisher handoffs.
+    """
+    output = Path(output)
+    if output.exists() or not sources:
+        raise ValueError('Producer input tree must be new and have pinned sources')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.producer-inputs-', dir=output.parent) as tmp:
+        tmp = Path(tmp)
+        stage = tmp / 'tree'
+        stage.mkdir()
+        namespace = {}
+        directories = {}
+
+        def copy(source, name):
+            name = str(safe_path(name))
+            folded = name.casefold()
+            if folded in namespace:
+                raise ValueError('Duplicate producer destination: ' + name)
+            # Explicit parent/child collisions must fail on every host filesystem.
+            for existing in namespace:
+                if existing.startswith(folded + '/') or folded.startswith(existing + '/'):
+                    raise ValueError('Overlapping producer destinations: ' + name)
+            parts = name.split('/')
+            for length in range(1, len(parts)):
+                parent = '/'.join(parts[:length])
+                if directories.setdefault(parent.casefold(), parent) != parent:
+                    raise ValueError('Ambiguous producer directory casing: ' + name)
+            namespace[folded] = name
+            dest = stage / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_symlink():
+                os.symlink(os.readlink(source), dest)
+            else:
+                shutil.copy2(source, dest)
+
+        for index, record in enumerate(sources):
+            pin(record)
+            archive = sdk_packages.verified_archive(record, cache, offline=offline)
+            if record['format'] == 'file':
+                copy(archive, record['destination'])
+                (stage / record['destination']).chmod(0o755 if record.get('executable', False) else 0o644)
+            elif record['format'] == 'archive':
+                unpacked = tmp / str(index)
+                if extract(archive, unpacked):
+                    raise ValueError('Producer metadata needs a recipe-specific adapter')
+                for selection in record['select']:
+                    member, destination = selection['member'], selection['destination']
+                    source = unpacked if member == '.' else contained(unpacked, member)
+                    if source.is_dir():
+                        for name in sorted(inventory(source), key=lambda n: (source / n).is_symlink()):
+                            copy(source / name, name if destination == '.' else destination + '/' + name)
+                    elif source.is_file() and not source.is_symlink():
+                        copy(source, destination)
+                    else:
+                        raise ValueError('Missing or linked archive selection: ' + member)
+            else:
+                raise ValueError('Producer artifact format must be file or archive')
+        inventory(stage)
+        stage.rename(output)
+    return output
+
+
+def definition(root, manifest, *, tag=None):
+    path = contained(root, manifest)
+    value = json.loads(path.read_text())
+    if value.get('schema') != 1 or value.get('kind') != 'wpilib-coordinated-release':
+        raise ValueError('Unsupported coordinated release manifest')
+    catalog = first_release.definition(contained(root, value['composition']))
+    if catalog['kind'] != 'wpilib-release-composition':
+        raise ValueError('Coordinated releases require a producer release composition')
+    if set(catalog['publishers']) != PUBLISHERS:
+        raise ValueError('Coordinated release differs from the approved publisher split')
+    if tag is not None and catalog['release'] != tag:
+        raise ValueError('Installer tag differs from the reviewed composition release')
+    if not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9._-]*', value['channel']):
+        raise ValueError('Invalid release channel')
+    if set(value['targets']) != set(RUNNERS):
+        raise ValueError('Coordinated releases must define all four targets')
+    for target, selected in value['targets'].items():
+        if set(selected['recipes']) != FAMILIES:
+            raise ValueError('Coordinated release must supply every recipe family')
+        if set(selected['publishers']) != set(catalog['publishers']):
+            raise ValueError('Coordinated release must allocate every publisher revision')
+        for publisher, config in selected['publishers'].items():
+            if type(config['revision']) is not int or config['revision'] < 1:
+                raise ValueError('Publisher revisions must be positive integers')
+            # Paths are reviewed with the release; do not require secrets/configs
+            # to exist just to build a development bundle.
+            safe_path(config['publication_config'])
+            if type(config.get('initialize', False)) is not bool:
+                raise ValueError('Publisher initialization must be an explicit boolean')
+        for family, recipe in selected['recipes'].items():
+            contained(root, recipe['lock']).read_bytes()
+            if not isinstance(recipe['release'], str) or not recipe['release']:
+                raise ValueError('Every recipe needs an exact release selector')
+            for source in recipe.get('sources', []):
+                pin(source)
+            if family not in {'compiler', 'editor', 'elastic', 'advantagescope'} and not recipe.get('sources'):
+                raise ValueError('Missing pinned producer artifacts: ' + family)
+            if family in {'editor', 'elastic', 'advantagescope'} and recipe.get('sources'):
+                raise ValueError('This recipe uses artifact pins from its lock: ' + family)
+    return value, catalog
+
+
+def matrix(root, manifest, *, tag=None):
+    value, catalog = definition(root, manifest, tag=tag)
+    if tag is not None:
+        for target, data in value['targets'].items():
+            for publisher, config in data['publishers'].items():
+                publication(root, config['publication_config'], publisher, target, catalog['season'], value['channel'])
+    return {'build': {'include': [{'target': t, 'runner': r} for t, r in RUNNERS.items()]},
+            'publish': {'include': [dict(target=t, publisher=p,
+                artifact=f'publisher-{t}-{p}', environment=f'publisher-{p}',
+                initialize=c.get('initialize', False),
+                publication_config=c['publication_config'])
+                for t, data in value['targets'].items() for p, c in data['publishers'].items()]},
+            'release': catalog['release']}
+
+
+def publication(root, config_path, publisher, target, season, channel):
+    """Fail before secret-bearing jobs if a release would omit either replica."""
+    config = json.loads(contained(root, config_path).read_text())
+    suffix = '/'.join((season, channel, target, publisher))
+    primary, backup = config['storage'], config['replica_storage']
+    if (config['publisher'] != publisher or primary['type'] != 's3' or backup['type'] != 'artifactory'
+            or primary['public_url'].rstrip('/') != 'https://packages.wpilib.org/installer/' + suffix
+            or backup['public_url'].rstrip('/') != 'https://frcmaven.wpi.edu/installer/' + suffix):
+        raise ValueError('Release publication must use its matching R2 and Artifactory feeds')
+    source = json.loads(contained(root, config['source']).read_text())
+    if (source['target'], source['season'], source['channel']) != (target, season, channel):
+        raise ValueError('Release publication bootstrap scope differs from its packages')
+
+
+def prepare(root, manifest, target, output, cache, *, offline=False):
+    value, catalog = definition(root, manifest)
+    output, cache = Path(output).resolve(), Path(cache).resolve()
+    if output.exists():
+        raise ValueError('Release workspace must be new')
+    selected = value['targets'][target]
+    revisions = {p: c['revision'] for p, c in selected['publishers'].items()}
+    fragments = []
+    output.mkdir(parents=True)
+    common = {'season': catalog['season'], 'channel': value['channel']}
+    for family, recipe in selected['recipes'].items():
+        lock, release = contained(root, recipe['lock']), recipe['release']
+        fragment = output / 'fragments' / family
+        kwargs = {**common, 'revision': 1}
+        raw = (materialize(recipe['sources'], output / 'raw' / family, cache, offline=offline)
+               if recipe.get('sources') else None)
+        normalized = output / 'normalized' / family
+        if family == 'sdk':
+            sdk_packages.normalize_modes(raw, target)
+            sdk_packages.normalize(lock, release, target, raw, normalized)
+            specs = [sdk_packages.package_inputs(lock, release, target, normalized, fragment / publisher,
+                     publisher=publisher, **kwargs) for publisher in sdk_packages.PUBLISHERS]
+        elif family in {'cpp', 'training', 'extensions'}:
+            module = {'cpp': cpp_packages, 'training': training_packages, 'extensions': extension_packages}[family]
+            module.normalize(lock, release, target, raw, normalized)
+            result = module.package_inputs(lock, release, target, normalized, fragment, **kwargs)
+            specs = list(result.values()) if family == 'extensions' else [result]
+        elif family == 'tools':
+            _, recipe_definition = native_tool_packages.release_definition(lock, release, target)
+            native_tool_packages.normalize(recipe_definition, target, raw, normalized)
+            specs = [native_tool_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
+        elif family == 'docs':
+            documentation_packages.normalize(lock, release, raw, normalized, cache, offline=offline)
+            specs = [documentation_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
+        elif family in {'guide', 'python'}:
+            static_documentation.normalize(lock, release, family, raw, normalized, cache, offline=offline)
+            specs = [static_documentation.package_inputs(lock, release, family, target, normalized, fragment, **kwargs)]
+        elif family == 'compiler':
+            toolchain_packages.normalize(lock, release, target, normalized, cache, offline=offline, debugger_inputs=raw)
+            specs = [toolchain_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
+        elif family == 'editor':
+            from .external_assets import acquire
+            _, editor_recipe, _, _ = editor_packages.definition(lock, release, target)
+            descriptor = editor_recipe['external_archive']
+            editor = acquire(descriptor, {k: descriptor[k] for k in ('size', 'sha256')}, cache, online=not offline)
+            specs = [editor_packages.package_archive(lock, release, target, editor, fragment, **kwargs)]
+            atomic_json(output / 'editor.json', descriptor)
+        else:
+            # download() rechecks pinned bytes even on cache hits. Precheck cache
+            # explicitly in offline mode, including the license object.
+            locked = json.loads(lock.read_text())['publishers'][family]
+            pinned = next(r for r in locked['releases'] if r['tag'] == release)
+            for record in (pinned['assets'][target], pinned['license']):
+                pin(record)
+                sdk_packages.verified_archive(record, cache, offline=offline)
+            specs = [dashboard_packages.package_release(lock, family, target, release, fragment, cache, **kwargs)]
+        for spec in specs:
+            data = json.loads(spec.read_text())
+            data['revision'] = revisions[data['publisher']]
+            atomic_json(spec, data)
+            fragments.append(spec)
+        if raw:
+            shutil.rmtree(raw)
+        if normalized.exists():
+            shutil.rmtree(normalized)
+    catalog_path = first_release.compose_release(contained(root, value['composition']), fragments, output / 'composed')
+    shutil.copyfile(catalog_path, output / 'catalog.json')
+    for publisher in catalog['publishers']:
+        spec = output / 'composed' / publisher / 'spec.json'
+        atomic_json(spec.parent / 'release-inputs.json', {
+            'manifest_sha256': digest(contained(root, manifest)), 'manifest': value,
+            'composition_sha256': digest(contained(root, value['composition'])),
+            'recipe_locks': {r['lock']: digest(contained(root, r['lock'])) for r in selected['recipes'].values()}})
+        sdk_packages.release_tar(spec, output / 'handoffs' / publisher / 'release.tar')
+    shutil.rmtree(output / 'fragments')
+    return catalog_path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=('matrix', 'prepare'))
+    parser.add_argument('--root', type=Path, default=Path('.'))
+    parser.add_argument('--manifest', required=True)
+    parser.add_argument('--tag')
+    parser.add_argument('--target', choices=tuple(RUNNERS))
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--cache', type=Path, default=Path('build/upstream-cache'))
+    parser.add_argument('--offline', action='store_true')
+    args = parser.parse_args()
+    if args.action == 'matrix':
+        print(json.dumps(matrix(args.root, args.manifest, tag=args.tag)))
+    else:
+        if not args.target or not args.output:
+            parser.error('prepare requires --target and --output')
+        print(prepare(args.root, args.manifest, args.target, args.output, args.cache, offline=args.offline))
+
+
+if __name__ == '__main__':
+    main()

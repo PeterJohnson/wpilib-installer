@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from installer_tooling.ci_publication import (Object, PublicationConflict, S3Store,
-    json_bytes, publisher_release, registry_release, secret_key)
+    json_bytes, publisher_release, publisher_spec, registry_release, secret_key)
 from installer_tooling.common import atomic_json, keygen, sign, verify
 from tools.unpack_release import unpack
 
@@ -61,6 +61,20 @@ class MemoryStore:
 
 
 class PublicationTests(unittest.TestCase):
+    def test_external_editor_handoff_needs_no_embedded_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            spec = {'packages': [{'external_archive': {'url': 'https://example.com/editor.zip'}}]}
+            atomic_json(root / 'spec.json', spec)
+            self.assertEqual(publisher_spec(root, 'spec.json'), root / 'spec.json')
+            spec['packages'][0]['payload'] = 'vscode'
+            atomic_json(root / 'spec.json', spec)
+            with self.assertRaisesRegex(ValueError, 'metadata only'):
+                publisher_spec(root, 'spec.json')
+            atomic_json(root / 'spec.json', {'packages': [{'payload': '../outside'}]})
+            with self.assertRaises(ValueError):
+                publisher_spec(root, 'spec.json')
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

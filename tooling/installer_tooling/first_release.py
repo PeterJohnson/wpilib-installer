@@ -20,7 +20,15 @@ from .repository import validate_packages
 
 def definition(path):
     value = json.loads(Path(path).read_text())
-    if (value.get('kind') != 'wpilib-first-release-composition' or value.get('schema') != 1
+    coordinated = value.get('kind') == 'wpilib-release-composition'
+    if coordinated:
+        from .common import safe_path
+        if value.get('schema') != 1 or not value.get('release') or not value.get('season'):
+            raise ValueError('Unsupported release composition')
+        folder = str(safe_path(value['wpilib_year_folder']))
+        if '/' in folder:
+            raise ValueError('Installation year folder must be a single path segment')
+    elif (value.get('kind') != 'wpilib-first-release-composition' or value.get('schema') != 1
             or value.get('status') != 'development-acceptance-not-deployment'
             or value.get('release') != 'v2027.0.0-alpha-8' or value.get('wpilib_year_folder') != '2027_alpha7'):
         raise ValueError('Unsupported first-release composition')

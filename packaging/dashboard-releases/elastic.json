@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "wpilib-dashboard-release",
+  "publisher": "elastic",
+  "lock": "packaging/upstream-lock.json",
+  "release": "v2026.1.2",
+  "baseline": "v2026.1.1",
+  "season": "2027",
+  "channel": "stable",
+  "targets": {
+    "linux-x64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/elastic-linux-x64.json"
+    },
+    "windows-x64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/elastic-windows-x64.json"
+    },
+    "macos-x64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/elastic-macos-x64.json"
+    },
+    "macos-arm64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/elastic-macos-arm64.json"
+    }
+  }
+}

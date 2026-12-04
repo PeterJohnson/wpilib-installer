@@ -16,7 +16,7 @@ import sys
 import time
 from urllib.parse import unquote, urlsplit
 
-from installer_tooling.common import atomic_json, digest
+from installer_tooling.common import atomic_json, digest, safe_path
 from installer_tooling.offline_acceptance import host_target
 from installer_tooling.payload import verify_installed
 from installer_tooling.macos_ci_firewall import macos_ci_firewall
@@ -42,12 +42,14 @@ def manager(root):
                    'WPILib Manager.app/Contents/MacOS/wpilib-manager' if sys.platform == 'darwin' else 'wpilib-manager')
 
 
-def fixed_root():
+def fixed_root(year_folder='2027_alpha7'):
+    if '/' in str(safe_path(year_folder)):
+        raise ValueError('Expected one installation year folder')
     if os.name == 'nt':
-        return Path(os.environ.get('PUBLIC') or 'C:/Users/Public') / 'wpilib/2027_alpha7'
+        return Path(os.environ.get('PUBLIC') or 'C:/Users/Public') / 'wpilib' / year_folder
     if sys.platform == 'darwin':
-        return Path.home() / 'wpilib/2027_alpha7'
-    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'wpilib/2027_alpha7'
+        return Path.home() / 'wpilib' / year_folder
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'wpilib' / year_folder
 
 
 def windows_resources():
@@ -99,7 +101,7 @@ def exercise(args):
     catalog = json.loads((fixture / 'catalog.json').read_text())
     assert config['kind'] == 'first-release-acceptance-input' and config['target'] == host_target()
     assert len(catalog['versions']) == 24 and len(catalog['publishers']) == 9 and len(catalog['profiles']) == 7
-    root = fixed_root()
+    root = fixed_root(catalog['wpilib_year_folder'])
     if root.exists():
         raise ValueError('Fixed-root acceptance requires a pristine disposable user: ' + str(root))
     media = work / 'original media'; media.mkdir()
@@ -158,7 +160,7 @@ def exercise(args):
     shortcut_directory = Path(shortcuts['directory'])
     shortcut_identity = hashlib.sha256(str(root).encode()).hexdigest()[:24]
     if sys.platform == 'darwin':
-        entry = shortcut_directory / ('WPILib Manager 2027_alpha7 ' + shortcut_identity + '.app')
+        entry = shortcut_directory / ('WPILib Manager ' + catalog['wpilib_year_folder'] + ' ' + shortcut_identity + '.app')
         assert entry.is_symlink() and entry.resolve() == manager(root).parents[2]
     elif os.name == 'nt':
         entries = list(shortcut_directory.glob('*.lnk'))
@@ -178,7 +180,7 @@ def exercise(args):
             assert str(manager(root)) in text and 'Icon=' in text and '--bundle' not in text
     record('owned-user-shortcuts-from-committed-inventory')
     if sys.platform != 'win32':
-        alias = Path.home() / ('.wpilib' if sys.platform == 'darwin' else 'wpilib') / '2027_alpha7'
+        alias = Path.home() / ('.wpilib' if sys.platform == 'darwin' else 'wpilib') / catalog['wpilib_year_folder']
         assert alias.is_symlink() and alias.resolve() == root.resolve()
         record('fixed-root-compatibility-alias')
     def launch_window(name, command):
@@ -291,7 +293,7 @@ def exercise(args):
     user_extension = profile / 'extensions/user-preservation'; user_extension.mkdir()
     atomic_json(user_extension / 'package.json', {
         'name': 'user-preservation', 'publisher': 'wpilib-installer-tests', 'version': '1.0.0',
-        'engines': {'vscode': '^1.134.0'}, 'main': './extension.js'})
+        'engines': {'vscode': '^' + '.'.join(catalog['versions']['org.wpilib.vscode'].split('.')[:3])}, 'main': './extension.js'})
     (user_extension / 'extension.js').write_text(
         'exports.activate = () => ({preserved: "user-owned extension"});\n', encoding='utf-8')
     user_hashes = {path.name: digest(path) for path in user_extension.iterdir()}
@@ -307,8 +309,11 @@ def exercise(args):
         assert {path.name: digest(path) for path in user_extension.iterdir()} == user_hashes
         assert digest(projects / 'java/build.gradle') == project_hash
 
+    cpp_extension_roots = {root.joinpath(*name.split('/')[:2]) for name in
+                           state['packages']['org.wpilib.vscode.cpp']['owned_files'] if name.startswith('extensions/')}
+    assert cpp_extension_roots
     cli('remove-extensions', 'remove', '--package', 'org.wpilib.vscode.cpp', '--package', 'org.wpilib.vscode.java', '--accept-licenses')
-    assert not (root / 'extensions/ms-vscode.cpptools-1.34.4').exists()
+    assert all(not path.exists() for path in cpp_extension_roots)
     launch_window('editor-after-removal', 'launch-editor')
     editor_probe('profile-removed')
     preserved_profile()

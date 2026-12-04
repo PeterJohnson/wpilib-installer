@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "wpilib-dashboard-release",
+  "publisher": "advantagescope",
+  "lock": "packaging/upstream-lock.json",
+  "release": "v26.0.2",
+  "baseline": "v26.0.1",
+  "season": "2027",
+  "channel": "stable",
+  "targets": {
+    "linux-x64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/advantagescope-linux-x64.json"
+    },
+    "windows-x64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/advantagescope-windows-x64.json"
+    },
+    "macos-x64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/advantagescope-macos-x64.json"
+    },
+    "macos-arm64": {
+      "revision": 1,
+      "publication_config": "deployment/publisher-publications/advantagescope-macos-arm64.json"
+    }
+  }
+}

@@ -99,10 +99,11 @@ def finish(args, work, config, config_path, fragments, editor, descriptor):
     return publish_composed(args, work, config, editor, descriptor)
 
 
-def publish_composed(args, work, config, editor, descriptor):
+def publish_composed(args, work, config, editor, descriptor, *, external_origins=None):
     target = args.target
+    catalog = json.loads((work / 'catalog.json').read_text())
     keys, store = work / 'keys', work / 'store'
-    registry = {'schema': 1, 'target': target, 'season': '2027', 'channel': 'release-development',
+    registry = {'schema': 1, 'target': target, 'season': catalog['season'], 'channel': catalog['channel'],
         'online_trust': 'tuf', 'archive_policy': dict(INDEFINITE_POLICY), 'profiles': config['profiles'],
         'repository_order': list(config['publishers']), 'repositories': {}, 'bundle_public_key': keygen(keys / 'bundle.pem')}
     for publisher, components in config['publishers'].items():
@@ -110,7 +111,9 @@ def publish_composed(args, work, config, editor, descriptor):
         registry['repositories'][publisher] = {'url': url, 'components': components,
             'public_key': keygen(keys / (publisher + '.pem')),
             'tuf': demo_trust(keys / (publisher + '-tuf'), 'first-release-' + publisher + '-' + target, url + '/tuf')}
-    registry['repositories']['distribution']['external_origins'] = json.loads((REPO / 'packaging/wpilib-editor-lock.json').read_text())['external_origins']
+    registry['repositories']['distribution']['external_origins'] = (
+        external_origins if external_origins is not None else
+        json.loads((REPO / 'packaging/wpilib-editor-lock.json').read_text())['external_origins'])
     source_url = (store / target / 'registry/registry.json').as_uri()
     source = {'schema': 1, 'kind': 'registry-source', 'registry_id': 'first-release-acceptance-' + target,
         'target': target, 'season': registry['season'], 'channel': registry['channel'], 'minimum_revision': 1,
