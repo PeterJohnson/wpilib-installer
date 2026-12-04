@@ -325,7 +325,8 @@ option is off by default; Cancel leaves applications and packages unchanged.
 Save work first. Windows sends a normal window-close request; Linux/macOS send
 SIGTERM. If a process cannot be closed or remains open after 15 seconds, the
 operation stops before package mutation. Background Windows processes without a
-closable window, including Gradle daemons, must be stopped manually.
+closable window must be stopped manually, except supported Gradle daemons, which
+receive a verified Gradle shutdown request as described below.
 
 Approval binds the process ID, start time and executable path, rather than a
 reusable PID alone. Newly started applications require a new review. A retry
@@ -344,7 +345,8 @@ Managed editor preparation adds missing WPILib preferences to existing JSONC
 settings without reformatting comments or replacing user values. Defaults include
 Java runtime and terminal configuration, update/recommendation preferences and
 Settings Sync exclusions. Existing runtime choices and unrelated extensions are
-preserved. Configuration is refreshed when launching the installed editor.
+preserved. Configuration is prepared after installation and refreshed when launching the
+installed editor.
 
 After package commit, shell integration creates owned `wpilibcode/wpilibvars*`
 helpers for the installed JDK and seeds both `~/.gradle/wrapper/dists` and
@@ -368,5 +370,15 @@ installed. On Windows, `--command authorize-shared-shortcuts --root PATH` reques
 UAC authorization to create all-users Start-menu and desktop entries. Shared entry
 receipts live under ProgramData; ordinary package operations continue to refresh
 only the current user's entries. Repeat the authorized shared refresh after package
-changes to reconcile shared entries. `launch-documentation` verifies and opens the
+changes to reconcile shared entries. The same action is available under **Help
+and setup → Create shared shortcuts (administrator)**. `launch-documentation` verifies and opens the
 installed guide without contacting a repository.
+
+The **Help and setup** menu also provides online documentation, known issues,
+release notes and SystemCore beta links. On macOS, **Show VS Code in Finder**
+reveals the installed app so it can be dragged to the Dock.
+
+Linux editor packages now carry verified, reversible Electron desktop metadata
+changes. The desktop ID matches the installed WPILib launcher and its icon on
+X11 and Wayland. This requires rebuilding the editor package and offline bundle;
+a manager update alone preserves the old bundle's original signed metadata.

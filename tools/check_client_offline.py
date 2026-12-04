@@ -391,7 +391,8 @@ def worker(a):
     assert inventory(root) == before
     local = gui('local-package-removal-after-cleanup', 'list,remove', '--package', primary,
                 '--bundle', media / 'missing.zip', '--expected-plan', removal['plan_id'], '--accept-licenses')
-    assert local['catalog_kind'] == 'installed' and 'not installed' in local['package_labels'][primary]
+    assert local['catalog_kind'] == 'installed' and primary not in local['package_labels']
+    assert set(local['package_labels']) == set(inventory(root))
     assert all('available ' not in label for label in local['package_labels'].values())
     assert inventory(root) == {k: v for k, v in before.items() if k != primary}
     assert all(not (root / name).exists() for name in current[primary]['owned_files'])
