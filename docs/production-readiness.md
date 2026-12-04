@@ -391,6 +391,19 @@ cold-cache builds because its source URLs are mutable. Production
 configuration, keys, identical live-endpoint publication and authority activation
 remain open. See [coordinated releases](../deployment/coordinated-releases.md).
 
+The direct-producer checkpoint `435db55` passed 55 focused recipe/composition
+contracts and workflow lint. All 32 SDK/C++/training/tool/documentation/extension
+payload checks (eight families on four targets) matched their reviewed normalized
+inventories on the Linux packaging host. The rebuilt Linux debugger matched all
+three locked output files. The complete producer bundle and matching NativeAOT
+manager passed all 27 network-isolated Linux full-catalog checks: fixed roots,
+24 owned payloads, seven tools and editor, approved running-tool shutdown,
+generated offline Java/C++ builds, language services, retained extension
+maintenance without original media, and uninstall preserving user data. Local
+evidence is under `build/alpha8-producer/evidence/native-report.json`. Payload
+comparisons do not establish Windows/macOS native acceptance; that CI remains
+pending, and these commits have not been pushed.
+
 ## Release gates
 
 All unchecked gates below remain required before calling an installer production-ready. A successful fixture build is necessary evidence, not release approval.
