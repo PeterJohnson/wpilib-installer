@@ -205,20 +205,53 @@ internal static class EditorIntegration
         if (packages["org.wpilib.gradle"] is JsonObject gradle)
             SeedGradle(root, gradle, profile);
         string settingsPath = UserFile(profile, "user-data/User/settings.json");
-        // VS Code permits JSONC after creation. Never parse/rewrite user edits.
-        if (!File.Exists(settingsPath))
+        string os =
+            OperatingSystem.IsWindows() ? "windows"
+            : OperatingSystem.IsMacOS() ? "osx"
+            : "linux";
+        var defaults = new JsonObject
         {
-            var settings = new JsonObject
+            ["update.mode"] = "none",
+            ["extensions.autoUpdate"] = "off",
+            ["extensions.autoCheckUpdates"] = false,
+            ["extensions.ignoreRecommendations"] = true,
+            ["extensions.showRecommendationsOnlyOnDemand"] = true,
+            ["update.showReleaseNotes"] = false,
+            ["update.enableWindowsBackgroundUpdates"] = false,
+            ["workbench.welcomePage.experimentalOnboarding"] = false,
+            ["workbench.secondarySideBar.defaultVisibility"] = "hidden",
+            ["security.workspace.trust.startupPrompt"] = "once",
+            ["java.completion.matchCase"] = "off",
+            ["java.import.gradle.user.home"] = Path.Combine(profile, "gradle"),
+        };
+        if (packages["org.wpilib.jdk"] is not null)
+        {
+            string jdk = Path.Combine(root, "jdk");
+            defaults["java.jdt.ls.java.home"] = jdk;
+            defaults["java.configuration.runtimes"] = new JsonArray(
+                new JsonObject
+                {
+                    ["name"] = "JavaSE-25",
+                    ["path"] = jdk,
+                    ["default"] = true,
+                }
+            );
+            defaults["terminal.integrated.env." + os] = new JsonObject
             {
-                ["update.mode"] = "none",
-                ["extensions.autoUpdate"] = "off",
-                ["extensions.autoCheckUpdates"] = false,
-                ["java.import.gradle.user.home"] = Path.Combine(profile, "gradle"),
+                ["JAVA_HOME"] = jdk,
+                ["PATH"] = Path.Combine(jdk, "bin") + Path.PathSeparator + "${env:PATH}",
             };
-            if (packages["org.wpilib.jdk"] is not null)
-                settings["java.jdt.ls.java.home"] = Path.Combine(root, "jdk");
-            DurableFile.Write(settingsPath, Archive.Canonical(settings));
         }
+        defaults["settingsSync.ignoredSettings"] = new JsonArray(
+            defaults.Select(p => (JsonNode?)JsonValue.Create(p.Key)).ToArray()
+        );
+        defaults["settingsSync.ignoredExtensions"] = new JsonArray("wpilibsuite.vscode-wpilib");
+        string previous = File.Exists(settingsPath)
+            ? Encoding.UTF8.GetString(Storage.Read(settingsPath))
+            : "{}";
+        string configured = JsonDefaults.Apply(previous, defaults);
+        if (configured != previous)
+            DurableFile.Write(settingsPath, Encoding.UTF8.GetBytes(configured));
         DurableFile.Write(extensionsPath, Archive.Canonical(next));
         foreach (
             var argument in new[]

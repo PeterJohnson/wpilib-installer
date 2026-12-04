@@ -81,6 +81,47 @@ internal static class EditorIntegrationTests
                 );
             }
         }
+        string jsonc = "// keep\n{\"nested\":{/*inside*/\"custom\":42,},\"sync\":[\"mine\",],}";
+        var merged = JsonDefaults.Apply(
+            jsonc,
+            new JsonObject
+            {
+                ["nested"] = new JsonObject { ["custom"] = 0, ["new"] = true },
+                ["sync"] = new JsonArray("mine", "managed"),
+            }
+        );
+        Require(
+            merged.Contains("/*inside*/") && merged.Contains("42") && merged.Contains("managed"),
+            "Lost JSONC edits"
+        );
+        Require(
+            JsonDefaults.Apply(merged, new JsonObject { ["sync"] = new JsonArray("managed") })
+                == merged,
+            "Defaults are not idempotent"
+        );
+        var runtimeDefaults = new JsonObject
+        {
+            ["java.configuration.runtimes"] = new JsonArray(
+                new JsonObject
+                {
+                    ["name"] = "JavaSE-25",
+                    ["path"] = "installed",
+                    ["default"] = true,
+                }
+            ),
+        };
+        var runtimeSettings = JsonNode.Parse(
+            JsonDefaults.Apply(
+                "{\"java.configuration.runtimes\":[{\"name\":\"JavaSE-21\",\"path\":\"custom\",\"default\":true}]}",
+                runtimeDefaults
+            )
+        )!;
+        Require(
+            runtimeSettings["java.configuration.runtimes"]!.AsArray().Count == 2
+                && runtimeSettings["java.configuration.runtimes"]![1]!["path"]!.ToString()
+                    == "custom",
+            "Lost configured runtime"
+        );
         var start = EditorIntegration.Prepare(root, packages, profile);
         Require(
             start.FileName == Path.GetFullPath(Path.Combine(root, exe))

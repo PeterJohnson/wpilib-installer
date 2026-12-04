@@ -337,3 +337,11 @@ CLI previews expose `running_applications` with one approval `token` per process
 After reviewing the plan, repeat `--close-application TOKEN` for each approved
 process along with the usual `--expected-plan PLAN_ID` and removal/license
 consent. There is no implicit shutdown in an unattended operation.
+
+### Editor defaults
+
+Managed editor preparation adds missing WPILib preferences to existing JSONC
+settings without reformatting comments or replacing user values. Defaults include
+Java runtime and terminal configuration, update/recommendation preferences and
+Settings Sync exclusions. Existing runtime choices and unrelated extensions are
+preserved. Configuration is refreshed when launching the installed editor.
