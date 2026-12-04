@@ -4,6 +4,7 @@ There is deliberately no legacy-installer import or floating dependency resolver
 in this entry point. Recipe locks validate the final installed bytes as well as
 this manifest's transport pins. Preparation never receives production secrets.
 """
+
 import argparse
 import json
 import os
@@ -13,19 +14,54 @@ import shutil
 import tempfile
 from urllib.parse import urlsplit
 
-from . import (cpp_packages, dashboard_packages, documentation_packages, editor_packages,
-               extension_packages, first_release, native_tool_packages, sdk_packages,
-               static_documentation, toolchain_packages, training_packages)
+from . import (
+    cpp_packages,
+    dashboard_packages,
+    documentation_packages,
+    editor_packages,
+    extension_packages,
+    first_release,
+    native_tool_packages,
+    sdk_packages,
+    static_documentation,
+    toolchain_packages,
+    training_packages,
+)
 from .common import atomic_json, digest, safe_path
 from .payload import inventory
 from .release_archive import extract
 
-FAMILIES = {'sdk', 'cpp', 'training', 'tools', 'docs', 'guide', 'python', 'extensions',
-            'compiler', 'editor', 'elastic', 'advantagescope'}
-RUNNERS = {'linux-x64': 'ubuntu-24.04', 'windows-x64': 'windows-2025',
-           'macos-x64': 'macos-15-intel', 'macos-arm64': 'macos-15'}
-PUBLISHERS = {'distribution', 'gradlerio', 'core', 'toolchains', 'vscode-wpilib',
-              'frc-docs', 'robotpy', 'elastic', 'advantagescope'}
+FAMILIES = {
+    'sdk',
+    'cpp',
+    'training',
+    'tools',
+    'docs',
+    'guide',
+    'python',
+    'extensions',
+    'compiler',
+    'editor',
+    'elastic',
+    'advantagescope',
+}
+RUNNERS = {
+    'linux-x64': 'ubuntu-24.04',
+    'windows-x64': 'windows-2025',
+    'macos-x64': 'macos-15-intel',
+    'macos-arm64': 'macos-15',
+}
+PUBLISHERS = {
+    'distribution',
+    'gradlerio',
+    'core',
+    'toolchains',
+    'vscode-wpilib',
+    'frc-docs',
+    'robotpy',
+    'elastic',
+    'advantagescope',
+}
 
 
 def contained(root, name):
@@ -40,11 +76,22 @@ def contained(root, name):
 
 def pin(value):
     parsed = urlsplit(value['url'])
-    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
-            or parsed.fragment or type(value['size']) is not int or value['size'] <= 0
-            or not re.fullmatch('[0-9a-f]{64}', value['sha256'])):
-        raise ValueError('Producer artifacts require HTTPS, positive size and SHA-256 pins')
-    if re.search(r'(wpilibinstaller|/WPILib_(?:Linux|Windows|macOS))', parsed.path, re.I):
+    if (
+        parsed.scheme != 'https'
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+        or type(value['size']) is not int
+        or value['size'] <= 0
+        or not re.fullmatch('[0-9a-f]{64}', value['sha256'])
+    ):
+        raise ValueError(
+            'Producer artifacts require HTTPS, positive size and SHA-256 pins'
+        )
+    if re.search(
+        r'(wpilibinstaller|/WPILib_(?:Linux|Windows|macOS))', parsed.path, re.I
+    ):
         raise ValueError('Use producer artifacts, not a legacy installer distribution')
 
 
@@ -59,7 +106,9 @@ def materialize(sources, output, cache, *, offline=False):
     if output.exists() or not sources:
         raise ValueError('Producer input tree must be new and have pinned sources')
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.producer-inputs-', dir=output.parent) as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix='.producer-inputs-', dir=output.parent
+    ) as tmp:
         tmp = Path(tmp)
         stage = tmp / 'tree'
         stage.mkdir()
@@ -94,26 +143,48 @@ def materialize(sources, output, cache, *, offline=False):
             archive = sdk_packages.verified_archive(record, cache, offline=offline)
             if record['format'] == 'file':
                 copy(archive, record['destination'])
-                (stage / record['destination']).chmod(0o755 if record.get('executable', False) else 0o644)
+                (stage / record['destination']).chmod(
+                    0o755 if record.get('executable', False) else 0o644
+                )
             elif record['format'] == 'archive':
                 unpacked = tmp / str(index)
-                if extract(archive, unpacked, exclude_members=record.get('exclude_members', ())):
-                    raise ValueError('Producer metadata needs a recipe-specific adapter')
+                if extract(
+                    archive, unpacked, exclude_members=record.get('exclude_members', ())
+                ):
+                    raise ValueError(
+                        'Producer metadata needs a recipe-specific adapter'
+                    )
                 for selection in record['select']:
                     member, destination = selection['member'], selection['destination']
                     source = unpacked if member == '.' else contained(unpacked, member)
                     if source.is_dir():
                         records = inventory(source)
                         selected = selection.get('files', list(records))
-                        if (not selected or len(set(selected)) != len(selected)
-                                or not set(selected) <= set(records)):
-                            raise ValueError('Archive selection must name existing, unique files')
-                        for name in sorted(selected, key=lambda n: (source / n).is_symlink()):
-                            copy(source / name, name if destination == '.' else destination + '/' + name)
+                        if (
+                            not selected
+                            or len(set(selected)) != len(selected)
+                            or not set(selected) <= set(records)
+                        ):
+                            raise ValueError(
+                                'Archive selection must name existing, unique files'
+                            )
+                        for name in sorted(
+                            selected, key=lambda n: (source / n).is_symlink()
+                        ):
+                            copy(
+                                source / name,
+                                (
+                                    name
+                                    if destination == '.'
+                                    else destination + '/' + name
+                                ),
+                            )
                     elif source.is_file() and not source.is_symlink():
                         copy(source, destination)
                     else:
-                        raise ValueError('Missing or linked archive selection: ' + member)
+                        raise ValueError(
+                            'Missing or linked archive selection: ' + member
+                        )
             else:
                 raise ValueError('Producer artifact format must be file or archive')
         inventory(stage)
@@ -130,7 +201,9 @@ def definition(root, manifest, *, tag=None):
     if catalog['kind'] != 'wpilib-release-composition':
         raise ValueError('Coordinated releases require a producer release composition')
     if set(catalog['publishers']) != PUBLISHERS:
-        raise ValueError('Coordinated release differs from the approved publisher split')
+        raise ValueError(
+            'Coordinated release differs from the approved publisher split'
+        )
     if tag is not None and catalog['release'] != tag:
         raise ValueError('Installer tag differs from the reviewed composition release')
     if not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9._-]*', value['channel']):
@@ -141,7 +214,9 @@ def definition(root, manifest, *, tag=None):
         if set(selected['recipes']) != FAMILIES:
             raise ValueError('Coordinated release must supply every recipe family')
         if set(selected['publishers']) != set(catalog['publishers']):
-            raise ValueError('Coordinated release must allocate every publisher revision')
+            raise ValueError(
+                'Coordinated release must allocate every publisher revision'
+            )
         for publisher, config in selected['publishers'].items():
             if type(config['revision']) is not int or config['revision'] < 1:
                 raise ValueError('Publisher revisions must be positive integers')
@@ -151,47 +226,87 @@ def definition(root, manifest, *, tag=None):
             if type(config.get('initialize', False)) is not bool:
                 raise ValueError('Publisher initialization must be an explicit boolean')
         for family, recipe in selected['recipes'].items():
-            contained(root, recipe['lock']).read_bytes()
-            if not isinstance(recipe['release'], str) or not recipe['release']:
-                raise ValueError('Every recipe needs an exact release selector')
-            for source in recipe.get('sources', []):
-                pin(source)
-            if family not in {'compiler', 'editor', 'elastic', 'advantagescope'} and not recipe.get('sources'):
-                raise ValueError('Missing pinned producer artifacts: ' + family)
-            if family in {'editor', 'elastic', 'advantagescope'} and recipe.get('sources'):
-                raise ValueError('This recipe uses artifact pins from its lock: ' + family)
-            if 'debugger_source' in recipe:
-                if family != 'compiler' or target != 'linux-x64' or recipe.get('sources'):
-                    raise ValueError('A source-built debugger is supported only for the Linux compiler recipe')
-                debugger_source(root, recipe['debugger_source'])
+            _validate_recipe(root, target, family, recipe)
     return value, catalog
+
+
+def _validate_recipe(root, target, family, recipe):
+    """Check source declarations before any recipe downloads or build work."""
+    contained(root, recipe['lock']).read_bytes()
+    if not isinstance(recipe['release'], str) or not recipe['release']:
+        raise ValueError('Every recipe needs an exact release selector')
+    for source in recipe.get('sources', []):
+        pin(source)
+    if family not in {
+        'compiler',
+        'editor',
+        'elastic',
+        'advantagescope',
+    } and not recipe.get('sources'):
+        raise ValueError('Missing pinned producer artifacts: ' + family)
+    if family in {'editor', 'elastic', 'advantagescope'} and recipe.get('sources'):
+        raise ValueError('This recipe uses artifact pins from its lock: ' + family)
+    if 'debugger_source' in recipe:
+        if family != 'compiler' or target != 'linux-x64' or recipe.get('sources'):
+            raise ValueError(
+                'A source-built debugger is supported only for the Linux compiler recipe'
+            )
+        debugger_source(root, recipe['debugger_source'])
 
 
 def debugger_source(root, source):
     from .gdb_rebuild import RECIPE_FILES
-    if (source.get('recipe') != 'packaging/toolchains/linux-gdb'
-            or set(source['files']) != set((*RECIPE_FILES, 'LICENSE.md'))):
+
+    if source.get('recipe') != 'packaging/toolchains/linux-gdb' or set(
+        source['files']
+    ) != set((*RECIPE_FILES, 'LICENSE.md')):
         raise ValueError('Unsupported debugger source recipe')
     for name, expected in source['files'].items():
         path = name if name == 'LICENSE.md' else source['recipe'] + '/' + name
         if digest(contained(root, path)) != expected:
-            raise ValueError('Debugger source recipe differs from release manifest: ' + name)
+            raise ValueError(
+                'Debugger source recipe differs from release manifest: ' + name
+            )
 
 
 def matrix(root, manifest, *, tag=None):
-    value, catalog = definition(root, manifest, tag=tag)
+    """Build CI jobs from the reviewed scope; tag jobs also need live-feed configs."""
+    release, composition = definition(root, manifest, tag=tag)
     if tag is not None:
-        for target, data in value['targets'].items():
-            for publisher, config in data['publishers'].items():
-                publication(root, config['publication_config'], publisher, target, catalog['season'], value['channel'])
-    return {'build': {'include': [{'target': t, 'runner': r} for t, r in RUNNERS.items()]},
-            'publish': {'include': [dict(target=t, publisher=p,
-                artifact=f'publisher-{t}-{p}', environment=f'publisher-{p}',
-                initialize=c.get('initialize', False),
-                publication_config=c['publication_config'])
-                for t, data in value['targets'].items() for p, c in data['publishers'].items()]},
-            'release': catalog['release'],
-            'debugger': 'debugger_source' in value['targets']['linux-x64']['recipes']['compiler']}
+        for target, selected in release['targets'].items():
+            for publisher, config in selected['publishers'].items():
+                publication(
+                    root,
+                    config['publication_config'],
+                    publisher,
+                    target,
+                    composition['season'],
+                    release['channel'],
+                )
+
+    build_jobs = [
+        {'target': target, 'runner': runner} for target, runner in RUNNERS.items()
+    ]
+    publish_jobs = []
+    for target, selected in release['targets'].items():
+        for publisher, config in selected['publishers'].items():
+            publish_jobs.append(
+                {
+                    'target': target,
+                    'publisher': publisher,
+                    'artifact': f'publisher-{target}-{publisher}',
+                    'environment': f'publisher-{publisher}',
+                    'initialize': config.get('initialize', False),
+                    'publication_config': config['publication_config'],
+                }
+            )
+    linux_compiler = release['targets']['linux-x64']['recipes']['compiler']
+    return {
+        'build': {'include': build_jobs},
+        'publish': {'include': publish_jobs},
+        'release': composition['release'],
+        'debugger': 'debugger_source' in linux_compiler,
+    }
 
 
 def publication(root, config_path, publisher, target, season, channel):
@@ -199,77 +314,173 @@ def publication(root, config_path, publisher, target, season, channel):
     config = json.loads(contained(root, config_path).read_text())
     suffix = '/'.join((season, channel, target, publisher))
     primary, backup = config['storage'], config['replica_storage']
-    if (config['publisher'] != publisher or primary['type'] != 's3' or backup['type'] != 'artifactory'
-            or primary['public_url'].rstrip('/') != 'https://packages.wpilib.org/installer/' + suffix
-            or backup['public_url'].rstrip('/') != 'https://frcmaven.wpi.edu/installer/' + suffix):
-        raise ValueError('Release publication must use its matching R2 and Artifactory feeds')
+    if (
+        config['publisher'] != publisher
+        or primary['type'] != 's3'
+        or backup['type'] != 'artifactory'
+        or primary['public_url'].rstrip('/')
+        != 'https://packages.wpilib.org/installer/' + suffix
+        or backup['public_url'].rstrip('/')
+        != 'https://frcmaven.wpi.edu/installer/' + suffix
+    ):
+        raise ValueError(
+            'Release publication must use its matching R2 and Artifactory feeds'
+        )
     source = json.loads(contained(root, config['source']).read_text())
-    if (source['target'], source['season'], source['channel']) != (target, season, channel):
-        raise ValueError('Release publication bootstrap scope differs from its packages')
+    if (source['target'], source['season'], source['channel']) != (
+        target,
+        season,
+        channel,
+    ):
+        raise ValueError(
+            'Release publication bootstrap scope differs from its packages'
+        )
 
 
-def prepare(root, manifest, target, output, cache, *, offline=False, debugger_inputs=None):
-    value, catalog = definition(root, manifest)
+def prepare(
+    root, manifest, target, output, cache, *, offline=False, debugger_inputs=None
+):
+    release_plan, composition = definition(root, manifest)
     output, cache = Path(output).resolve(), Path(cache).resolve()
     if output.exists():
         raise ValueError('Release workspace must be new')
-    selected = value['targets'][target]
-    source_debugger = selected['recipes']['compiler'].get('debugger_source')
+    target_plan = release_plan['targets'][target]
+    source_debugger = target_plan['recipes']['compiler'].get('debugger_source')
     if bool(source_debugger) != (debugger_inputs is not None):
-        raise ValueError('Supply --debugger-inputs exactly when the manifest declares a source-built debugger')
-    revisions = {p: c['revision'] for p, c in selected['publishers'].items()}
+        raise ValueError(
+            'Supply --debugger-inputs exactly when the manifest declares a source-built debugger'
+        )
+    revisions = {
+        publisher: config['revision']
+        for publisher, config in target_plan['publishers'].items()
+    }
     fragments = []
     output.mkdir(parents=True)
-    common = {'season': catalog['season'], 'channel': value['channel']}
-    for family, recipe in selected['recipes'].items():
+    package_scope = {
+        'season': composition['season'],
+        'channel': release_plan['channel'],
+    }
+    for family, recipe in target_plan['recipes'].items():
         lock, release = contained(root, recipe['lock']), recipe['release']
         fragment = output / 'fragments' / family
-        kwargs = {**common, 'revision': 1}
-        raw = (materialize(recipe['sources'], output / 'raw' / family, cache, offline=offline)
-               if recipe.get('sources') else None)
+        package_options = {**package_scope, 'revision': 1}
+        raw = (
+            materialize(
+                recipe['sources'], output / 'raw' / family, cache, offline=offline
+            )
+            if recipe.get('sources')
+            else None
+        )
         normalized = output / 'normalized' / family
         if family == 'sdk':
             sdk_packages.normalize_modes(raw, target)
             sdk_packages.normalize(lock, release, target, raw, normalized)
-            specs = [sdk_packages.package_inputs(lock, release, target, normalized, fragment / publisher,
-                     publisher=publisher, **kwargs) for publisher in sdk_packages.PUBLISHERS]
+            specs = [
+                sdk_packages.package_inputs(
+                    lock,
+                    release,
+                    target,
+                    normalized,
+                    fragment / publisher,
+                    publisher=publisher,
+                    **package_options,
+                )
+                for publisher in sdk_packages.PUBLISHERS
+            ]
         elif family in {'cpp', 'training', 'extensions'}:
-            module = {'cpp': cpp_packages, 'training': training_packages, 'extensions': extension_packages}[family]
+            module = {
+                'cpp': cpp_packages,
+                'training': training_packages,
+                'extensions': extension_packages,
+            }[family]
             module.normalize(lock, release, target, raw, normalized)
-            result = module.package_inputs(lock, release, target, normalized, fragment, **kwargs)
+            result = module.package_inputs(
+                lock, release, target, normalized, fragment, **package_options
+            )
             specs = list(result.values()) if family == 'extensions' else [result]
         elif family == 'tools':
-            _, recipe_definition = native_tool_packages.release_definition(lock, release, target)
+            _, recipe_definition = native_tool_packages.release_definition(
+                lock, release, target
+            )
             native_tool_packages.normalize(recipe_definition, target, raw, normalized)
-            specs = [native_tool_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
+            specs = [
+                native_tool_packages.package_inputs(
+                    lock, release, target, normalized, fragment, **package_options
+                )
+            ]
         elif family == 'docs':
-            documentation_packages.normalize(lock, release, raw, normalized, cache, offline=offline)
-            specs = [documentation_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
+            documentation_packages.normalize(
+                lock, release, raw, normalized, cache, offline=offline
+            )
+            specs = [
+                documentation_packages.package_inputs(
+                    lock, release, target, normalized, fragment, **package_options
+                )
+            ]
         elif family in {'guide', 'python'}:
-            static_documentation.normalize(lock, release, family, raw, normalized, cache, offline=offline)
-            specs = [static_documentation.package_inputs(lock, release, family, target, normalized, fragment, **kwargs)]
+            static_documentation.normalize(
+                lock, release, family, raw, normalized, cache, offline=offline
+            )
+            specs = [
+                static_documentation.package_inputs(
+                    lock,
+                    release,
+                    family,
+                    target,
+                    normalized,
+                    fragment,
+                    **package_options,
+                )
+            ]
         elif family == 'compiler':
             # The normalizer checks all three debugger output files against the
             # installed-layout lock, in addition to the source recipe pins above.
-            toolchain_packages.normalize(lock, release, target, normalized, cache, offline=offline,
-                                         debugger_inputs=debugger_inputs if source_debugger else raw)
-            specs = [toolchain_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
+            toolchain_packages.normalize(
+                lock,
+                release,
+                target,
+                normalized,
+                cache,
+                offline=offline,
+                debugger_inputs=debugger_inputs if source_debugger else raw,
+            )
+            specs = [
+                toolchain_packages.package_inputs(
+                    lock, release, target, normalized, fragment, **package_options
+                )
+            ]
         elif family == 'editor':
             from .external_assets import acquire
+
             _, editor_recipe, _, _ = editor_packages.definition(lock, release, target)
             descriptor = editor_recipe['external_archive']
-            editor = acquire(descriptor, {k: descriptor[k] for k in ('size', 'sha256')}, cache, online=not offline)
-            specs = [editor_packages.package_archive(lock, release, target, editor, fragment, **kwargs)]
+            editor = acquire(
+                descriptor,
+                {k: descriptor[k] for k in ('size', 'sha256')},
+                cache,
+                online=not offline,
+            )
+            specs = [
+                editor_packages.package_archive(
+                    lock, release, target, editor, fragment, **package_options
+                )
+            ]
             atomic_json(output / 'editor.json', descriptor)
         else:
             # download() rechecks pinned bytes even on cache hits. Precheck cache
             # explicitly in offline mode, including the license object.
             locked = json.loads(lock.read_text())['publishers'][family]
-            pinned = next(r for r in locked['releases'] if r['tag'] == release)
+            pinned = next(
+                recipe for recipe in locked['releases'] if recipe['tag'] == release
+            )
             for record in (pinned['assets'][target], pinned['license']):
                 pin(record)
                 sdk_packages.verified_archive(record, cache, offline=offline)
-            specs = [dashboard_packages.package_release(lock, family, target, release, fragment, cache, **kwargs)]
+            specs = [
+                dashboard_packages.package_release(
+                    lock, family, target, release, fragment, cache, **package_options
+                )
+            ]
         for spec in specs:
             data = json.loads(spec.read_text())
             data['revision'] = revisions[data['publisher']]
@@ -279,14 +490,26 @@ def prepare(root, manifest, target, output, cache, *, offline=False, debugger_in
             shutil.rmtree(raw)
         if normalized.exists():
             shutil.rmtree(normalized)
-    catalog_path = first_release.compose_release(contained(root, value['composition']), fragments, output / 'composed')
+    catalog_path = first_release.compose_release(
+        contained(root, release_plan['composition']), fragments, output / 'composed'
+    )
     shutil.copyfile(catalog_path, output / 'catalog.json')
-    for publisher in catalog['publishers']:
+    for publisher in composition['publishers']:
         spec = output / 'composed' / publisher / 'spec.json'
-        atomic_json(spec.parent / 'release-inputs.json', {
-            'manifest_sha256': digest(contained(root, manifest)), 'manifest': value,
-            'composition_sha256': digest(contained(root, value['composition'])),
-            'recipe_locks': {r['lock']: digest(contained(root, r['lock'])) for r in selected['recipes'].values()}})
+        atomic_json(
+            spec.parent / 'release-inputs.json',
+            {
+                'manifest_sha256': digest(contained(root, manifest)),
+                'manifest': release_plan,
+                'composition_sha256': digest(
+                    contained(root, release_plan['composition'])
+                ),
+                'recipe_locks': {
+                    recipe['lock']: digest(contained(root, recipe['lock']))
+                    for recipe in target_plan['recipes'].values()
+                },
+            },
+        )
         sdk_packages.release_tar(spec, output / 'handoffs' / publisher / 'release.tar')
     shutil.rmtree(output / 'fragments')
     return catalog_path
@@ -309,8 +532,17 @@ def main():
     else:
         if not args.target or not args.output:
             parser.error('prepare requires --target and --output')
-        print(prepare(args.root, args.manifest, args.target, args.output, args.cache,
-                      offline=args.offline, debugger_inputs=args.debugger_inputs))
+        print(
+            prepare(
+                args.root,
+                args.manifest,
+                args.target,
+                args.output,
+                args.cache,
+                offline=args.offline,
+                debugger_inputs=args.debugger_inputs,
+            )
+        )
 
 
 if __name__ == '__main__':

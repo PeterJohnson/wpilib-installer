@@ -1,4 +1,5 @@
 """Extract verified release archives without traversing links or escaping paths."""
+
 import os
 from pathlib import Path, PurePosixPath
 import shutil
@@ -30,7 +31,7 @@ def _extract(archive, destination, *, exclude_members=()):
     # Prefer a valid TAR header so an embedded JAR is never mistaken for the
     # outer publisher handoff (ZIP readers allow arbitrary prefix bytes).
     is_zip = not tarfile.is_tarfile(archive) and zipfile.is_zipfile(archive)
-    with (zipfile.ZipFile(archive) if is_zip else tarfile.open(archive)) as stream:
+    with zipfile.ZipFile(archive) if is_zip else tarfile.open(archive) as stream:
         entries = []
         attributes = {}
         for member in (stream.infolist() if is_zip else stream.getmembers()):
@@ -38,21 +39,42 @@ def _extract(archive, destination, *, exclude_members=()):
             safe_path(name)
             if is_zip:
                 mode = member.external_attr >> 16
-                kind = 'dir' if member.is_dir() else 'link' if stat.S_ISLNK(mode) else 'file'
-                if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK):
+                kind = (
+                    'dir'
+                    if member.is_dir()
+                    else 'link' if stat.S_ISLNK(mode) else 'file'
+                )
+                if stat.S_IFMT(mode) not in (
+                    0,
+                    stat.S_IFREG,
+                    stat.S_IFDIR,
+                    stat.S_IFLNK,
+                ):
                     raise ValueError('Unsupported release archive member')
                 target = stream.read(member).decode('utf-8') if kind == 'link' else None
                 opener = stream.open
             else:
                 mode = member.mode
-                kind = 'dir' if member.isdir() else 'link' if member.issym() else 'file' if member.isfile() else None
+                kind = (
+                    'dir'
+                    if member.isdir()
+                    else (
+                        'link'
+                        if member.issym()
+                        else 'file' if member.isfile() else None
+                    )
+                )
                 if kind is None:
-                    raise ValueError('Release archives cannot contain hardlinks or special files')
+                    raise ValueError(
+                        'Release archives cannot contain hardlinks or special files'
+                    )
                 target = member.linkname if kind == 'link' else None
                 attrs = archive_attributes(member.pax_headers)
                 if attrs:
                     if kind != 'file':
-                        raise ValueError('Extended attributes require a regular payload file')
+                        raise ValueError(
+                            'Extended attributes require a regular payload file'
+                        )
                     attributes[name] = attrs
                 opener = stream.extractfile
             if kind == 'link':
@@ -71,7 +93,11 @@ def _extract(archive, destination, *, exclude_members=()):
             if name in excluded:
                 continue
             path = PurePosixPath(name)
-            counterpart = (path.parent / path.name[2:]).as_posix() if path.name.startswith('._') else None
+            counterpart = (
+                (path.parent / path.name[2:]).as_posix()
+                if path.name.startswith('._')
+                else None
+            )
             if counterpart in attributes:
                 if kind != 'file':
                     raise ValueError('Invalid AppleDouble metadata entry')
@@ -89,11 +115,21 @@ def _extract(archive, destination, *, exclude_members=()):
             names[folded] = kind
         for name, *_ in entries:
             for parent in PurePosixPath(name).parents:
-                if str(parent) != '.' and names.get(parent.as_posix().casefold(), 'dir') != 'dir':
-                    raise ValueError('Archive member is nested beneath a file or symlink')
+                if (
+                    str(parent) != '.'
+                    and names.get(parent.as_posix().casefold(), 'dir') != 'dir'
+                ):
+                    raise ValueError(
+                        'Archive member is nested beneath a file or symlink'
+                    )
         namespace = {name for name, *_ in entries}
-        namespace.update(parent.as_posix() for name, *_ in entries for parent in PurePosixPath(name).parents)
+        namespace.update(
+            parent.as_posix()
+            for name, *_ in entries
+            for parent in PurePosixPath(name).parents
+        )
         links = {name: target for name, kind, _, target, _ in entries if kind == 'link'}
+
         def resolve(name, seen=frozenset()):
             parts = name.split('/')
             for i in range(1, len(parts) + 1):
@@ -101,10 +137,15 @@ def _extract(archive, destination, *, exclude_members=()):
                 if prefix in links:
                     if prefix in seen:
                         raise ValueError('Cyclic archive symlink')
-                    rewritten = '/'.join(filter(None, [link_destination(prefix, links[prefix]), *parts[i:]]))
+                    rewritten = '/'.join(
+                        filter(
+                            None, [link_destination(prefix, links[prefix]), *parts[i:]]
+                        )
+                    )
                     return resolve(rewritten, seen | {prefix})
             if name not in namespace and name != '':
                 raise ValueError(f'Dangling archive symlink: {name}')
+
         for name in links:
             resolve(name)
         destination.mkdir(parents=True)
