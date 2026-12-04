@@ -120,6 +120,14 @@ internal static class MavenMetadataTests
         Put(index, "user-edited index");
         Put(index + ".asc", "external signature");
         Reject(() => Refresh());
+        var messages = new List<string>();
+        var warning = MavenMetadata.TryRefresh(root, new JsonObject(), messages.Add);
+        Require(
+            Files.Text(warning["status"]) == "error"
+                && messages.Single().Contains("Packages are committed", StringComparison.Ordinal)
+                && messages.Single().Contains("refresh-maven-metadata", StringComparison.Ordinal),
+            "Post-commit failure did not provide independent repair instructions"
+        );
         var replaced = Refresh(true);
         string backup = Files.Text(replaced["backup"]);
         Require(

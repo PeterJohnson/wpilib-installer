@@ -416,3 +416,12 @@ ranges and timestamped snapshots with fresh offline Gradle homes. Generated inde
 have retryable ownership receipts; foreign metadata needs explicit backed-up
 replacement. This does not generate publisher snapshot/plugin maps or supply
 missing dependencies. Final-code platform validation remains a release gate.
+
+The 2026-12-04 local Maven checkpoint passed focused generation/ownership/fault
+contracts, 19 Python SDK tooling tests, Linux NativeAOT build, 57 network-disabled
+manager lifecycle checks, and real Gradle resolution using fresh offline caches.
+The native probe also verified explicit backup/replacement of edited metadata.
+Focused packaged recovery passed install completion and partial-Qt-update rollback,
+including matching version indexes after a POM mutation was interrupted. Populated
+managed wizard screenshots were checked at normal and minimum sizes. This checkpoint
+has not been pushed or run through Windows/macOS CI.

@@ -67,12 +67,16 @@ tasks.register('resolveOffline') {
             return runner(command, values, manager=manager, timeout=timeout)
         return subprocess.run(command, text=True, capture_output=True, timeout=timeout, env=env | values)
 
-    def refresh():
+    def refresh(replace=False, ok=True):
         command = ([str(manager.resolve()), '--command', 'refresh-maven-metadata', '--root', str(root)]
                    if manager else ['dotnet', str(tests.resolve()), '--maven-metadata-probe', str(root)])
+        if replace:
+            command += ['--replace-maven-metadata' if manager else '--replace']
         result = run(command, {}, manager=True, timeout=60)
-        if result.returncode:
+        if bool(result.returncode) == ok:
             raise ValueError("Metadata refresh failed: " + result.stdout + result.stderr)
+        if not ok:
+            return None
         response = json.loads(result.stdout)
         assert response['status'] == 'ok', response
         return response
@@ -96,6 +100,16 @@ tasks.register('resolveOffline') {
 
     for version in ('1.9', '1.10', '2.0'): add(version)
     resolve('initial', '1.10', '2.0', '2.0')
+    index = module / 'maven-metadata.xml'
+    generated = index.read_bytes()
+    index.write_text('external edited index')
+    refresh(ok=False)
+    assert index.read_text() == 'external edited index'
+    replacement = refresh(replace=True)
+    assert index.read_bytes() == generated
+    backup = Path(replacement['backup']) / index.relative_to(root)
+    assert backup.read_text() == 'external edited index'
+
     add('2.1'); add('3.0-SNAPSHOT', timestamped=True)
     resolve('external-additions', '1.10', '2.1', '3.0-SNAPSHOT')
     for version in ('1.10', '2.1', '3.0-SNAPSHOT'): shutil.rmtree(module / version)

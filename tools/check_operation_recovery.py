@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 from installer_tooling.common import atomic_json, digest
 
@@ -69,7 +70,18 @@ def check(a):
         assert (result.returncode == 0) == expect, (label, result.stdout, result.stderr)
         if not expect:
             return None
-        return json.loads(result.stdout.strip().splitlines()[-1])
+        value = json.loads(result.stdout.strip().splitlines()[-1])
+        if arguments[arguments.index('--command') + 1] == 'recover':
+            assert value['maven_metadata']['status'] == 'ok', value
+            module = root / 'maven/org/wpilib/fixture/metadata-demo'
+            versions = {p.parent.name for p in module.glob('*/*.pom')}
+            index = module / 'maven-metadata.xml'
+            if versions:
+                assert {e.text for e in ET.parse(index).findall('./versioning/versions/version')} == versions
+                assert index.with_name(index.name + '.sha256').read_text().strip() == digest(index)
+            else:
+                assert not index.exists()
+        return value
 
     def reject_changed_maintenance(root, original_status, label):
         """Check delivered recovery against changes outside the package payload."""
