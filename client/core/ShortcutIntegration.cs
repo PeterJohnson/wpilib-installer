@@ -62,27 +62,33 @@ internal static class ShortcutIntegration
         string id,
         string label,
         string year,
-        string? icon = null
+        string? icon = null,
+        string? application = null,
+        bool installer = false
     )
     {
-        string manager = Installation.AppPath(root);
+        string manager = application ?? Installation.AppPath(root);
         // GIO checks the executable token before expanding literal percent codes.
         // A fixed env executable lets even percent-containing roots be arguments.
         string command = string.Join(
             ' ',
             new[] { "/usr/bin/env", "--", manager }
-                .Concat(Arguments(root, id))
+                .Concat(installer ? ["--root", root] : Arguments(root, id))
                 .Select(DesktopArgument)
         );
         return Encoding.UTF8.GetBytes(
             "[Desktop Entry]\nType=Application\nVersion=1.0\nName="
-                + label
-                + " "
-                + year
+                + (label + " " + year).Trim()
                 + "\nExec="
                 + command
                 + "\nTerminal=false\nCategories=Development;Science;\nStartupNotify=false\n"
                 + (icon is null ? "" : "Icon=" + icon.Replace("\\", "\\\\") + "\n")
+                + (
+                    id == "manager"
+                        ? "StartupWMClass=" + LinuxDesktopIdentity.ForRoot(root) + "\n"
+                        : ""
+                )
+                + (installer ? "NoDisplay=true\n" : "")
         );
     }
 
@@ -118,7 +124,8 @@ internal static class ShortcutIntegration
         string destination,
         string receipt,
         IReadOnlyList<Entry> desired,
-        Action<string>? checkpoint = null
+        Action<string>? checkpoint = null,
+        bool keepOtherEntries = false
     )
     {
         RecoveryFiles.Directory(destination);
@@ -173,6 +180,8 @@ internal static class ShortcutIntegration
                 .ToArray()
         )
         {
+            if (keepOtherEntries && !entries.ContainsKey(name))
+                continue;
             string path = RecoveryFiles.Under(destination, name);
             string? actual;
             try
@@ -264,7 +273,7 @@ internal static class ShortcutIntegration
         return conflicts;
     }
 
-    static string Icon(string profile)
+    internal static string Icon(string profile)
     {
         using var source = typeof(ShortcutIntegration).Assembly.GetManifestResourceStream(
             "shortcut-icon.png"

@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Wpilib.Installer;
@@ -80,6 +81,34 @@ internal static class Program
             Wpilib.Installer.Ui.UiText.Initialize(Request.UiLanguage, Request.UiReport is not null);
             LinuxTextRuntime.Initialize();
             var builder = AppBuilder.Configure<ManagerApp>().UsePlatformDetect();
+            if (OperatingSystem.IsLinux())
+            {
+                string appId = LinuxDesktopIdentity.ForRoot(Request.Root);
+                try
+                {
+                    LinuxDesktopIdentity.Prepare(
+                        Request.Root,
+                        Installation.PublicApplication,
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        Environment.GetEnvironmentVariable("XDG_DATA_HOME")
+                    );
+                }
+                catch (Exception error)
+                    when (error
+                            is IOException
+                                or UnauthorizedAccessException
+                                or System.Text.Json.JsonException
+                    )
+                {
+                    // Missing/read-only desktop metadata must not prevent installation.
+                    Console.Error.WriteLine(
+                        "Could not register the manager desktop icon: " + error.Message
+                    );
+                }
+                builder = builder
+                    .With(new X11PlatformOptions { WmClass = appId })
+                    .With(new WaylandPlatformOptions { AppId = appId });
+            }
             if (
                 OperatingSystem.IsLinux()
                 && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
@@ -108,6 +137,15 @@ internal sealed class ManagerApp : Application
     {
         Name = "WPILib Manager";
         Styles.Add(new FluentTheme());
+        using var icon = Assembly
+            .GetExecutingAssembly()
+            .GetManifestResourceStream("wpilib-icon.png")!;
+        Styles.Add(
+            new Style(selector => selector.OfType<Window>())
+            {
+                Setters = { new Setter(Window.IconProperty, new WindowIcon(icon)) },
+            }
+        );
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -277,12 +315,6 @@ internal sealed class ManagerWindow : Window
 
     public ManagerWindow(Request request)
     {
-        using (
-            var icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("wpilib-icon.png")!
-        )
-        {
-            Icon = new WindowIcon(icon);
-        }
         initial = request;
         wizard =
             Installation.ReleaseYearFolder() is not null

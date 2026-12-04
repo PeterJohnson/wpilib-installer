@@ -288,6 +288,12 @@ command, and the retained manager rejects launches of removed packages.
 
 A shortcut conflict or OS error does not undo a completed package operation.
 Retry independently with `--command refresh-shortcuts --root INSTALLATION_ROOT`.
+The Linux GUI uses the manager desktop filename as its Wayland application ID and
+X11 window class, so docks and app switchers resolve the bundled WPILib icon.
+Before installation, launching the downloaded manager registers a hidden per-user
+desktop entry pointing to the public executable. Installation promotes that same
+entry to the visible maintenance shortcut. Opening the GUI preserves other tool
+shortcuts and user-edited entries; unavailable desktop metadata does not block startup.
 Linux entries follow the [Desktop Entry argument rules](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html);
 Windows entries use the OS [Shell Link API](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ishelllinkw).
 Focused local contracts cover ownership, interrupted publication, removal and

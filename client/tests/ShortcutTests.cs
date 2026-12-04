@@ -123,6 +123,65 @@ static class ShortcutTests
                     == (OperatingSystem.IsMacOS() ? 1 : 3),
                 "Platform shortcut selection"
             );
+            if (OperatingSystem.IsLinux())
+            {
+                string data = Path.Combine(work, "data");
+                string managerEntry = Path.Combine(
+                    published,
+                    LinuxDesktopIdentity.ForRoot(root) + ".desktop"
+                );
+                string before = File.ReadAllText(managerEntry);
+                Require(
+                    before.Contains("StartupWMClass=" + LinuxDesktopIdentity.ForRoot(root)),
+                    "Missing window identity"
+                );
+                Directory.CreateDirectory(root);
+                File.WriteAllText(Path.Combine(root, ".wpilib-manager.json"), "{}");
+                File.WriteAllText(Installation.AppPath(root), "fixture");
+                LinuxDesktopIdentity.Prepare(root, Installation.AppPath(root), home, data);
+                Require(
+                    Directory.EnumerateFiles(published).Count() == 3,
+                    "Window registration pruned tool shortcuts"
+                );
+                Require(
+                    !File.ReadAllText(managerEntry).Contains("NoDisplay=true"),
+                    "Installed manager was hidden"
+                );
+                string fresh = Path.Combine(work, "fresh root");
+                LinuxDesktopIdentity.Prepare(fresh, Installation.AppPath(root), home, data);
+                string freshEntry = Path.Combine(
+                    published,
+                    LinuxDesktopIdentity.ForRoot(fresh) + ".desktop"
+                );
+                string freshText = File.ReadAllText(freshEntry);
+                Require(
+                    freshText.Contains("NoDisplay=true")
+                        && freshText.Contains(
+                            "StartupWMClass=" + LinuxDesktopIdentity.ForRoot(fresh)
+                        ),
+                    "Downloaded manager has no hidden identity"
+                );
+                Require(
+                    freshText.Contains(
+                        ShortcutIntegration.DesktopArgument(Installation.AppPath(root))
+                    ),
+                    "Desktop identity points to the private worker"
+                );
+                string icon = freshText.Split('\n').Single(l => l.StartsWith("Icon="))[5..];
+                Require(File.Exists(icon), "Desktop identity icon missing");
+                File.WriteAllText(freshEntry, "foreign edit");
+                try
+                {
+                    LinuxDesktopIdentity.Prepare(fresh, Installation.AppPath(root), home, data);
+                    throw new Exception("Window registration adopted foreign metadata");
+                }
+                catch (IOException) { }
+                Require(
+                    File.ReadAllText(freshEntry) == "foreign edit",
+                    "Window registration replaced foreign metadata"
+                );
+                File.Delete(freshEntry); // Separate fresh-root fixture is outside this installation's receipt.
+            }
             var emptied = ShortcutIntegration.Refresh(
                 root,
                 new JsonObject(),
