@@ -150,8 +150,8 @@ Use the artifact from the trusted publication job, under the same protected
 environment and reviewed configuration. Do not accept arbitrary PR artifacts as
 retry input. Retry uses storage credentials only and never rebuilds or signs.
 The reusable [publication retry workflow](../.github/workflows/publication-resume.yml)
-holds the original destination lock, restricts the environment to the three
-publication environments, and accepts a trusted same-run artifact. A caller
+holds the original destination lock, restricts the environment to the approved
+publication environments (including the nine `publisher-NAME` environments), and accepts a trusted same-run artifact. A caller
 restoring a historical generation must review its producing run before staging
 that artifact; the reusable job does not automatically consume arbitrary run IDs.
 It accepts already-committed identical heads after a lost response, rejects
@@ -282,6 +282,14 @@ python -c 'from installer_tooling.common import keygen; print(keygen("/secure/lo
 ```
 
 Repeat with distinct paths for the other roles. Keep recovery copies outside GitHub; do not use demo keys. Git ignores PEM files, but that is not a substitute for keeping them outside the checkout and artifacts. Place the authority public key in the trusted `deployment/registries/<target>.json` bootstrap. Place each publisher public key and the bundle public key in the approved registry configuration. PEM private keys go into Actions secrets as their complete multiline text; do not base64-wrap them.
+
+For the interim installer-owned workflows, use a distinct `publisher-NAME`
+environment per logical publisher instead of putting all publisher keys in
+`publisher-release`. Pass `environment_name` to publication and renewal, and the
+same environment to resume. See [coordinated releases](coordinated-releases.md).
+The reusable publisher workflow allows new package releases only on tag refs;
+branch/manual and scheduled metadata renewal remains available without rebuilding
+packages. Manual dashboard publication must also select an installer repository tag.
 
 | Repository/environment | Secret | Value |
 | --- | --- | --- |

@@ -30,6 +30,12 @@ on:
       - '.github/scripts/**'
       - '.github/actions/cache-build-tools/**'
       - '.github/workflows/tooling.yml'
+      - '.github/workflows/coordinated-release.yml'
+      - '.github/workflows/dashboard-publish.yml'
+      - '.github/workflows/elastic-release.yml'
+      - '.github/workflows/advantagescope-release.yml'
+      - '.github/workflows/publisher-*.yml'
+      - '.github/workflows/publication-resume.yml'
   pull_request:
     paths:
       - 'tooling/**'
@@ -43,6 +49,12 @@ on:
       - '.github/scripts/**'
       - '.github/actions/cache-build-tools/**'
       - '.github/workflows/tooling.yml'
+      - '.github/workflows/coordinated-release.yml'
+      - '.github/workflows/dashboard-publish.yml'
+      - '.github/workflows/elastic-release.yml'
+      - '.github/workflows/advantagescope-release.yml'
+      - '.github/workflows/publisher-*.yml'
+      - '.github/workflows/publication-resume.yml'
 # Manual acceptance runs are independent; only superseded automatic checks cancel.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}

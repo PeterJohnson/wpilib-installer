@@ -1,0 +1,109 @@
+name: Prepare and publish an independent dashboard
+on:
+  workflow_call:
+    inputs:
+      publisher:
+        required: true
+        type: string
+      manifest:
+        required: true
+        type: string
+      publish:
+        type: boolean
+        default: false
+      initialize:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - id: plan
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+          PUBLISHER: ${{ inputs.publisher }}
+          PUBLISH: ${{ inputs.publish }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          args=()
+          if [[ "$PUBLISH" == true ]]; then
+            if [[ "$REF_TYPE" != tag ]]; then
+              echo 'Package publication requires dispatching this workflow at an installer repository tag.' >&2
+              exit 1
+            fi
+            args+=(--publish)
+          fi
+          matrix=$(python -m installer_tooling.dashboard_release matrix --manifest "$MANIFEST" --publisher "$PUBLISHER" "${args[@]}")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh
+      - if: runner.os == 'macOS'
+        run: brew install sevenzip
+      - run: python tools/bootstrap_ifw.py
+      - name: Prepare pinned official release and prior baseline
+        shell: bash
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+          PUBLISHER: ${{ inputs.publisher }}
+          TARGET: ${{ matrix.target }}
+        run: python -m installer_tooling.dashboard_release prepare --manifest "$MANIFEST" --publisher "$PUBLISHER" --target "$TARGET" --output build/dashboard
+      - name: Require native offline installation and upgrade of this exact handoff
+        run: python tools/check_dashboard_handoff.py --handoff build/dashboard/handoff/release.tar --baseline build/dashboard/baseline/spec.json --ifw .tools/ifw --work build/dashboard-acceptance --report build/dashboard-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publisher-${{ matrix.target }}-${{ inputs.publisher }}
+          path: build/dashboard/handoff/release.tar
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard-acceptance-${{ matrix.target }}-${{ inputs.publisher }}
+          path: |
+            build/dashboard-report.json
+            build/dashboard-acceptance/handoff-acceptance.json
+            build/dashboard/current/release-inputs.json
+            build/dashboard-acceptance/native/*.log
+          if-no-files-found: warn
+  publish:
+    needs: [plan, build]
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.publish
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/publisher-release.yml
+    with:
+      tooling_repository: ${{ github.repository }}
+      tooling_ref: ${{ github.sha }}
+      artifact_name: publisher-${{ matrix.target }}-${{ inputs.publisher }}
+      publication_config: ${{ matrix.publication_config }}
+      environment_name: publisher-${{ inputs.publisher }}
+      initialize: ${{ inputs.initialize }}
+    secrets: inherit

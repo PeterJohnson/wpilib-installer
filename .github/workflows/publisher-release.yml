@@ -30,6 +30,10 @@ on:
         description: Permit an absent TUF timestamp on the first release only
         default: false
         type: boolean
+      environment_name:
+        description: Protected environment holding this publisher's keys
+        default: publisher-release
+        type: string
     secrets:
       PUBLISHER_SIGNING_KEY:
         required: false
@@ -61,7 +65,9 @@ permissions:
 
 jobs:
   prepare:
-    if: github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (inputs.renew_only && github.event_name == 'schedule')
+    if: >-
+      (inputs.renew_only && (github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')) ||
+      (!inputs.renew_only && github.ref_type == 'tag' && (github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-24.04
     outputs:
       publication_key: ${{ steps.identity.outputs.key }}
@@ -94,9 +100,11 @@ jobs:
   publish:
     needs: prepare
     # Never sign pull_request, pull_request_target, or arbitrary workflow_run artifacts.
-    if: github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (inputs.renew_only && github.event_name == 'schedule')
+    if: >-
+      (inputs.renew_only && (github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')) ||
+      (!inputs.renew_only && github.ref_type == 'tag' && (github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-24.04
-    environment: publisher-release
+    environment: ${{ inputs.environment_name }}
     concurrency:
       # Every workflow writing this destination must use this same group.
       group: installer-publication-${{ needs.prepare.outputs.publication_key }}

@@ -512,11 +512,13 @@ for client-only edits or prose-only root documentation changes.
 | `desktop-real.yml` | Pinned real dashboard bundles plus fresh Ubuntu 24.04/26.04 Desktop offline installation, upgrades, and cache maintenance. |
 | `desktop-acceptance.yml` | Reusable/manual Desktop VM harness; can retest an existing `ubuntu-desktop-test-input` artifact. |
 | `dashboard-releases.yml` | Native exact-package publication checks for real dashboard recipes on all four targets. |
+| `coordinated-release.yml` | Main-merge development manager/offline-bundle builds; installer tag publication after all four native gates. Uses direct pinned producer inputs once `packaging/release.json` is reviewed; until then main explicitly builds the historical alpha-8 baseline, and tag publication fails closed. |
+| `elastic-release.yml`, `advantagescope-release.yml` / `dashboard-publish.yml` | Manual independent release preparation and four-platform native offline acceptance of the exact handoff. External publication requires dispatch at a tag with explicit `publish=true`. |
 | `client-offline.yml`, `client-online.yml` | Explicit extended native suites retained for fixture and real-package regression work. |
 | Publisher/registry renewal and offline-bundle workflows | Deployment automation, requiring reviewed configuration and appropriate signing/storage secrets. |
 | `client-publish.yml` | Protected authenticated manager release/renewal and identical replication, binding final build and acceptance hashes; see [delivery contract](deployment/manager-delivery.md). |
 | `client-macos-release.yml` | Protected reusable Developer ID/notarization build using the existing Apple secrets; emits final signed ZIPs and evidence for later authenticated replication. |
-| `first-release.yml` / `first-release-native.yml` | Explicit combined 24-component alpha-8 catalog acceptance, fixed roots, managed editor/tool discovery, seven native tool launches, generated offline projects, Java/C++ language services and retained maintenance on four native targets. Uses disposable trust only. |
+| `first-release.yml` / `first-release-native.yml` | Combined 24-component acceptance, fixed roots, managed editor/tool discovery, seven native tool launches, generated offline projects, Java/C++ language services and retained maintenance on four native targets. Reused by coordinated builds; manual historical alpha-8 acceptance remains available. Uses disposable trust only. |
 
 Example dispatches:
 

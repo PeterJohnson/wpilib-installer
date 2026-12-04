@@ -1,6 +1,17 @@
 name: Full first-release catalog acceptance
 run-name: ${{ inputs.network_diagnostic && 'Windows full-catalog diagnostics (network enabled)' || 'Full first-release catalog acceptance' }}
 on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        default: all
+      debugger_run:
+        type: string
+        default: ''
+      network_diagnostic:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       platform:

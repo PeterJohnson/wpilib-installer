@@ -1,0 +1,440 @@
+{
+  "schema": 1,
+  "kind": "wpilib-coordinated-release",
+  "composition": "packaging/release-composition.json",
+  "channel": "stable",
+  "targets": {
+    "linux-x64": {
+      "recipes": {
+        "sdk": {
+          "lock": "packaging/wpilib-sdk-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "cpp": {
+          "lock": "packaging/wpilib-cpp-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "training": {
+          "lock": "packaging/wpilib-training-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "tools": {
+          "lock": "packaging/wpilib-tools-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "docs": {
+          "lock": "packaging/wpilib-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "guide": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "python": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "extensions": {
+          "lock": "packaging/wpilib-extensions-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "compiler": {
+          "lock": "packaging/wpilib-toolchain-lock.json",
+          "release": "v2027-1-gdb2",
+          "sources": []
+        },
+        "editor": {
+          "lock": "packaging/wpilib-editor-lock.json",
+          "release": "1.134.0"
+        },
+        "elastic": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v2026.1.2"
+        },
+        "advantagescope": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v26.0.2"
+        }
+      },
+      "publishers": {
+        "distribution": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/distribution-linux-x64.json"
+        },
+        "gradlerio": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/gradlerio-linux-x64.json"
+        },
+        "core": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/core-linux-x64.json"
+        },
+        "toolchains": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/toolchains-linux-x64.json"
+        },
+        "vscode-wpilib": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/vscode-wpilib-linux-x64.json"
+        },
+        "frc-docs": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/frc-docs-linux-x64.json"
+        },
+        "robotpy": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/robotpy-linux-x64.json"
+        },
+        "elastic": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/elastic-linux-x64.json"
+        },
+        "advantagescope": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/advantagescope-linux-x64.json"
+        }
+      }
+    },
+    "windows-x64": {
+      "recipes": {
+        "sdk": {
+          "lock": "packaging/wpilib-sdk-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "cpp": {
+          "lock": "packaging/wpilib-cpp-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "training": {
+          "lock": "packaging/wpilib-training-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "tools": {
+          "lock": "packaging/wpilib-tools-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "docs": {
+          "lock": "packaging/wpilib-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "guide": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "python": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "extensions": {
+          "lock": "packaging/wpilib-extensions-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "compiler": {
+          "lock": "packaging/wpilib-toolchain-lock.json",
+          "release": "v2027-1",
+          "sources": []
+        },
+        "editor": {
+          "lock": "packaging/wpilib-editor-lock.json",
+          "release": "1.134.0"
+        },
+        "elastic": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v2026.1.2"
+        },
+        "advantagescope": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v26.0.2"
+        }
+      },
+      "publishers": {
+        "distribution": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/distribution-windows-x64.json"
+        },
+        "gradlerio": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/gradlerio-windows-x64.json"
+        },
+        "core": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/core-windows-x64.json"
+        },
+        "toolchains": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/toolchains-windows-x64.json"
+        },
+        "vscode-wpilib": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/vscode-wpilib-windows-x64.json"
+        },
+        "frc-docs": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/frc-docs-windows-x64.json"
+        },
+        "robotpy": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/robotpy-windows-x64.json"
+        },
+        "elastic": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/elastic-windows-x64.json"
+        },
+        "advantagescope": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/advantagescope-windows-x64.json"
+        }
+      }
+    },
+    "macos-x64": {
+      "recipes": {
+        "sdk": {
+          "lock": "packaging/wpilib-sdk-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "cpp": {
+          "lock": "packaging/wpilib-cpp-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "training": {
+          "lock": "packaging/wpilib-training-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "tools": {
+          "lock": "packaging/wpilib-tools-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "docs": {
+          "lock": "packaging/wpilib-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "guide": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "python": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "extensions": {
+          "lock": "packaging/wpilib-extensions-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "compiler": {
+          "lock": "packaging/wpilib-toolchain-lock.json",
+          "release": "v2027-1",
+          "sources": []
+        },
+        "editor": {
+          "lock": "packaging/wpilib-editor-lock.json",
+          "release": "1.134.0"
+        },
+        "elastic": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v2026.1.2"
+        },
+        "advantagescope": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v26.0.2"
+        }
+      },
+      "publishers": {
+        "distribution": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/distribution-macos-x64.json"
+        },
+        "gradlerio": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/gradlerio-macos-x64.json"
+        },
+        "core": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/core-macos-x64.json"
+        },
+        "toolchains": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/toolchains-macos-x64.json"
+        },
+        "vscode-wpilib": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/vscode-wpilib-macos-x64.json"
+        },
+        "frc-docs": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/frc-docs-macos-x64.json"
+        },
+        "robotpy": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/robotpy-macos-x64.json"
+        },
+        "elastic": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/elastic-macos-x64.json"
+        },
+        "advantagescope": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/advantagescope-macos-x64.json"
+        }
+      }
+    },
+    "macos-arm64": {
+      "recipes": {
+        "sdk": {
+          "lock": "packaging/wpilib-sdk-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "cpp": {
+          "lock": "packaging/wpilib-cpp-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "training": {
+          "lock": "packaging/wpilib-training-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "tools": {
+          "lock": "packaging/wpilib-tools-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "docs": {
+          "lock": "packaging/wpilib-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "guide": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "python": {
+          "lock": "packaging/wpilib-static-docs-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "extensions": {
+          "lock": "packaging/wpilib-extensions-lock.json",
+          "release": "v2027.0.0-alpha-8",
+          "sources": []
+        },
+        "compiler": {
+          "lock": "packaging/wpilib-toolchain-lock.json",
+          "release": "v2027-1",
+          "sources": []
+        },
+        "editor": {
+          "lock": "packaging/wpilib-editor-lock.json",
+          "release": "1.134.0"
+        },
+        "elastic": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v2026.1.2"
+        },
+        "advantagescope": {
+          "lock": "packaging/upstream-lock.json",
+          "release": "v26.0.2"
+        }
+      },
+      "publishers": {
+        "distribution": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/distribution-macos-arm64.json"
+        },
+        "gradlerio": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/gradlerio-macos-arm64.json"
+        },
+        "core": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/core-macos-arm64.json"
+        },
+        "toolchains": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/toolchains-macos-arm64.json"
+        },
+        "vscode-wpilib": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/vscode-wpilib-macos-arm64.json"
+        },
+        "frc-docs": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/frc-docs-macos-arm64.json"
+        },
+        "robotpy": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/robotpy-macos-arm64.json"
+        },
+        "elastic": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/elastic-macos-arm64.json"
+        },
+        "advantagescope": {
+          "revision": 1,
+          "initialize": false,
+          "publication_config": "deployment/publisher-publications/advantagescope-macos-arm64.json"
+        }
+      }
+    }
+  }
+}

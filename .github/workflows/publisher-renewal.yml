@@ -11,6 +11,9 @@ on:
       publication_config:
         required: true
         type: string
+      environment_name:
+        default: publisher-release
+        type: string
     secrets:
       TUF_TARGETS_KEY:
         required: true
@@ -43,5 +46,6 @@ jobs:
       tooling_repository: ${{ inputs.tooling_repository }}
       tooling_ref: ${{ inputs.tooling_ref }}
       publication_config: ${{ inputs.publication_config }}
+      environment_name: ${{ inputs.environment_name }}
       renew_only: true
     secrets: inherit

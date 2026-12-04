@@ -1,0 +1,27 @@
+name: Independent Elastic release
+on:
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: Reviewed release plan in this checkout
+        type: string
+        default: packaging/dashboard-releases/elastic.json
+      publish:
+        description: Publish after native acceptance (dispatch at a tag only)
+        type: boolean
+        default: false
+      initialize:
+        description: Initialize an absent publisher feed (first publication only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  release:
+    uses: ./.github/workflows/dashboard-publish.yml
+    with:
+      publisher: elastic
+      manifest: ${{ inputs.manifest }}
+      publish: ${{ inputs.publish }}
+      initialize: ${{ inputs.initialize }}
+    secrets: inherit

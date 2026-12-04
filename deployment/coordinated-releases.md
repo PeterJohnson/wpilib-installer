@@ -1,0 +1,190 @@
+# Coordinated and independent package releases
+
+Upstream repositories keep their existing publishing process. Tag allwpilib,
+GradleRIO and vscode-wpilib after their supporting releases are available, then
+review the installer input locks and tag this repository. `org.wpilib.build`
+remains one tested Gradle/plugin dependency closure, including native-utils,
+ToolchainPlugin, DeployUtils, plugin markers and transitive Maven artifacts.
+Those projects do not become separate installer feeds.
+
+## Triggers and outputs
+
+| Trigger | Build and acceptance | External publication |
+| --- | --- | --- |
+| Push/merge to `main` | Four native targets; matching development manager and offline bundle uploaded as GitHub artifacts | None |
+| Manual `coordinated-release.yml` | Same preparation and native gates, using the selected checked-in manifest | None |
+| Push an installer `v*` tag | Same preparation and all four native gates; tag must equal the composition's `release` | Complete publisher snapshots, using protected publisher environments |
+| Manual `elastic-release.yml` or `advantagescope-release.yml` | Selected pinned release and older baseline on all four native targets | Only when dispatched at a repository tag with `publish=true` |
+
+The workflow uses the tooling from the same immutable installer commit. No Python
+package needs to be published to PyPI. Upstream repositories need no new actions
+or credentials for this interim arrangement.
+
+Successful full-catalog jobs retain `full-catalog-RUNNER-manager` and
+`full-catalog-RUNNER-bundle` for 14 days. They use disposable development trust and
+must be downloaded together from the same run and platform. VS Code is not
+rehosted: the bundle artifact contains `EDITOR-DOWNLOAD.md` with its direct
+Microsoft URL and checksum. An online manager can download that archive itself.
+
+Production publisher jobs consume only the accepted same-run
+`publisher-TARGET-PUBLISHER` artifact containing `release.tar`. No job downloads
+an arbitrary upstream Actions run or signs a PR artifact. All four native build
+jobs must pass before any publisher job starts. The handoff includes the reviewed
+manifest and lock hashes; executable modes and symlinks survive the tar transfer.
+
+**Migration status:** the checked-in alpha-8 recipes still contain historical
+installed-file inventories, and several lack direct producer download pins for
+inputs such as the JDK and documentation. `packaging/release.json` is intentionally
+not present yet. Until the first complete producer manifest is reviewed and
+committed, main builds the existing historical alpha-8 acceptance bundle through
+`first-release.yml`. This is an explicit development baseline, not the new release
+assembly path. Tag publication and manual producer builds fail if the producer
+manifest is absent; neither falls back to importing a legacy installer.
+
+## Preparing a producer manifest
+
+Start with `packaging/release.json.example` and
+`packaging/release-composition.json.example`. Copy them to the corresponding
+`.json` paths and fill the missing producer sources. The example deliberately has
+empty source lists instead of invented hashes; it is not a publishable release.
+Update the composition, recipe locks and exact release selectors together. A new
+producer build whose bytes differ from the alpha-8 inventories requires reviewed
+inventory/version updates, not a hash bypass.
+
+The manifest names a composition, channel and four target sections. Each target
+must supply all 12 recipe families and revisions for all nine publishers. The
+composition retains all 24 components, seven profiles, fixed installation year
+folder and exact component versions for each target. Publisher revisions are
+monotonic feed sequence numbers, independent of component versions. Allocate a
+number greater than the current authenticated feed head, including intervening
+independent dashboard releases. Reusing a component version for different bytes
+is still prohibited.
+
+Each recipe names a checkout-relative lock and an exact release selector. For
+recipes with producer inputs, `sources` maps pinned HTTPS objects into the raw
+input layout expected by the existing normalizer:
+
+```json
+{
+  "url": "https://PRODUCER/EXACT_VERSION/archive.zip",
+  "size": 12345,
+  "sha256": "REPLACE_WITH_REVIEWED_SHA256",
+  "format": "archive",
+  "select": [{"member": "jdk-VERSION", "destination": "jdk"}]
+}
+```
+
+This is illustrative syntax, not an actual pin. `member: "."` selects the archive
+root and `destination: "."` maps a selected subtree to the raw input root. A
+regular object instead uses `format: "file"`, `destination: "relative/path"`, and
+optional `executable: true`. File objects work for individual Maven artifacts,
+POMs, Gradle module metadata, VSIXs, licenses and archives passed to a normalizer.
+URL query strings are preserved. Every object, including a cache hit, is checked
+against its size and SHA-256. Overlapping destinations, traversal, escaping
+symlinks and unknown archive formats fail; archive scripts are never executed.
+
+| Family | Raw input layout / pinned source |
+| --- | --- |
+| `sdk` | Direct Maven artifacts under `maven/`, producer JDK under `jdk/`, and the original Gradle ZIP at the lock's `gradle.legacy_archive` path. The historical `legacy_files` field is an exact raw inventory; it does not require an installer download. The normalizer expands Gradle and adds locked notices. |
+| `cpp`, `training` | Direct Maven artifacts at their locked paths. Normalizers add the locked notices and training definitions. |
+| `tools` | Original allwpilib tool archives with the filenames in `archive_member`; Windows runtime DLLs under `runtime/` where required. |
+| `docs` | Original allwpilib `documentation/cpp` and `documentation/java` trees, plus pinned `LICENSE.md` and `ThirdPartyNotices.txt`. The recipe acquires pinned MathJax and normalizes offline references. |
+| `guide`, `python` | Original generated site rooted at `index.html`. The static-doc recipe adds pinned offline MathJax, notices and link adaptations. Python API documentation only; no RobotPy workload. |
+| `extensions` | Exact upstream VSIXs at the paths in the extension lock. The normalizer applies the reviewed manager integration and checks the resulting inventory. |
+| `compiler` | Original opensdk archive and notices selected by the toolchain lock. Optional `sources` supplies the separately pinned replacement debugger tree required by `v2027-1-gdb2`. No legacy toolchain import is used. |
+| `editor` | Direct Microsoft archive selected by the editor lock. No `sources`; the publication handoff contains its descriptor, not its bytes. |
+| `elastic`, `advantagescope` | Official archive and license selected by `upstream-lock.json` and the exact tag. No `sources`. |
+
+The recipe's source commits, normalized installed-file inventories, Maven
+resolution evidence and license records remain part of review. The manifest
+fetches the already resolved closure; it does not resolve `latest`, fill missing
+transitives on the fly, or copy a developer's Gradle cache. Maven parents/BOMs,
+classifiers and Gradle plugin dependencies must be included in the reviewed input
+set. Identical shared Maven files use the existing shared-claim rules.
+
+Validate and build locally without production credentials:
+
+```sh
+python -m installer_tooling.coordinated_release matrix --manifest packaging/release.json
+python tools/prepare_coordinated_release.py --manifest packaging/release.json \
+  --work build/producer-release --cache build/producer-downloads --ifw .tools/ifw
+```
+
+The second command defaults to the host target and creates publisher handoffs,
+a development bundle, bootstrap and separate local editor archive. Build the
+matching manager with `tools/build_client.py --source
+build/producer-release/registry-source.json` and the usual build options. Use
+`--offline` once all pinned inputs are cached; a missing or changed object fails.
+The four-platform native workflow also requires fixed-root installation, offline
+project builds, editor integration, tools and retained maintenance.
+
+## Independent dashboard releases
+
+The checked-in plans are `packaging/dashboard-releases/elastic.json` and
+`packaging/dashboard-releases/advantagescope.json`. They select real locked release
+pairs and initially propose revision 1 on `2027/stable`; these are preparation
+plans, not evidence that a production feed exists. Before publishing, update the
+exact tag/baseline, channel and per-target revision against the deployed feeds.
+Add new upstream release assets and license pins to `packaging/upstream-lock.json`
+and review the source/native-signature provenance before merging the plan.
+
+```sh
+gh workflow run elastic-release.yml
+gh workflow run advantagescope-release.yml
+# Explicit publication, after reviewing the plan and configuring its feeds:
+gh workflow run elastic-release.yml --ref elastic-v2026.1.2 -f publish=true
+```
+
+Use an independent installer repository tag such as `elastic-v2026.1.2` or
+`advantagescope-v26.0.2` for these manual publications. Those names do not match
+the coordinated `v*` tag trigger. Dispatches on branches can prepare and validate,
+but cannot publish packages, even with `publish=true`.
+
+Preparation packages the official release on the matching native runner. macOS
+verifies upstream code signatures after extraction. Acceptance restores the exact
+handoff tar and exercises fresh install, workload/profile selection, installation
+of the pinned baseline, offline upgrade and refusal to downgrade from older
+media. A first publication without a baseline exercises reinstall instead. The
+reports record the handoff hash. `initialize=true` explicitly permits an absent
+publisher feed only for its first publication; subsequent revisions must advance.
+
+These workflows use distinct logical publisher identities and keys, even while
+this repository is their sole writer. Moving a project to upstream-owned actions
+later requires transferring writer authority and configuring its reviewed trust
+chain; do not add a second concurrent writer to the same feed.
+
+## Production configuration and activation
+
+Create reviewed public bootstraps and publication configuration files first; the
+checked-in `.json.example` deployment files are not production configuration.
+Each manifest entry points to its publisher/target configuration. Publication
+preflight requires the matching primary and backup:
+
+- `https://packages.wpilib.org/installer/SEASON/CHANNEL/TARGET/PUBLISHER` using R2/S3.
+- `https://frcmaven.wpi.edu/installer/SEASON/CHANNEL/TARGET/PUBLISHER` using Artifactory.
+
+Provision `publisher-core`, `publisher-distribution`, `publisher-gradlerio`,
+`publisher-toolchains`, `publisher-vscode-wpilib`, `publisher-frc-docs`,
+`publisher-robotpy`, `publisher-elastic` and `publisher-advantagescope` as protected
+GitHub environments. Each holds only that publisher's `PUBLISHER_SIGNING_KEY`,
+`TUF_TARGETS_KEY`, `TUF_SNAPSHOT_KEY`, `TUF_TIMESTAMP_KEY` and scoped storage
+credentials described in [CI signing](ci-signing.md). Root private keys remain
+offline. Environment branch/tag policies must allow the intended tag releases
+and, for dashboards, trusted independent release tags.
+
+Publication reuses the existing destination concurrency key and frozen-generation
+replication. Coordinated and manual jobs targeting the same feed therefore
+serialize in this repository. Both endpoints receive the same signed bytes.
+Use the same publisher environment for metadata renewal and frozen-generation
+resume; do not rebuild a partly published generation. A stale planned revision
+fails safely and needs a newly reviewed number. GitHub cannot atomically advance
+36 independent publisher feeds: a failure may leave some feeds published, so
+preserve each job's report/generation and complete recovery before activation.
+
+Publishing packages does not automatically publish a production manager or
+activate a new offline download. The existing registry authority, manager
+signing/publication and offline-bundle acceptance/publication workflows remain
+separate gates. The downloadable main-build manager/bundle have development
+trust. Production macOS manager signing/notarization uses the established Apple
+secrets; Windows Authenticode remains deferred. No production secrets or release
+hardware acceptance are bypassed by these workflows.

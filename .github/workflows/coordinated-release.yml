@@ -1,0 +1,91 @@
+name: Coordinated installer release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: Reviewed producer manifest (build and acceptance only)
+        type: string
+        default: packaging/release.json
+permissions:
+  contents: read
+  actions: read
+# Never cancel a release in the middle of advancing its publisher feeds.
+concurrency:
+  group: coordinated-release-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      build_matrix: ${{ steps.plan.outputs.build_matrix }}
+      publish_matrix: ${{ steps.plan.outputs.publish_matrix }}
+      manifest: ${{ steps.plan.outputs.manifest }}
+      historical: ${{ steps.plan.outputs.historical }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - id: plan
+        env:
+          MANIFEST: ${{ inputs.manifest || 'packaging/release.json' }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          from installer_tooling.coordinated_release import contained, matrix
+          manifest = os.environ['MANIFEST']
+          historical = (os.environ['EVENT'] == 'push' and os.environ['REF_TYPE'] == 'branch'
+                        and os.environ['REF_NAME'] == 'main' and not contained('.', manifest).exists())
+          # Before the first producer manifest lands, main continues building
+          # the explicitly historical alpha-8 development bundle. Tags and
+          # manual producer builds never fall back to legacy imports.
+          plan = ({'build': {'include': []}, 'publish': {'include': []}} if historical else
+                  matrix('.', manifest, tag=os.environ['REF_NAME'] if os.environ['REF_TYPE'] == 'tag' else None))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('manifest=' + manifest, file=output)
+              print('historical=' + str(historical).lower(), file=output)
+              print('build_matrix=' + json.dumps(plan['build']), file=output)
+              print('publish_matrix=' + json.dumps(plan['publish']), file=output)
+          PYTHON
+  historical-bundle:
+    needs: plan
+    if: needs.plan.outputs.historical == 'true'
+    uses: ./.github/workflows/first-release.yml
+  build:
+    needs: plan
+    if: needs.plan.outputs.historical == 'false'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.build_matrix) }}
+    uses: ./.github/workflows/first-release-native.yml
+    with:
+      runner: ${{ matrix.runner }}
+      target: ${{ matrix.target }}
+      release_manifest: ${{ needs.plan.outputs.manifest }}
+  publish:
+    needs: [plan, build]
+    # Main merges and manual builds only upload development artifacts.
+    # Production package publication requires an installer release tag.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.publish_matrix) }}
+    uses: ./.github/workflows/publisher-release.yml
+    with:
+      tooling_repository: ${{ github.repository }}
+      tooling_ref: ${{ github.sha }}
+      publication_config: ${{ matrix.publication_config }}
+      artifact_name: ${{ matrix.artifact }}
+      environment_name: ${{ matrix.environment }}
+      initialize: ${{ matrix.initialize }}
+    secrets: inherit

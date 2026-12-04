@@ -373,6 +373,23 @@ selection implicitly. These are current behavior, not new release-scope decision
 The most recent SDK run's Intel macOS job was canceled by the user; it is not a
 passing all-platform checkpoint. Revalidate the relevant final code before release.
 
+The 2026-12-04 release-workflow addition preserves upstream Maven/VSIX publishing,
+assembles complete feeds from pinned producer inputs, builds development offline
+media on main merges, and permits package publication only on tag refs. Elastic
+and AdvantageScope have separate manual preparation/publication workflows with
+distinct publisher environments. Both exact real Linux handoffs passed native
+network-isolated fresh/profile/baseline/upgrade/no-downgrade acceptance. Focused
+input/composition/publication contracts and workflow lint also passed (the linter
+does not yet recognize GitHub's existing `concurrency.queue` field).
+
+These workflows remain local and have not run on Windows/macOS CI. The first
+complete direct-producer manifest is still a release-preparation gate: the
+checked-in examples deliberately leave missing producer download pins unset. Main
+continues to build the historical alpha-8 acceptance baseline until that manifest
+is committed; tag publication never imports a legacy installer. Production
+configuration, keys, identical live-endpoint publication and authority activation
+remain open. See [coordinated releases](../deployment/coordinated-releases.md).
+
 ## Release gates
 
 All unchecked gates below remain required before calling an installer production-ready. A successful fixture build is necessary evidence, not release approval.
