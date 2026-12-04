@@ -1577,7 +1577,12 @@ internal sealed class ManagerWindow : Window
                         Root = req.Root,
                         Bundle = req.Bundle,
                         Online = req.Online,
-                        Cached = req.Cached,
+                        // Review replays the source already loaded by this UI,
+                        // checking signatures, expiry and rollback floors locally.
+                        // The actual request below remains online: Apply refreshes
+                        // freshness and must still match the approved plan.
+                        Cached =
+                            req.Cached || req.Online && catalog is not null && !installedCatalog,
                         Packages = req.Packages,
                         Assets = req.Assets,
                         DownloadAssets = req.DownloadAssets,

@@ -222,6 +222,23 @@ def check(a):
         if not config['real']:
             assert found['profiles']['community'] == ['org.community.example']
             assert 'org.community.example' in found['packages']
+        count = len(requests)
+        cli('warm-online-catalog-refresh', 'verify', '--online')
+        warm_requests = requests[count:]
+        assert not any('/tuf/targets/' in p for p in warm_requests), warm_requests
+        assert sum(p.endswith('/timestamp.json') for p in warm_requests) == len(registry['repositories']) + 1
+        assert sum(p.endswith('.root.json') for p in warm_requests) == len(registry['repositories']) + 1
+        count = len(requests)
+        before_review = (root / '.wpilib-manager.json').read_bytes()
+        reviewed = gui('online-review-reuses-verified-catalog', 'verify,install', '--online', '--package', primary)
+        assert reviewed['result']['cancelled'], reviewed
+        assert sorted(requests[count:]) == sorted(warm_requests), requests[count:]
+        assert (root / '.wpilib-manager.json').read_bytes() == before_review
+        record('online-metadata-request-budget', {
+            'repositories': len(registry['repositories']) + 1,
+            'warm_refresh_requests': len(warm_requests),
+            'review_additional_requests': 0,
+        })
         # Release inventories are fetched through TUF-authenticated hash/length
         # references, then independently signature-checked and cached. No archive
         # bytes are needed for discovery or catalog format migration.
@@ -317,6 +334,16 @@ def check(a):
         assert all(p.endswith(('Updates.xml', 'release.json')) for p in requests if '/releases/' in p), requests
         cached_plan = cli('preview-cached-upgrade', 'plan', '--operation', 'update', '--cached')
         assert online_plan['plan_id'] == cached_plan['plan_id'], 'Cache diagnostics must not invalidate approval'
+        prior_timestamp = timestamp.read_bytes()
+        count = len(requests)
+        try:
+            timestamp.write_bytes(invalid_signature(prior_timestamp))
+            cli('approved-apply-still-refreshes-trust', 'update', '--online',
+                '--expected-plan', cached_plan['plan_id'], '--accept-licenses', ok=False)
+            assert any(p.endswith('/timestamp.json') for p in requests[count:])
+            assert inventory(root) == before
+        finally:
+            timestamp.write_bytes(prior_timestamp)
         transfer.update(path='/' + file.relative_to(home / 'store').as_posix(),
                         cut=max(1, min(32768, len(original) // 2)))
         cli('interrupted-payload-before-mutation', 'update', '--online', '--package', primary, '--accept-licenses', ok=False)
@@ -375,6 +402,9 @@ def check(a):
         cli('short-lived-cache-populated', 'verify', '--online')
         time.sleep(max(0, (expires - datetime.now(timezone.utc)).total_seconds()) + 1)
         cli('expired-cache-rejected', 'verify', '--cached', ok=False)
+        count = len(requests)
+        cli('expired-review-cache-rejected', 'plan', '--operation', 'update', '--cached', ok=False)
+        assert len(requests) == count
         renew()
         cli('expired-history-renewed', 'verify', '--online')
         cache = work / '.installation.online'

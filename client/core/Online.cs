@@ -225,10 +225,37 @@ public sealed class Online : ITufCache, ITufRepository, IDisposable
         return result;
     }
 
-    public Task<byte[]?> FetchTargetAsync(
+    public async Task<byte[]?> FetchTargetAsync(
         string targetPath,
         CancellationToken cancellationToken = default
-    ) => Read("targets/" + targetPath, cancellationToken);
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Consistent snapshots name this body by its SHA-256. Reusing those
+        // exact bytes does not cache freshness: roots and timestamp still go
+        // online, and TufClient checks this body against the current signed
+        // targets metadata (including its length/hash) on every refresh.
+        const string suffix = ".catalog.json";
+        if (
+            mode != "cache"
+            && targetPath.Length == 64 + suffix.Length
+            && targetPath.EndsWith(suffix, StringComparison.Ordinal)
+            && targetPath[..64].All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f')
+        )
+        {
+            var saved = Storage.Under(Path.Combine(state, "responses", "targets"), targetPath);
+            if (File.Exists(saved))
+            {
+                var data = Storage.Read(saved);
+                Archive.Require(
+                    Storage.Hash(data) == targetPath[..64],
+                    "Corrupt cached catalog body"
+                );
+                return data;
+            }
+        }
+        return await Read("targets/" + targetPath, cancellationToken);
+    }
 
     async Task<byte[]?> Read(string relative, CancellationToken token, bool save = true)
     {

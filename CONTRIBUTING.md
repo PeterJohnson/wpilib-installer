@@ -313,6 +313,17 @@ acceptance when those paths change.
 
 For authenticated online tests, prepare with `tools/prepare_client_online.py`, build against its `online-source.json`, and invoke `tools/check_client_online.py`. Pass `--https` to the preparation command for disposable TLS roots and authenticated proxy checks, as used by the native client matrix. The default remains loopback HTTP for focused compatibility tests. Both modes use an expired/rotated root history; never use these fixture bootstraps or CA keys for deployment.
 
+Online discovery refreshes trust; the GUI's subsequent operation review replays
+the already loaded catalog from its authenticated cache, rechecking signatures,
+expiry and rollback floors without HTTP requests. Apply still refreshes online
+and must match the reviewed plan. Hash-named catalog bodies can be reused during
+that refresh, but the current signed metadata must still authenticate them. Root
+rotation probes and timestamps are never suppressed by this optimization.
+`dotnet run --project client/tests/Tests.csproj -c Release -- --online-catalog-tests`
+checks the transport-cache boundaries. The native online suite measures warm
+refresh/review request counts and requires expired review metadata, corrupted
+cache bytes and invalid fresh Apply metadata to fail before mutation.
+
 For representative school TLS inspection, reuse the matching HTTPS fixture and
 public application:
 

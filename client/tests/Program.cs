@@ -1,6 +1,12 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--online-catalog-tests")
+{
+    await OnlineCatalogTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--maven-artifact-tests")
 {
     MavenArtifactsTests.Run();
