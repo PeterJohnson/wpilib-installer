@@ -361,3 +361,12 @@ cache is among the approved process IDs and current process identities still mat
 the review. Shared caches containing unapproved daemons are skipped. Other running
 applications retain the ordinary consent-based shutdown behavior; no daemon is
 force-killed. Gradle shutdown does not require a Windows application window.
+
+Shortcut refresh also maintains Windows desktop launchers and the Linux editor
+Desktop entry, plus a verified offline user-guide launcher when that package is
+installed. On Windows, `--command authorize-shared-shortcuts --root PATH` requests
+UAC authorization to create all-users Start-menu and desktop entries. Shared entry
+receipts live under ProgramData; ordinary package operations continue to refresh
+only the current user's entries. Repeat the authorized shared refresh after package
+changes to reconcile shared entries. `launch-documentation` verifies and opens the
+installed guide without contacting a repository.

@@ -462,6 +462,82 @@ public static class Installation
                 ),
             };
         }
+        if (command is "authorize-shared-shortcuts" or "refresh-shared-shortcuts")
+        {
+            Archive.Require(
+                OperatingSystem.IsWindows() && state is not null && ReleaseYearFolder() is not null,
+                "Shared shortcuts require an installed Windows release"
+            );
+            Archive.Require(
+                request.Bundle is null
+                    && request.Packages.Count == 0
+                    && request.Assets.Count == 0
+                    && request.Profile is null
+                    && !request.Online
+                    && !request.Cached,
+                "Shared shortcuts use only installed inventory"
+            );
+            if (command == "authorize-shared-shortcuts")
+            {
+                var elevation = new ProcessStartInfo(AppPath(root))
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                };
+                foreach (
+                    string arg in new[] { "--command", "refresh-shared-shortcuts", "--root", root }
+                )
+                    elevation.ArgumentList.Add(arg);
+                using var helper = Process.Start(elevation)
+                    ?? throw new IOException("Administrator authorization canceled");
+                await helper.WaitForExitAsync(cancellationToken);
+                Archive.Require(helper.ExitCode == 0, "Shared shortcut setup failed");
+                return new JsonObject { ["status"] = "ok" };
+            }
+            var shared = ShortcutIntegration.Refresh(
+                root,
+                InstalledRecords(state, installed),
+                ReleaseYearFolder()!,
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                programs: Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                desktop: Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
+            );
+            Archive.Require(
+                Files.Text(shared["status"]) == "ok",
+                "Changed shared shortcuts were preserved"
+            );
+            return shared;
+        }
+        if (command == "launch-documentation")
+        {
+            Archive.Require(
+                request.Bundle is null
+                    && request.Packages.Count == 0
+                    && request.Assets.Count == 0
+                    && request.Profile is null
+                    && !request.Online
+                    && !request.Cached,
+                "Documentation launch uses only installed inventory"
+            );
+            var records = InstalledRecords(state, installed);
+            var documentation = records["org.wpilib.docs.guide"]?.AsObject()
+                ?? throw new IOException("Install the WPILib user guide first");
+            string page = EditorIntegration.Owned(
+                root,
+                documentation,
+                "documentation/guide/index.html"
+            );
+            var browser = new ProcessStartInfo { UseShellExecute = true };
+            if (OperatingSystem.IsWindows())
+                browser.FileName = page;
+            else
+            {
+                browser.FileName = OperatingSystem.IsMacOS() ? "open" : "xdg-open";
+                browser.ArgumentList.Add(page);
+            }
+            using var opened = Process.Start(browser);
+            return new JsonObject { ["status"] = "ok" };
+        }
         if (command == "list")
         {
             return new JsonObject

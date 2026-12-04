@@ -117,6 +117,19 @@ static class ShortcutTests
                 Path.Combine(work, "programs")
             );
             Require(Files.Text(refreshed["status"]) == "ok", "Platform shortcut refresh");
+            if (!OperatingSystem.IsMacOS())
+            {
+                var desktopEntries = Directory.GetFiles(Path.Combine(home, "Desktop"));
+                Require(
+                    desktopEntries.Length == (OperatingSystem.IsWindows() ? 3 : 1),
+                    "Missing desktop launchers"
+                );
+                if (OperatingSystem.IsLinux())
+                    Require(
+                        (File.GetUnixFileMode(desktopEntries[0]) & UnixFileMode.UserExecute) != 0,
+                        "Desktop launcher is not executable"
+                    );
+            }
             string published = Files.Text(refreshed["directory"]);
             Require(
                 Directory.EnumerateFileSystemEntries(published).Count()

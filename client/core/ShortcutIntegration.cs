@@ -35,6 +35,8 @@ internal static class ShortcutIntegration
                 };
             }
         }
+        if (packages["org.wpilib.docs.guide"] is not null)
+            names["documentation"] = "WPILib Documentation";
         return names;
     }
 
@@ -319,7 +321,8 @@ internal static class ShortcutIntegration
         string year,
         string home,
         string? data = null,
-        string? programs = null
+        string? programs = null,
+        string? desktop = null
     )
     {
         _ = InstallationDestination.ForRelease(year, "linux", home, null, data);
@@ -378,6 +381,35 @@ internal static class ShortcutIntegration
         }
         string receipt = RecoveryFiles.Under(profile, "entries-" + Identity(destination) + ".json");
         var conflicts = Reconcile(destination, receipt, entries);
+        if (!OperatingSystem.IsMacOS())
+        {
+            desktop ??= Path.Combine(home, "Desktop");
+            var desktopEntries = OperatingSystem.IsWindows()
+                ? entries
+                : entries
+                    .Where(e => e.Name.EndsWith("-editor.desktop", StringComparison.Ordinal))
+                    .ToList();
+            var extra = Reconcile(
+                desktop,
+                RecoveryFiles.Under(profile, "desktop-" + Identity(desktop) + ".json"),
+                desktopEntries
+            );
+            if (OperatingSystem.IsLinux())
+                foreach (var entry in desktopEntries)
+                {
+                    string path = RecoveryFiles.Under(desktop, entry.Name);
+                    if (
+                        entry.Bytes is not null
+                        && Fingerprint(path) == "file:" + Storage.Hash(entry.Bytes)
+                    )
+                        File.SetUnixFileMode(
+                            path,
+                            File.GetUnixFileMode(path) | UnixFileMode.UserExecute
+                        );
+                }
+            foreach (var conflict in extra)
+                conflicts.Add(conflict!.DeepClone());
+        }
         return new JsonObject
         {
             ["status"] = conflicts.Count == 0 ? "ok" : "conflict",
