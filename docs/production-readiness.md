@@ -406,6 +406,18 @@ pending, and these commits have not been pushed.
 
 ## Release gates
 
+The 2026-12-04 metadata-request checkpoint `eab4540` passed the focused catalog
+transport contracts, populated normal/minimum-size UI review, 74 native Linux
+HTTPS online checks and 22 external-archive checks. The six-repository fixture
+measured 12 requests for an unchanged warm refresh and zero additional requests
+for GUI review. Apply still refreshed trust and rejected invalid signed metadata;
+expired cached previews failed, and online GUI upgrades still downloaded missing
+upstream archives. Evidence is under `build/metadata-requests/` in
+`native-final-report.json` and `sidecars-final-report.json`. This projects to about
+20 freshness requests before Apply and roughly 190 total requests for the current
+default Linux wizard install, excluding retries, redirects and new root rotations.
+Windows/macOS native validation remains pending; these commits remain local.
+
 All unchecked gates below remain required before calling an installer production-ready. A successful fixture build is necessary evidence, not release approval.
 
 - [ ] **Package catalog:** all 24 components have locked alpha-8 recipes and four-target combined acceptance, with alpha-7 upgrade coverage and separate editor-version upgrades. Final-code validation and exact release-artifact acceptance remain required. RobotPy runtime/workloads remain excluded; existing Python API docs are included.
