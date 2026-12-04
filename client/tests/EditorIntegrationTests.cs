@@ -56,6 +56,26 @@ internal static class EditorIntegrationTests
             : OperatingSystem.IsMacOS() ? "vscode/Visual Studio Code.app/Contents/MacOS/Code"
             : "vscode/VSCode-linux-x64/code";
         FileRecord(editor, exe, "native editor fixture");
+        if (OperatingSystem.IsLinux())
+        {
+            editor["upstream"] = new JsonObject
+            {
+                ["linux_desktop_id"] = "org.wpilib.vscode-2027-1.134.0",
+            };
+            FileRecord(
+                editor,
+                "vscode/VSCode-linux-x64/resources/app/package.json",
+                "{\"desktopName\":\"org.wpilib.vscode-2027-1.134.0.desktop\"}"
+            );
+            var launch = EditorIntegration.Prepare(root, packages, profile);
+            Require(
+                launch.Environment["CHROME_DESKTOP"] == "org.wpilib.vscode-2027-1.134.0.desktop",
+                "Lost editor desktop identity"
+            );
+            editor["upstream"]!["linux_desktop_id"] = "../../foreign";
+            Reject(() => EditorIntegration.Prepare(root, packages, profile));
+            editor["upstream"]!["linux_desktop_id"] = "org.wpilib.vscode-2027-1.134.0";
+        }
         Package("org.wpilib.jdk", "25.0.4.1002");
         var gradle = Package("org.wpilib.gradle", "9.4.1");
         FileRecord(

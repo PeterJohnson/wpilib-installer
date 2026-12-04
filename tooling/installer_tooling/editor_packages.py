@@ -88,7 +88,8 @@ def package_archive(lock_path, release, target, archive, output, *, revision,
     output = Path(output).resolve()
     if output.exists():
         raise ValueError('Editor handoff output must be new')
-    source = recipe['external_archive']
+    source = dict(recipe['external_archive'])
+    desktop_id = None
     record = {key: source[key] for key in ('size', 'sha256')}
     # An explicit input archive is required, so packaging itself cannot fetch.
     # Copy/hash before extraction; changes to a caller's input cannot race review.
@@ -104,6 +105,30 @@ def package_archive(lock_path, release, target, archive, output, *, revision,
         if (product.get('commit') != selected['commit'] or product.get('quality') != 'stable'
                 or product.get('version') != release or package.get('version') != release):
             raise ValueError('Editor archive version or source commit differs from the recipe')
+        if target.startswith('linux-'):
+            if not re.fullmatch(r'[0-9]{4}', season):
+                raise ValueError('Linux editor identity requires a four-digit season')
+            desktop_id = 'org.wpilib.vscode-' + season + '-' + release
+            manifest = tree / recipe['package_manifest']
+            original = manifest.read_text(encoding='utf-8')
+            # Match exactly the reviewed JSON property, preserving all other producer bytes.
+            matches = re.findall(r'"desktopName"\s*:\s*"[^"\\]*"', original)
+            if len(matches) != 1 or package.get('desktopName') != 'code.desktop':
+                raise ValueError('Unexpected upstream Linux desktop identity')
+            replacements = [{'path': recipe['package_manifest'], 'search': matches[0],
+                             'replace': '"desktopName": "' + desktop_id + '.desktop"'}]
+            # Prevent a system-wide Code installation from overriding the package identity.
+            product_text = (tree / recipe['product_manifest']).read_text(encoding='utf-8')
+            matches = re.findall(r'"linuxDesktopName"\s*:\s*"[^"\\]*"', product_text)
+            if matches:
+                if len(matches) != 1:
+                    raise ValueError('Ambiguous upstream Linux product identity')
+                replacements.append({'path': recipe['product_manifest'], 'search': matches[0],
+                                     'replace': '"linuxDesktopName": "' + desktop_id + '"'})
+            from .archive_replacements import apply
+            apply(tree, replacements, 'vscode')
+            expected = inventory(tree)
+            source['text_replacements'] = replacements
         system, architecture = target.split('-')
         actual_system, architectures = binary_architectures(tree / recipe['executable'])
         if system != actual_system or architecture not in architectures:
@@ -118,6 +143,8 @@ def package_archive(lock_path, release, target, archive, output, *, revision,
                      'commit': selected['commit'], 'executable': recipe['executable']},
         'recipe_sha256': hashlib.sha256(canonical({'version': release, 'commit': selected['commit'],
             'license_text': selected['license_text'], 'target': recipe})).hexdigest()}
+    if desktop_id is not None:
+        package['upstream']['linux_desktop_id'] = desktop_id
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.editor-handoff-', dir=output.parent) as tmp:
         stage = Path(tmp) / 'release'

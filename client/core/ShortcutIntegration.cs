@@ -66,7 +66,8 @@ internal static class ShortcutIntegration
         string year,
         string? icon = null,
         string? application = null,
-        bool installer = false
+        bool installer = false,
+        string? windowClass = null
     )
     {
         string manager = application ?? Installation.AppPath(root);
@@ -86,8 +87,10 @@ internal static class ShortcutIntegration
                 + "\nTerminal=false\nCategories=Development;Science;\nStartupNotify=false\n"
                 + (icon is null ? "" : "Icon=" + icon.Replace("\\", "\\\\") + "\n")
                 + (
-                    id == "manager"
-                        ? "StartupWMClass=" + LinuxDesktopIdentity.ForRoot(root) + "\n"
+                    windowClass is not null || id == "manager"
+                        ? "StartupWMClass="
+                            + (windowClass ?? LinuxDesktopIdentity.ForRoot(root))
+                            + "\n"
                         : ""
                 )
                 + (installer ? "NoDisplay=true\n" : "")
@@ -332,6 +335,10 @@ internal static class ShortcutIntegration
         string destination;
         var entries = new List<Entry>();
         var names = Applications(packages);
+        string editorDesktopId = EditorIntegration.LinuxDesktopId(
+            packages["org.wpilib.vscode"]?.AsObject()
+        )
+            ?? "org.wpilib.manager-" + identity + "-editor";
         if (OperatingSystem.IsMacOS())
         {
             destination = RecoveryFiles.Under(home, "Applications");
@@ -373,8 +380,19 @@ internal static class ShortcutIntegration
             {
                 entries.Add(
                     new Entry(
-                        "org.wpilib.manager-" + identity + "-" + id + ".desktop",
-                        Desktop(root, id, label, year, icon)
+                        (
+                            id == "editor"
+                                ? editorDesktopId
+                                : "org.wpilib.manager-" + identity + "-" + id
+                        ) + ".desktop",
+                        Desktop(
+                            root,
+                            id,
+                            label,
+                            year,
+                            icon,
+                            windowClass: id == "editor" ? editorDesktopId : null
+                        )
                     )
                 );
             }
@@ -383,12 +401,24 @@ internal static class ShortcutIntegration
         var conflicts = Reconcile(destination, receipt, entries);
         if (!OperatingSystem.IsMacOS())
         {
-            desktop ??= Path.Combine(home, "Desktop");
+            desktop ??=
+                OperatingSystem.IsWindows()
+                && home == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+                    : Path.Combine(home, "Desktop");
             var desktopEntries = OperatingSystem.IsWindows()
                 ? entries
-                : entries
-                    .Where(e => e.Name.EndsWith("-editor.desktop", StringComparison.Ordinal))
-                    .ToList();
+                    .Select(e => new Entry(
+                        Path.GetFileNameWithoutExtension(e.Name)
+                            + " "
+                            + year
+                            + " "
+                            + identity
+                            + ".lnk",
+                        e.Bytes
+                    ))
+                    .ToList()
+                : entries.Where(e => e.Name == editorDesktopId + ".desktop").ToList();
             var extra = Reconcile(
                 desktop,
                 RecoveryFiles.Under(profile, "desktop-" + Identity(desktop) + ".json"),
@@ -425,9 +455,38 @@ internal static class ShortcutIntegration
         {
             return new JsonObject { ["status"] = "not-configured" };
         }
+        var integrationErrors = new JsonArray();
+        void Configure(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception error)
+                when (error
+                        is IOException
+                            or UnauthorizedAccessException
+                            or System.Text.Json.JsonException
+                )
+            {
+                integrationErrors.Add((JsonNode?)JsonValue.Create(error.Message));
+                log("Packages are committed, but user setup needs attention: " + error.Message);
+            }
+        }
+        Configure(() => ShellIntegration.Refresh(root, packages, year));
+        if (packages["org.wpilib.vscode"] is not null)
+            Configure(() =>
+                EditorIntegration.Prepare(
+                    root,
+                    packages,
+                    RecoveryFiles.Under(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        ".wpilib-manager/editor/" + Identity(root)
+                    )
+                )
+            );
         try
         {
-            ShellIntegration.Refresh(root, packages, year);
             var result = Refresh(
                 root,
                 packages,
@@ -441,6 +500,11 @@ internal static class ShortcutIntegration
                 log(
                     "User-edited or foreign shortcuts were preserved. Run refresh-shortcuts after moving conflicts."
                 );
+            }
+            if (integrationErrors.Count > 0)
+            {
+                result["status"] = "error";
+                result["integration_errors"] = integrationErrors;
             }
             return result;
         }

@@ -16,7 +16,7 @@ from .payload import inventory
 from .release_archive import extract
 
 
-def stage(record, base, expected, destination):
+def stage(record, base, expected, destination, *, replacements=None):
     if not isinstance(record, dict) or set(record) != {'path', 'prefix', 'size', 'sha256'}:
         raise ValueError('Data archive requires path, prefix, size and sha256')
     prefix = str(safe_path(record['prefix']))
@@ -51,10 +51,13 @@ def stage(record, base, expected, destination):
                     raise ValueError('Data archive gzip format mismatch')
         with tempfile.TemporaryDirectory(prefix='ifw-data-archive-') as tmp:
             payload = Path(tmp) / 'payload'
-            attributes = extract(archive, payload)
+            attributes = extract(archive, payload / prefix)
             if attributes:
                 raise ValueError('Unchanged data archives do not yet support extended attributes')
-            actual = {prefix + '/' + name: value for name, value in inventory(payload).items()}
+            if replacements is not None:
+                from .archive_replacements import apply
+                apply(payload, replacements, prefix)
+            actual = inventory(payload)
             if not actual or actual != expected:
                 raise ValueError('Data archive extraction differs from the declared payload')
         return archive

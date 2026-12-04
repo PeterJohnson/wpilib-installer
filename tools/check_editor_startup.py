@@ -84,6 +84,11 @@ def check(root, recipe, work, release, commit, user_data):
                     if time.monotonic() - visible_since >= 3:
                         sandbox = None
                         if sys.platform == 'linux':
+                            desktop = json.loads((root / recipe['package_manifest']).read_text()).get('desktopName', '')
+                            if desktop.startswith('org.wpilib.vscode-'):
+                                expected_class = desktop.removesuffix('.desktop')
+                                if any(window.get('window_class') != expected_class for window in evidence):
+                                    raise ValueError('Editor WM_CLASS differs from its WPILib desktop identity')
                             sandbox = linux_renderer_sandbox(process.pid)
                             linux_screenshot(evidence[0], work / 'window.png')
                         return {'version': lines[0], 'commit': lines[1], 'architecture': lines[2],

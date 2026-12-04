@@ -22,6 +22,21 @@ internal static class EditorIntegration
         ],
     };
 
+    internal static string? LinuxDesktopId(JsonObject? editor)
+    {
+        string? value = editor?["upstream"]?["linux_desktop_id"]?.GetValue<string>();
+        if (value is null)
+            return null;
+        Archive.Require(
+            System.Text.RegularExpressions.Regex.IsMatch(
+                value,
+                @"\Aorg\.wpilib\.vscode-[0-9]{4}-[0-9]+\.[0-9]+\.[0-9]+\z"
+            ),
+            "Invalid installed Linux editor desktop identity"
+        );
+        return value;
+    }
+
     internal static string WrapperKey(string url)
     {
         // Gradle's PathAssembler uses an unsigned MD5 of the distribution URL,
@@ -126,6 +141,20 @@ internal static class EditorIntegration
             UseShellExecute = false,
             StartDetached = true,
         };
+        if (OperatingSystem.IsLinux() && LinuxDesktopId(editor) is { } desktopId)
+        {
+            string manifest = Owned(
+                root,
+                editor,
+                "vscode/VSCode-linux-x64/resources/app/package.json"
+            );
+            Archive.Require(
+                Files.Text(Storage.Object(manifest)["desktopName"]) == desktopId + ".desktop",
+                "Installed editor desktop identity differs from its package"
+            );
+            start.Environment["CHROME_DESKTOP"] = desktopId + ".desktop";
+            start.Environment.Remove("SNAP_INSTANCE_NAME");
+        }
         RecoveryFiles.Directory(profile);
         Directory.CreateDirectory(profile);
         // Serialize profile refreshes without taking ownership of ordinary user settings.

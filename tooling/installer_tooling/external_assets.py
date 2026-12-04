@@ -134,7 +134,7 @@ def acquire(source, record, cache, *, online=False, local=None):
 
 
 def stage(descriptor, expected, policy, destination, *, local=None):
-    if not isinstance(descriptor, dict) or set(descriptor) != {'url', 'download_name', 'prefix', 'size', 'sha256'}:
+    if not isinstance(descriptor, dict) or set(descriptor) - {'text_replacements'} != {'url', 'download_name', 'prefix', 'size', 'sha256'}:
         raise ValueError('External archive requires URL, download name, prefix, size and sha256')
     source = {key: descriptor[key] for key in ('url', 'download_name')}
     validate_source(source, policy)
@@ -149,7 +149,7 @@ def stage(descriptor, expected, policy, destination, *, local=None):
         shutil.copyfile(cached, local)
         from .data_archives import stage as stage_data
         archive = stage_data({'path': local.name, 'prefix': descriptor['prefix'], **record}, root,
-                             expected, destination)
+                             expected, destination, replacements=descriptor.get('text_replacements'))
     return archive
 
 

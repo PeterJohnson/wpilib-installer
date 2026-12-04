@@ -111,3 +111,16 @@ matrix before it establishes acceptance. Extension activation, offline language
 servers, SDK-root discovery and offline builds are covered by the combined
 first-release gate. The metadata-only recipe alone is not production profile activation. See the
 [editor layout contract](../../docs/package-catalog.md#editor-layout-and-activation-contract).
+
+Linux packages declare bounded literal metadata replacements for Electron's
+`desktopName` (and `linuxDesktopName` when present). The publisher verifies the
+unchanged Microsoft archive, applies the same replacements in its private check,
+and signs the resulting installed file hashes. Qt owns the reversible `Replace`
+operations after extraction. No modified Microsoft archive is hosted.
+
+The desktop ID includes the WPILib season and VS Code version. The manager uses
+that signed identity for its desktop filename and `StartupWMClass`, so Electron
+42's X11 class and Wayland app ID resolve the WPILib icon. Older bundles without
+these metadata replacements retain their original editor identity; rebuilding
+only the manager cannot change those immutable package records. Rebuild the
+editor package/bundle to obtain this integration.

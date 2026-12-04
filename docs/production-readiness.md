@@ -402,3 +402,9 @@ Finder** reveals the installed application for adding it to the Dock. On Windows
 **Create shared shortcuts (administrator)** requests UAC authorization and creates
 owned Start menu and desktop shortcuts for all users. These actions use committed
 inventory and do not require the original bundle.
+
+Editor defaults and managed extension discovery are prepared after installation
+as well as before launch. A user-edited Gradle cache or invalid settings file
+produces an integration warning without preventing unrelated shortcuts from
+being created. Linux editor branding requires the rebuilt editor package;
+existing bundles preserve their signed, original Microsoft metadata.

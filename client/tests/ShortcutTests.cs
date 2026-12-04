@@ -102,6 +102,17 @@ static class ShortcutTests
                     .Keys.SequenceEqual(new[] { "manager", "editor", "glass" }),
                 "Installed application selection"
             );
+            Require(
+                ShortcutIntegration
+                    .Applications(new JsonObject { ["org.wpilib.docs.guide"] = new JsonObject() })
+                    .ContainsKey("documentation"),
+                "Missing installed documentation entry"
+            );
+            if (OperatingSystem.IsLinux())
+                packages["org.wpilib.vscode"]!["upstream"] = new JsonObject
+                {
+                    ["linux_desktop_id"] = "org.wpilib.vscode-2027-1.134.0",
+                };
             string root = Path.Combine(work, "sdk with spaces");
             if (OperatingSystem.IsMacOS())
             {
@@ -131,6 +142,16 @@ static class ShortcutTests
                     );
             }
             string published = Files.Text(refreshed["directory"]);
+            if (OperatingSystem.IsLinux())
+            {
+                string entry = File.ReadAllText(
+                    Path.Combine(published, "org.wpilib.vscode-2027-1.134.0.desktop")
+                );
+                Require(
+                    entry.Contains("StartupWMClass=org.wpilib.vscode-2027-1.134.0"),
+                    "Editor window and desktop entry differ"
+                );
+            }
             Require(
                 Directory.EnumerateFileSystemEntries(published).Count()
                     == (OperatingSystem.IsMacOS() ? 1 : 3),

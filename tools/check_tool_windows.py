@@ -109,6 +109,10 @@ class XAttributes(C.Structure):
                 ('override_redirect', C.c_int), ('screen', C.c_void_p)]
 
 
+class XClassHint(C.Structure):
+    _fields_ = [('res_name', C.c_void_p), ('res_class', C.c_void_p)]
+
+
 class XError(C.Structure):
     _fields_ = [('type', C.c_int), ('display', C.c_void_p), ('resource', C.c_ulong),
                 ('serial', C.c_ulong), ('code', C.c_ubyte), ('request', C.c_ubyte), ('minor', C.c_ubyte)]
@@ -127,6 +131,7 @@ def linux(pid):
                                     C.POINTER(C.c_ulong), C.POINTER(C.c_int), C.POINTER(C.c_ulong), C.POINTER(C.c_ulong), C.POINTER(C.c_void_p)]
     x.XGetWindowAttributes.argtypes = [C.c_void_p, C.c_ulong, C.POINTER(XAttributes)]
     x.XFetchName.argtypes = [C.c_void_p, C.c_ulong, C.POINTER(C.c_void_p)]
+    x.XGetClassHint.argtypes = [C.c_void_p, C.c_ulong, C.POINTER(XClassHint)]
     x.XFree.argtypes = [C.c_void_p]
     x.XCloseDisplay.argtypes = [C.c_void_p]
     x.XSetErrorHandler.argtypes = [C.c_void_p]
@@ -185,7 +190,16 @@ def linux(pid):
                     title = C.string_at(name).decode('utf-8', errors='replace') if name else None
                     if name:
                         x.XFree(name)
-                found.append({'id': window, 'title': title, 'width': attrs.width, 'height': attrs.height})
+                hint = XClassHint()
+                window_class = None
+                if x.XGetClassHint(display, window, C.byref(hint)):
+                    try:
+                        window_class = C.string_at(hint.res_class).decode('utf-8', errors='replace') if hint.res_class else None
+                    finally:
+                        if hint.res_name: x.XFree(hint.res_name)
+                        if hint.res_class: x.XFree(hint.res_class)
+                found.append({'id': window, 'title': title, 'width': attrs.width, 'height': attrs.height,
+                              'window_class': window_class})
             finally:
                 if data:
                     x.XFree(data)

@@ -39,7 +39,7 @@ class EditorRecipeTests(unittest.TestCase):
         self.contents = {'editor': bytes(binary), 'LICENSE.rtf': b'{\\rtf1 Fixture terms}',
             'ThirdPartyNotices.txt': b'Fixture dependency notices',
             'product.json': json.dumps({'version': '1.0.0', 'quality': 'stable', 'commit': self.commit}).encode(),
-            'package.json': b'{"version":"1.0.0"}'}
+            'package.json': b'{"version":"1.0.0","desktopName":"code.desktop"}'}
         self.archive = self.root / 'renamed browser download.tar.gz'
         self.lock = self.root / 'lock.json'
         self.rebuild()
@@ -95,6 +95,31 @@ class EditorRecipeTests(unittest.TestCase):
                 self.assertEqual(set(stream.getnames()), {'spec.json', 'composition.json'})
             self.assertEqual(set(json.loads(composed.read_text())['packages'][0]['file_records']),
                              {'vscode/' + name for name in self.contents})
+
+    @unittest.skipUnless(__import__('sys').platform == 'linux', 'Linux editor branding')
+    def test_linux_identity_is_a_verified_qt_owned_transform(self):
+        from installer_tooling.archive_replacements import apply, script
+        from installer_tooling.external_assets import stage
+        package = json.loads(self.package().read_text())['packages'][0]
+        descriptor = package['external_archive']
+        self.assertEqual(package['upstream']['linux_desktop_id'], 'org.wpilib.vscode-2027-1.0.0')
+        destination = self.root / 'staged'
+        archived = stage(descriptor, package['file_records'],
+                         {'external_origins': ['https://downloads.example.test']}, destination, local=self.archive)
+        self.assertEqual(digest(archived), digest(self.archive))
+        tree = self.root / 'installed'
+        extract(archived, tree / 'vscode')
+        apply(tree, descriptor['text_replacements'], 'vscode')
+        self.assertEqual(inventory(tree), package['file_records'])
+        self.assertEqual(json.loads((tree / 'vscode/package.json').read_text())['desktopName'],
+                         'org.wpilib.vscode-2027-1.0.0.desktop')
+        self.assertIn('component.addOperation("Replace"', script(descriptor['text_replacements'], 'vscode'))
+        with self.assertRaisesRegex(ValueError, 'exactly once'):
+            apply(tree, descriptor['text_replacements'], 'vscode')
+        with self.assertRaisesRegex(ValueError, 'Qt variables'):
+            script([dict(descriptor['text_replacements'][0], replace='@HomeDir@')], 'vscode')
+        with self.assertRaises(ValueError):
+            script([dict(descriptor['text_replacements'][0], path='../outside')], 'vscode')
 
     def test_bad_input_archive_or_legacy_config_leaves_no_handoff(self):
         self.archive.write_bytes(b'corrupt browser file')

@@ -162,6 +162,12 @@ def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=T
                 script += ('Component.prototype.createOperationsForArchive = function(archive) {\n'
                            '    component.addOperation("Extract", archive, ' + json.dumps("@TargetDir@/" + prefix) + ');\n'
                            '};\n')
+            replacements = package.get("external_archive", {}).get("text_replacements")
+            if replacements is not None:
+                from .archive_replacements import script as replacement_script
+                script += ('Component.prototype.createOperations = function() {\n'
+                           '    component.createOperations();\n' +
+                           replacement_script(replacements, package['external_archive']['prefix']) + '};\n')
             if p.get("macos_xattr_script"):
                 # Qt owns the files and their uninstall/rollback operations. The
                 # extra operation restores attributes attached to those files;
