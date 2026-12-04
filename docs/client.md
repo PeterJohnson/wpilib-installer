@@ -353,3 +353,11 @@ helpers for the installed JDK and seeds both `~/.gradle/wrapper/dists` and
 helpers and conflicting cached bytes are preserved. Removing the JDK removes only
 unchanged owned helpers; user Gradle caches remain. `refresh-shortcuts` retries this
 per-user setup independently after a successful package operation.
+
+Before closing approved JDK processes, the manager queries the verified installed
+Gradle distribution for daemons in the normal, permanent-wrapper and managed-editor
+caches. It requests Gradle shutdown only when every active daemon reported in that
+cache is among the approved process IDs and current process identities still match
+the review. Shared caches containing unapproved daemons are skipped. Other running
+applications retain the ordinary consent-based shutdown behavior; no daemon is
+force-killed. Gradle shutdown does not require a Windows application window.

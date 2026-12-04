@@ -233,6 +233,16 @@ internal static partial class RunningApplications
             active.All(p => consent.Contains(Files.Text(p!["token"]))),
             "Close running installed applications or review and approve closing them before continuing."
         );
+        await GradleDaemons.StopApproved(
+            root,
+            before,
+            active,
+            () =>
+                Describe(root, before, after, selected)
+                    .All(p => consent.Contains(Files.Text(p!["token"]))),
+            log,
+            token
+        );
         foreach (var entry in active)
         {
             token.ThrowIfCancellationRequested();

@@ -6,6 +6,15 @@ static class RunningApplicationsTests
 {
     public static void Run()
     {
+        if (
+            !GradleDaemons.Approved(
+                " PID STATUS INFO\n 42 IDLE daemon\n 43 STOPPED gone",
+                new HashSet<int> { 42 }
+            )
+            || GradleDaemons.Approved(" 42 IDLE daemon\n 44 BUSY foreign", new HashSet<int> { 42 })
+            || GradleDaemons.Approved("No Gradle daemons are running.", new HashSet<int> { 42 })
+        )
+            throw new Exception("Gradle daemon consent scope changed");
         var root = Directory.CreateTempSubdirectory("wpilib-running-app-").FullName;
         Process? process = null;
         try
