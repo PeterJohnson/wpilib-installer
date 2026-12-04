@@ -1,6 +1,6 @@
 # Package recipes
 
-Catalog development uses two input paths: pinned legacy-installer/Maven/upstream artifacts now, and producer CI outputs as integrations become available. Both must feed the same component recipes and publisher handoff. See the [catalog development and producer CI plan](../docs/package-catalog.md) for the implementation sequence and equivalence/functional acceptance requirements. The [first real SDK recipe](sdk/README.md) now provides Linux Java/Systemcore packages from pinned legacy releases or normalized producer outputs through one shared packaging path and a producer-facing action. Direct Maven downloads and additional SDK platforms remain work. The real dashboard recipes below are also implemented today.
+Catalog recipes share pinned legacy-installer/Maven/upstream inputs and normalized producer outputs through the same publisher handoff. The [first-release catalog](first-release.json) composes all 24 alpha-8 components for Linux x64, Windows x64 and both macOS architectures, including Java/C++, tools, editor support, training support and Python API docs. RobotPy workloads are deferred. See [full build instructions](../CONTRIBUTING.md#build-the-full-first-release-catalog), the [catalog development and producer CI plan](../docs/package-catalog.md), and [native acceptance evidence](../docs/production-readiness.md#established-capabilities). Production publisher activation remains separate from recipe and development-catalog acceptance.
 
 ## Real dashboard release recipes
 

@@ -18,8 +18,10 @@ apply acknowledgment before mutating packages. It rechecks the approved plan and
 licenses; IPC grants no package trust. Disconnection cancels preparation, while an
 acknowledged operation continues with bounded progress delivery. A configured TLS
 session and credentials transfer in memory, preserving offline operation's lazy
-network initialization. Durable recovery from coordinator loss or power failure
-remains separate [implementation work](operation-recovery.md).
+network initialization. A local journal supports reviewed preparation cleanup,
+completed-commit recovery and verified rollback after partial Qt mutation.
+Process-termination acceptance and remaining power-loss qualification are documented
+in [operation recovery](operation-recovery.md).
 
 Linux uses host graphics, the Ubuntu 22.04 ABI baseline, and private client OpenSSL libraries. A narrowly scoped matched X11 keyboard fallback is available when the desktop lacks that bridge. Qt library/font paths are set only on its child process; the GUI does not inherit Qt's general library directory. Native Wayland is explicitly enabled; Avalonia currently describes that backend as experimental. See the [runtime contract](self-contained-runtime.md) and [client guide](client.md). Windows and macOS retain private native libraries and Qt assets.
 
@@ -48,8 +50,10 @@ Production requires one signed generation replicated identically to the R2 prima
 and Artifactory backup. The client must automatically try Artifactory when R2 is
 unavailable, using an authorized endpoint mapping and the same logical repository
 identity, verified cache and rollback history. Endpoint selection changes transport,
-not signed content or trust. The current single-backend publication and client
-transport still need this implementation and acceptance; see the [replication and
+not signed content or trust. Frozen-generation replication and client availability
+fallback are implemented with automated storage and native HTTPS fixture coverage.
+Production trust, storage mappings and live endpoint acceptance are still required;
+see the [replication and
 fallback contract](../deployment/ci-signing.md#identical-publication-and-automatic-fallback).
 
 ## Package catalog migration
@@ -79,7 +83,13 @@ An old offline installation can later update online using its original online ro
 
 The assembler reads the registry and selects the latest compatible publisher revisions for one OS/architecture. It includes that complete current package set, its authenticated registry snapshot and trust evidence, and a signed binding. It excludes other platforms and unrelated historical versions. The user downloads the platform ZIP and matching installer through a normal browser and can carry both on USB. For distributions that require direct upstream acquisition, the signed bundle records additional archive identities and the browser page links those upstream files. Users carry these intact sidecars with the ZIP; the installed client verifies them before use, without an implicit offline fetch.
 
-Profiles such as C++, Java, Python, and tools are registry data; individual components can be selected within the client. RobotPy will include a standalone Python installation and its required packages as normal versioned components. RobotPy entries remain test markers. Real Java/Systemcore SDK, C++, native toolchain, tool and API-documentation recipes use pinned inputs; remaining catalog recipes, integration and complete dependency closure remain release work.
+Profiles are registry data. The first-release wizard offers independent Java,
+C++ and Tools workloads, all selected initially; maintenance initializes the same
+controls from installed inventory. Advanced selection exposes individual packages
+and additional profiles. All 24 first-release components have locked alpha-8
+recipes and combined native acceptance checkpoints. RobotPy runtime/workloads and
+Python editor support are deferred; existing Python API docs are included. See the
+[catalog contract](package-catalog-review.md) and [exact acceptance scope](production-readiness.md#established-capabilities).
 
 Offline publication validates the exact candidate and upgrade baseline on native platforms before promoting the download page/index. Declared upstream archives are acquired into private temporary storage before isolation, reverified inside the worker and never uploaded with candidate artifacts or shared caches. Failed assembly, validation, upload or promotion preserves the last successful bundle. Producer release notifications and reconciliation can refresh bundles without blocking independent online releases. See [offline publication](../deployment/offline-bundles.md) for storage layouts and signing requirements.
 
@@ -107,10 +117,12 @@ Released `v2027.0.0-alpha-8` is the testing baseline; the current source's
 `2027_beta1` configuration is unreleased. Existing same-root legacy installations
 must be removed before fresh installation, so in-place legacy migration is outside
 the first milestone. Existing new-manager upgrades and maintenance remain required.
-Implementing those contracts, legacy conflict detection, interruption recovery,
-user/elevation behavior, manager self-update, signed delivery, replicated backup
-delivery, VS Code discovery/launch integration, complete first-release packaging
-and the wider clean-machine/hardware matrix remain work. RobotPy workloads are
+Fixed roots and legacy conflict detection, verified rollback, reviewed application
+shutdown, guided AppArmor setup, authenticated manager updates, macOS signing
+automation, replicated publication, editor/tool integration and complete catalog
+packaging are implemented. Remaining gates include production credentials and
+exact signed-artifact acceptance, source/relinking review, manual UX and the wider
+clean-machine/hardware, storage-fault and reboot matrix. RobotPy workloads are
 deferred; existing Python API documentation remains in scope. The [readiness
 plan](production-readiness.md) is the current checklist, with [deployment
 configuration](../deployment/ci-signing.md#approved-production-endpoints) recording

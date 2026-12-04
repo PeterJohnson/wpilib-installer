@@ -252,12 +252,22 @@ production credentials. The public executable/app is under
 
 The offline package ZIP is under `build/first-release-input/bundle/`. The Microsoft
 editor archive stays separate in `build/first-release-input/`; its exact filename
-is recorded as `editor.download_name` in `acceptance-input.json`. To open the wizard
-with this media, pass `--bundle PATH_TO_BUNDLE_ZIP --asset PATH_TO_EDITOR_ARCHIVE`
-to the matching manager. Use `--root PATH_TO_DISPOSABLE_INSTALLATION` for a local
-test; omitting it selects the configured fixed release root. Preserve the matching
-application, bundle and editor archive together. Do not distribute the whole input
-directory: it contains disposable private signing keys under `keys/`.
+is recorded as `editor.download_name` in `acceptance-input.json`. For a connected
+GUI test, pass `--bundle PATH_TO_BUNDLE_ZIP`: the wizard defaults to downloading
+missing upstream archives directly, after review and license acceptance. For an
+offline test, add `--asset PATH_TO_EDITOR_ARCHIVE --no-download-assets`.
+CLI bundle installs only fetch missing archives with explicit `--download-assets`.
+Use `--root PATH_TO_DISPOSABLE_INSTALLATION` for a local test; omitting it selects
+the configured fixed release root. Keep the application and bundle's trust matched,
+and use the exact editor archive named by that bundle. Do not distribute the whole
+input directory: it contains disposable private signing keys under `keys/`.
+
+Bulk bundle snapshots, package staging and Qt extraction use private directories
+beside the destination, not the current working directory or a RAM-backed `/tmp`.
+The launcher and small metadata previews still need OS temporary space. Review
+the manager's per-filesystem space estimate; it also covers retained media and
+pre-operation recovery backups. Pure UI changes do not require rebuilding these
+package or editor inputs.
 
 Catalog preparation requires a new `--work` directory on each run; downloaded
 upstream archives are reused from `build/upstream-cache`. These are development
@@ -551,8 +561,10 @@ filename, size and SHA-256. Obtain that archive directly from Microsoft; its
 [binary license](https://code.visualstudio.com/license) does not authorize rehosting
 it here. The editor archive used within CI is never uploaded.
 Download both GitHub artifacts from the same run and platform; extract the application ZIP to preserve
-executable modes and macOS app structure, then launch with `--bundle` and `--asset`
-as described in [the local build instructions](#build-the-full-first-release-catalog).
+executable modes and macOS app structure. Launch with `--bundle`; connected GUI
+users can let the manager fetch the matching editor from Microsoft. For offline
+use, acquire it in advance and add `--asset PATH --no-download-assets`, as described
+in [the local build instructions](#build-the-full-first-release-catalog).
 These use disposable development trust; macOS is ad-hoc signed, not notarized.
 Diagnostic runs upload evidence only. User profiles and private keys are never
 uploaded.
@@ -570,10 +582,11 @@ for release acceptance.
 
 ## Installation compatibility
 
-Package IDs, `.wpilib-manager.json`, verified cache locations, Qt inventory and trust formats are compatibility contracts. Changing source layout does not change them. Development installs default to `~/wpilib-packages`; the installed manager discovers its existing root, and `--root` selects an installation explicitly. No existing installation is moved automatically. Production must preserve the [approved fixed roots](docs/production-readiness.md#fixed-installation-roots) of the current WPILibInstaller-Avalonia installer. The first release requires removal of an existing same-root legacy installation before a fresh install; in-place legacy migration is outside the milestone. Release-configured roots and conflict detection are implemented; complete OS/editor integration remains release work. Arbitrary fixture roots do not establish fixed-root acceptance. Use released alpha-8 artifacts as the test baseline, retaining alpha-7 for existing new-manager upgrade coverage.
+Package IDs, `.wpilib-manager.json`, verified cache locations, Qt inventory and trust formats are compatibility contracts. Changing source layout does not change them. Development installs default to `~/wpilib-packages`; the installed manager discovers its existing root, and `--root` selects an installation explicitly. No existing installation is moved automatically. Production must preserve the [approved fixed roots](docs/production-readiness.md#fixed-installation-roots) of the current WPILibInstaller-Avalonia installer. The first release requires removal of an existing same-root legacy installation before a fresh install; in-place legacy migration is outside the milestone. Release roots, conflict detection, editor/tool discovery and per-user application entries are implemented; exact-release and manual acceptance remain required. Arbitrary fixture roots do not establish fixed-root acceptance. Use released alpha-8 artifacts as the test baseline, retaining alpha-7 for existing new-manager upgrade coverage.
 
-The bootstrap's optional `wpilib_year_folder` now selects those release defaults
-and the guided fresh-install UI. It is required for production configuration;
+The bootstrap's optional `wpilib_year_folder` selects those release defaults,
+the guided fresh-install UI and maintenance workload controls. It is required for
+production configuration;
 omitting it retains the development interface. The fixture preparation tool sets
 it to alpha-8's actual `2027_alpha7` folder, while acceptance still passes an
 explicit disposable `--root`. Use `--ui-command verify,wizard-check,install` with
@@ -589,6 +602,17 @@ editor discovery remains a separate acceptance requirement. On macOS the same
 workflow runs `tools/check_macos_destination.py` in a network-denied sandbox,
 including the historical GradleRIO `.wpilib` alias, publication interruption,
 foreign-link rejection and retained maintenance through the alias.
+
+For maintenance workload changes, run the core executable with
+`--workload-selection-tests`. Use `tools/dev_ui.py --maintenance-action modify
+--root PATH` with a disposable installed release and matching assets/manager to
+inspect inventory-based Java/C++/Tools choices, including partial installations.
+For combination checks, omit `--maintenance-action`, supply the matching `--bundle`
+and a `--report`, and use `--ui-command list,maintenance-workloads-check`.
+This checks all eight combinations, source refresh, shared/custom package preservation
+and Advanced selection without applying package changes. Inspect normal and
+minimum-size screenshots. Native acceptance must additionally cover retained
+maintenance with the original media unavailable and workload refresh after removal.
 
 For a focused cross-platform check of manager provenance, upstream notice collection
 and macOS bundle-layout contracts, without Qt or SDK packaging, use:

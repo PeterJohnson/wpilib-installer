@@ -11,7 +11,8 @@ revision. Passing a managed fixture is not evidence for a packaged native client
 The approved first-release UX (2026-11-30) is a guided wizard, using the current
 WPILibInstaller-Avalonia installer's guided flow as a reference. Bootstraps with
 `wpilib_year_folder` now enable the fresh-install wizard and read-only destination.
-Retained installations keep the maintenance interface. Local managed checks cover
+Retained installations use the maintenance interface with the same independent
+workload controls initialized from installed inventory. Local managed checks cover
 all eight workload combinations, the initial defaults, advanced customization
 across navigation, populated/minimum-size layouts and a canceled license review.
 Native full-catalog checkpoints now cover all four targets, including completion
@@ -38,7 +39,11 @@ Final-code validation and complete keyboard/screen-reader journeys remain requir
 3. **Prepare and review.** Guide the user through any needed source/media and
    editor-archive prerequisites, show the release's fixed destination, then present
    authenticated changes, storage requirements and license review before Apply.
-   Missing offline media never causes an implicit download. Back preserves choices;
+   Bundle GUI installs visibly default to **Download missing archives (including
+   VS Code)**. Review the pinned archive's host and size before license acceptance
+   and download; supplied files and verified caches take precedence. Disabling
+   downloads must keep the operation offline and identify any missing archive.
+   CLI bundle installs require `--download-assets` to fetch it. Back preserves choices;
    changed inputs or selections invalidate the previous plan and consent.
    If a legacy installation occupies the same root, stop before package mutation
    and explain that it must be removed first. Do not offer automatic adoption,
@@ -61,11 +66,34 @@ navigation, focus and step announcements, then run applicable native lifecycle
 acceptance on the final application. Do not infer wizard or fixed-root acceptance
 from the current development UI tests.
 
+## Maintenance workload selection
+
+Maintenance shows Java, C++ and Tools above the source controls, with individual
+packages under collapsed **Advanced selection**. Initial selection comes from
+installed inventory, not the fresh wizard's all-selected defaults. Partial
+workloads use a mixed checkbox state. Shared editor/docs packages alone must not
+select an otherwise absent language workload. Toggling a workload preserves shared
+packages required by other selected workloads and unrelated custom choices.
+
+Checking a package source preserves the installed selection and enables missing
+components. Without a source check, choices are limited to installed packages.
+Saved profile definitions support offline maintenance after cache cleanup; older
+states can use authenticated retained-bundle metadata. Missing definitions leave
+individual installed-package selection available and explain how to load workloads.
+
+Local checks at `a1ad8a7` cover empty, full, Java-only, C++-only, tools-only and
+partial installations; all eight combinations; custom selections; source refresh;
+and normal/minimum-size layouts. Native Linux checks install actual documentation,
+then exercise retained maintenance, package removal and uninstall with networking
+disabled and original media unavailable. These changes still require the relevant
+final-code platform matrix and manual accessibility journeys.
+
 ## Automated coverage
 
 | Requirement | Required behavior | Existing evidence mechanism |
 | --- | --- | --- |
 | Profiles and components | Registry profiles select explicit components; required dependencies remain visible and cannot be removed independently; installed versions refresh after operations. | Core planning contracts, populated managed UI reports, native offline/online suites. |
+| Maintenance workloads | Initialize from installed inventory, show partial workloads, preserve shared/custom selections and refresh after removal. | Focused workload contracts, populated managed reports and local retained Linux acceptance; final-code cross-platform validation pending. |
 | Review and licenses | The review identifies exact changes and authenticated license text. Cancel leaves the installation unchanged; changed plans require fresh review and consent. | Core approval/license contracts and native review/cancellation checks. |
 | Progress and errors | Long operations stay responsive; phase and byte counters describe actual work; status, errors and diagnostics remain accessible at minimum window size. | Managed and native UI reports, bounded-copy/download contracts, rendered screenshots. |
 | Cancellation and retry | Preparation can be cancelled without mutation. Qt mutation clearly disables cancellation. Retry repeats verification and review, and uses only authenticated completed downloads. | Cancellation/download contracts and native offline/online scenarios. |

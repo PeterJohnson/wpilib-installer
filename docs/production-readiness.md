@@ -110,8 +110,12 @@ to the workload step, without silently resetting choices. The remaining flow
 covers source/media prerequisites, the fixed destination, change/license review,
 installation progress and completion. See the [wizard acceptance
 requirements](client-ux-acceptance.md#first-release-guided-wizard).
-Release-configured bootstraps now enable this initial workflow; the development
-bootstrap and retained maintenance keep their package-oriented controls. Managed
+Release-configured bootstraps enable the fresh wizard and the same independent
+Java/C++/Tools controls in maintenance. Maintenance initializes from installed
+inventory, shows partial workloads as mixed selections, and preserves shared and
+custom package choices when checking a source. Individual packages and additional
+profiles stay under Advanced selection. Development bootstraps without a release
+folder retain the package-oriented interface. Managed
 UI checks exercise all eight selection combinations and preserved customization,
 with populated, minimum-size and expanded-text screenshots. Completion and
 maintenance now expose an installed-editor launch action and an installed-tools
@@ -139,7 +143,8 @@ root-owned WPILib policy, and verifies the resulting kernel profiles. It preserv
 global user-namespace restrictions and does not store credentials. Local managed
 and NativeAOT checks cover normal/minimum review layouts, cancellation, unsafe or
 changed policy refusal, load failure and retry. The clean Desktop activation and
-renderer checks are still under investigation; interactive polkit authentication
+renderer checks pass on Ubuntu 24.04 and 26.04 at the recorded
+[Desktop checkpoint](#established-capabilities); interactive polkit authentication
 is a separate manual acceptance item.
 
 ### Combined catalog acceptance
@@ -177,8 +182,8 @@ tool PID, but its public launcher waited indefinitely for pipe handles inherited
 by the detached tool. Windows process starts now explicitly restrict inherited
 handles to standard handles; the NativeAOT launcher regression passes on Windows
 and Linux, including a child that stays running after the launcher returns. The
-offline Windows combined catalog is being rerun against that fix. The final
-platform matrix remains pending. Production trust, protected endpoint
+offline Windows combined catalog subsequently passed; later four-target evidence
+is recorded under [Established capabilities](#established-capabilities). Production trust, protected endpoint
 acceptance and manual hardware acceptance remain separate.
 
 The combined gate now also opens the real editor after removing and reinstalling
@@ -337,8 +342,8 @@ The real-dashboard release matrix also passes on all four targets at `078159a`
 ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46832232544)).
 The refreshed SDK matrix at that checkpoint also passes on all four targets
 ([run](https://github.com/PeterJohnson/wpilib-installer/actions/runs/46832232619)).
-All required automated runs for this implementation checkpoint have completed;
-the release gates below remain separate.
+All required automated runs for that implementation checkpoint completed;
+they do not validate the later local changes below or close the release gates.
 
 - One GUI/CLI application, with retained private worker and verified caches for maintenance after original downloads are removed.
 - Fresh online/offline installation, package-level updates, dynamic authenticated publisher registries, and independent publisher repositories.
@@ -347,6 +352,26 @@ the release gates below remain separate.
 - Latest-compatible per-platform offline bundles and browser pages, with last-success preservation on assembly/publication failure.
 - R2/S3 conditional publication and Artifactory staging/promotion with serialized publisher index updates.
 - Cross-platform native fixture and real dashboard installation checks; clean Ubuntu Desktop graphics/worker isolation and headless Linux acceptance. The [runtime policy](self-contained-runtime.md) and [client acceptance guide](client.md) distinguish exact coverage and limitations.
+
+### Latest local development checkpoint
+
+At the 2026-12-03 checkpoint, these follow-ups were committed locally. Their focused
+checks and native Linux acceptance do not establish final-code Windows/macOS or
+production acceptance:
+
+| Revision | Change | Local evidence |
+| --- | --- | --- |
+| `3a9ee37` | Download progress uses signed archive sizes, deduplicates shared objects and accounts for cached/resumed data. | Focused progress contracts, rendered UI and native Linux checks. |
+| `bd22d15` | Linux Wayland application ID and X11 window class match the owned branded desktop entry, including portable startup. | Native X11 icon pixels, Wayland application ID and desktop-entry resolution. |
+| `a1ad8a7` | Maintenance uses installed-inventory Java/C++/Tools multi-selection, partial states and Advanced selection. | Focused contracts, seven populated installation states, all eight combinations, minimum-size screenshots and network-disabled retained Linux maintenance through removal/uninstall. |
+
+Earlier follow-ups place bulk staging beside the destination, reuse the verified
+bundle snapshot during journal staging, preserve an existing compatible Linux
+parent-directory link, allow reviewed direct VS Code downloads with a bundle, and
+give Qt flat component-tree locations so dotted IDs cannot expand the reviewed
+selection implicitly. These are current behavior, not new release-scope decisions.
+The most recent SDK run's Intel macOS job was canceled by the user; it is not a
+passing all-platform checkpoint. Revalidate the relevant final code before release.
 
 ## Release gates
 

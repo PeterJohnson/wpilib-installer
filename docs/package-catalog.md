@@ -6,7 +6,7 @@ Build the catalog in parallel with the eventual producer integrations. During de
 
 Systemcore is the only robot-controller target for this catalog; roboRIO support is out of scope. Legacy releases are sources for compatible inputs, not a requirement to preserve every retired controller payload. Exclude roboRIO-specific toolchains, libraries and deployment runtimes, and obtain missing Systemcore artifacts from locked Maven/upstream or producer outputs. Romi/XRP training packages remain separately selectable and are included in the first-release component scope.
 
-The first implemented SDK slice is the [real Java/Systemcore package set](../packaging/sdk/README.md), with a pinned legacy importer, shared producer-output recipe, packaging action, and offline functional/lifecycle checks. The [five native WPILib tools](../packaging/native-tools/README.md) now have locked legacy/producer recipes and explicit complete-core publisher composition. The [Systemcore compiler recipe](../packaging/toolchains/README.md) now shares a portable normalization path across pinned OpenSDK and legacy archives on all four targets. Its versioned Linux debugger repair and the C++ library recipe are integrated into the native SDK acceptance workflow; production activation requires that expanded matrix to pass. Dashboard importers and the reusable publisher workflow also exist. The remaining first-release catalog, direct Maven download adapter and integration remain implementation work; RobotPy workloads are deferred; synthetic demo fixtures are not production packages.
+All 24 first-release components now have pinned recipes, including Java/C++ SDKs, the Systemcore toolchain and rebuilt Linux debugger, editor and language extensions, seven tools, training support and four documentation sets. `tools/prepare_first_release.py` composes the exact versions in [the release catalog](../packaging/first-release.json). Combined native checkpoints cover all four targets; [production readiness](production-readiness.md#established-capabilities) records their scope. Production publisher rollout and exact-release acceptance remain separate. RobotPy workloads are deferred; synthetic demo fixtures are not production packages.
 
 ## One package definition, multiple input sources
 
@@ -54,19 +54,21 @@ license. Do not assume that the distribution publisher may rehost/repack this
 archive or put it in a publicly hosted offline ZIP. A separately established
 redistribution authorization would need to be recorded before doing so.
 
-The development design should preserve direct acquisition from Microsoft's locked
+The implementation preserves direct acquisition from Microsoft's locked
 URL. The browser download page can list the matching editor archive beside the
 WPILib bundle, with its exact version, length and digest; users transfer both files
-to the offline machine. Implement authenticated external-asset descriptors and a
-local import path before advertising this as a complete editor installation.
-The importer must verify the exact archive and preserve its license and notices;
-a missing sidecar must produce an explicit prerequisite, never an unexpected
-network fetch during offline installation. The shared protocol and native import
-path are implemented below. The [managed editor recipe](../packaging/editor/README.md)
+to the offline machine. Authenticated external-asset descriptors and the native import path verify the
+exact archive and preserve its license and notices. Connected bundle GUI installs
+visibly default to downloading missing archives after review; users can disable
+that option for strictly offline installation. CLI bundle installs require explicit
+`--download-assets`. A supplied archive or verified cache is preferred, and package
+versions stay pinned to the bundle. The [managed editor recipe](../packaging/editor/README.md)
 now locks the real Linux, Windows and universal macOS archives and emits identical
 metadata-only packages from legacy configuration or producer archives. Its native
-Qt gate covers initial installation and same-version maintenance; editor activation
-and extension/SDK integration remain separate required work. Replacing Microsoft
+Qt gate covers initial installation and same-version maintenance. Separate native
+editor-version upgrade and full-catalog gates cover actual editor launch, extension
+activation, SDK discovery, generated offline projects and language services; exact
+checkpoint evidence is recorded in [production readiness](production-readiness.md#established-capabilities). Replacing Microsoft
 VS Code with a source-derived editor is a separate compatibility decision, including
 the licenses of its language extensions.
 
@@ -204,7 +206,7 @@ The packaging interface should:
 
 A publisher release currently supplies its complete current component set. A repository producing only part of a publisher's catalog must not replace the catalog with that subset. During integration, either compose that publisher's complete input in its owning workflow or give independently released components their own authorized publisher repository. Do not introduce multiple uncoordinated writers to one feed. Independent Elastic, AdvantageScope, and RobotPy publication remains the intended arrangement.
 
-The first [SDK producer-facing action](../.github/actions/package-sdk/action.yml) is implemented for the locked Linux/Windows/macOS Java closures; additional recipes and producer integrations remain work. The reusable publication workflow is implemented today. See [CI signing and handoff](../deployment/ci-signing.md). Pin both the action/tooling and reusable workflow to reviewed immutable revisions when integrating them into producer repositories.
+The first [SDK producer-facing action](../.github/actions/package-sdk/action.yml) is implemented for the locked Linux/Windows/macOS Java closures; the catalog recipes are implemented, while producer adoption remains operational work. The reusable publication workflow is implemented today. See [CI signing and handoff](../deployment/ci-signing.md). Pin both the action/tooling and reusable workflow to reviewed immutable revisions when integrating them into producer repositories.
 
 ## Equivalence and acceptance
 
@@ -214,12 +216,14 @@ For each recipe, add its import/build-output parity checks and native installati
 
 SDK acceptance must also compile representative Java and C++ projects with networking disabled and no pre-existing user Gradle/Maven caches, using the installed toolchain and package closure. RobotPy needs equivalent offline Python import/build or tooling checks against its bundled runtime and wheels, with deployment assets validated for the selected Systemcore OS/architecture and Python ABI. Installation hashes alone do not establish a usable development environment. Physical-device deployment and application-specific integration remain separately identified coverage.
 
-## Implementation order
+## Producer rollout
 
-1. Complete the released alpha-8 input locks and inventory its package contents and setup behavior per supported platform. Record missing externally downloaded inputs and differences from the approved current component scope explicitly.
-2. Implement one real SDK recipe end to end with both a release-import adapter and a local producer-output adapter. Emit the current publisher handoff and establish offline functional acceptance.
-3. Wrap that recipe in a producer-facing action/example workflow while expanding the rest of the catalog through the same pattern. Keep existing dashboards on their working real-package path.
-4. Validate upgrades from imported packages to packages built from producer outputs in development feeds. Coordinate version allocation and activate each producer's publication independently when ready.
-5. Retain the pinned import path for reproducible historical baselines and regression tests after routine publication moves into producer CI.
+The alpha-8 catalog and recipe/acceptance entry points are implemented. Continue
+producer adoption through the existing shared handoff:
 
-Importing legacy release payloads is separate from adopting an existing legacy installation. The first release requires the old installation at the same root to be removed first; detect it and stop without mutation, then allow fresh installation after removal. In-place legacy migration is outside the milestone. Normal new-manager upgrades, the approved fixed roots, OS integration and full uninstall remain lifecycle work in the [production-readiness plan](production-readiness.md#existing-same-root-installations).
+1. Validate each producer's output against the locked imported baseline, including installed inventories, provenance and offline functional checks.
+2. Pin its action/tooling and reusable publication workflow to reviewed immutable revisions; provide complete publisher composition and assigned signing/storage ownership.
+3. Validate upgrades from imported packages to producer-built packages in development feeds, coordinate version allocation, and activate production publication only after release approval.
+4. Retain the pinned import path for historical baselines and regression tests.
+
+Importing legacy release payloads is separate from adopting an existing legacy installation. The first release requires the old installation at the same root to be removed first; detect it and stop without mutation, then allow fresh installation after removal. In-place legacy migration is outside the milestone. New-manager upgrades, fixed-root integration and package uninstall have automated lifecycle coverage; complete manager self-removal and final release acceptance remain separate in the [production-readiness plan](production-readiness.md#existing-same-root-installations).

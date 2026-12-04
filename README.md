@@ -6,6 +6,33 @@ The active implementation is a **single NativeAOT C#/Avalonia application with a
 
 End users do not install Python, Qt, .NET, or FUSE. Linux uses host graphics and keeps the Qt worker's dependencies private. NativeAOT, Avalonia native libraries and the private worker are bundled; no .NET runtime is installed. See the [runtime policy and acceptance scope](docs/self-contained-runtime.md).
 
+## Install and maintain
+
+Fresh installations use a guided wizard with **Java**, **C++** and **Tools**
+independently selectable and all three selected initially. **Advanced selection**
+exposes individual packages and additional profiles. Maintenance uses the same
+checkboxes, initialized from installed packages, with a mixed state for partial
+workloads. Check a package source to add components that are not installed.
+Release builds preserve the existing installer's fixed roots; remove a legacy
+installation occupying the same root before installing with this manager.
+
+| Installation source | VS Code acquisition |
+| --- | --- |
+| Online repositories | The manager downloads the selected, authenticated editor archive directly from Microsoft. |
+| Bundle with internet access | Leave **Download missing archives (including VS Code)** enabled. The manager uses supplied files or verified caches first, then downloads the bundle-pinned archive after review and license acceptance. |
+| Bundle without internet access | Download the exact Microsoft URL in `EDITOR-DOWNLOAD.md` beforehand and transfer the intact archive with the matching manager and bundle. Select it under **Additional upstream downloads** or pass `--asset PATH`. Disable missing-archive downloads for strictly offline operation. |
+
+Bundle installs keep the bundle's package versions even when downloading VS Code.
+CLI bundle operations require explicit `--download-assets` to fetch missing archives.
+Download progress uses the signed archive sizes. Bulk staging uses the installation's
+parent filesystem; the launcher and small metadata previews still use OS temporary
+storage. Allow space for verified media and recovery backups as well as installed files.
+
+The retained manager supports package updates, removal, cache cleanup and reviewed
+recovery after interrupted changes. Uninstalling packages preserves user files and
+the manager for later maintenance. See the [command guide](client/README.md) and
+[client behavior](docs/client.md) for details.
+
 ## Repository layout
 
 | Directory | Responsibility |
@@ -62,6 +89,11 @@ Use the `wpilib-installer-tools` development CLI or `python -m installer_tooling
 
 Online trust and indefinite offline archival trust remain separate. A bundle preserves its authenticated registry revision; adding publishers does not require rebuilding the installed client. Failed assembly or publication preserves the last successful offline download.
 
-Production registry roots, archival keys, endpoints, and release approval are deployment inputs. The repository does not enable a production client release merely because a test build succeeds. See the [release gates](docs/production-readiness.md#release-gates).
+Production uses the approved R2 primary at `https://packages.wpilib.org/installer/`
+and Artifactory backup at `https://frcmaven.wpi.edu/installer/`, with identical signed
+artifacts and automatic availability fallback. Production trust keys, storage mappings,
+protected secrets and live deployment acceptance are still required. The repository
+does not enable a production release merely because a test build succeeds. See the
+[release gates](docs/production-readiness.md#release-gates).
 
 Project code uses [BSD-3-Clause](LICENSE.md). Qt and packaged upstream dependencies retain their licenses and redistribution obligations.

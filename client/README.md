@@ -10,9 +10,20 @@ The selected client is one NativeAOT executable (one `.app` on macOS), containin
 - `core/OnlinePackages.cs`: authenticated registry/publisher selection, compatibility and bounded payload downloads.
 - `core/CatalogStore.cs`, `Online.cs`, `TrustHistory.cs`: current-clock TUF verification, signed rollback checkpoints, historical proof authentication, resumable roots and verified caches.
 - `core/ExternalAssets.cs`: authenticated direct upstream archives, offline sidecar imports and prerequisites.
+- `core/WorkloadSelection.cs`, `MaintenanceProfiles.cs`: shared workload choices, installed-state initialization and retained profile definitions.
 - `core/Archive.cs`: independent indefinite archival authority; never bypasses online expiry.
 
 `Tuf` 1.1.1 verifies online metadata and root thresholds. Historical cache proofs are authenticated from the original pin through the library's public threshold verifier, solely to establish rollback history; obtaining a usable view still requires a new current-clock `TufClient` verification. No cached root becomes an independent trust anchor.
+
+Release builds open a guided fresh-install wizard with Java, C++ and Tools all
+selected. Each workload can be selected independently. Maintenance shows the same
+controls initialized from installed packages, including mixed states for partial
+workloads; individual packages and other profiles are under **Advanced selection**.
+Checking a source preserves those choices and makes missing components available.
+Without a source check, the local installed view only selects existing packages.
+New installed states retain profile definitions; older states can read authenticated
+metadata from the retained bundle. If neither is available, use individual packages
+or check a matching source to load workload choices.
 
 Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`, `recovery-status`, `recover`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `remove` and `uninstall` use installed records without contacting repositories. Selected removal enforces installed dependencies and keeps unselected packages; `uninstall` removes every package, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
 
@@ -107,9 +118,18 @@ come from the bundle. It does not switch to online repositories. `--cached` cann
 be combined with `--download-assets`. All downloads use the approved direct URL,
 verify the signed size and SHA-256, and reject redirects. Package catalogs
 include `external_downloads`; plans include `archive_prerequisites` with each
-required file's availability. A missing/corrupt prerequisite disables Apply in the
-GUI, and CLI installation rejects it before invoking Qt. Removing packages does
+required file's availability. A missing/corrupt prerequisite blocks Apply when
+downloads are disabled or unavailable; an approved direct download can satisfy it
+before Qt starts. Removing packages does
 not require their archives.
+
+The preparation progress bar uses signed archive sizes, counts shared downloads
+once, and accounts for verified caches and resumed transfers. It measures file
+preparation rather than the entire installation. Bulk bundle snapshots, selected
+archives and Qt extraction use temporary directories beside the installation;
+only launcher extraction and small metadata previews use OS temporary storage.
+Staging and verified recovery backups still require additional space, shown in the
+operation review.
 
 `--command plan --operation install|update|remove|uninstall` authenticates source metadata and returns the exact proposed package changes without running Qt or creating an installation. Install/update plans include dependency closure, before/after versions and known selected payload bytes (not a temporary-space estimate). Removal and uninstall planning use installed records and work without repositories, even after cache cleanup. Their approval fingerprints bind the installed records and explicit selection. Metadata/cache verification can still update authenticated trust checkpoints. Offline previews do not extract payloads; Apply verifies the selected archives before Qt runs, while `verify` checks all embedded repository files.
 

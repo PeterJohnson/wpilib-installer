@@ -40,7 +40,7 @@ updates can fetch a newer archive directly, with redirects rejected, and retain 
 for subsequent cache-only maintenance. The operation review lists missing/corrupt
 prerequisites and prevents applying an incomplete offline selection.
 
-Before changing packages, the client rejects new payload paths that already contain user files, directories blocking file paths, and unexpected links/reparse points in affected paths at or beneath the installation root. It repeats this check after downloads. Manager/Qt metadata paths cannot be owned by publisher packages. These preflight checks are not a filesystem transaction or protection against concurrent local changes; interrupted-operation recovery remains work.
+Before changing packages, the client rejects new payload paths that already contain user files, directories blocking file paths, and unexpected links/reparse points in affected paths at or beneath the installation root. It repeats this check after downloads. Manager/Qt metadata paths cannot be owned by publisher packages. These preflight checks are not a filesystem transaction or protection against concurrent local changes. Interrupted mutations use the separately reviewed [recovery flow](operation-recovery.md).
 
 `remove` removes selected packages while enforcing dependencies recorded in the installed state. It does not fetch repositories or read cached source metadata, so removal remains available after cache cleanup. `uninstall` removes all packages from the same local records without repository access, preserving user-created files, the maintenance application and caches for reinstall. Explicit confirmation is required. Complete manager removal remains release work.
 
@@ -64,7 +64,7 @@ do not flood the dispatcher. Cancellation/error/completion messages take precede
 
 Release maintenance uses the same Java, C++ and Tools checkboxes as the fresh-install
 wizard. Initial choices come from actual installed inventory, including custom
-packages. A dash indicates a partial workload. Changing a workload preserves shared
+packages. A mixed checkbox state indicates a partial workload. Changing a workload preserves shared
 packages needed by other selected workloads and unrelated custom choices; Advanced
 selection exposes individual packages. Checking a source preserves the selection
 instead of enabling every workload. The installed-only view selects only packages
@@ -89,10 +89,12 @@ does not stop the coordinator's Qt operation, inventory checks or state commit.
 The coordinator holds the installation lease until it finishes, and Qt inherits
 that lease in case the coordinator itself exits abruptly. A local journal now
 stages approved state and maintenance assets and records verified Qt completion.
-The GUI/CLI recovery review can clear untouched preparation or finish an interrupted
-commit; ambiguous mutation remains blocked. See the
-[execution and recovery boundary](operation-recovery.md) for protocol limits,
-acceptance coverage and remaining partial-mutation/power-loss work.
+The GUI/CLI recovery review can clear untouched preparation, finish a verified
+interrupted commit, or restore verified pre-operation files, metadata and owned
+Windows registration after partial Qt mutation. Rollback preserves interrupted
+versions and requires separate consent to close affected applications. Damaged or
+ambiguous evidence remains blocked. See the [execution and recovery boundary](operation-recovery.md)
+for protocol limits, acceptance coverage and remaining storage-fault/power-loss work.
 
 Operation previews report the additional space needed on each filesystem, combining installation, retained media, verified download cache, private worker and temporary extraction allocations when those paths share storage. The estimate includes the old and new payloads during replacements, per-file allocation overhead and a reserve of at least 64 MiB (5% for large operations). Offline media is checked for verification workspace capacity before copying or extracting it. Free space is checked again before downloads and immediately before Qt runs; insufficient space or read-only storage prevents applying the operation. Changing free-space readings does not invalidate approval of an otherwise identical package plan.
 
@@ -253,7 +255,7 @@ CI uploads reports, hashes, logs and rendered screenshots as build artifacts. Wi
 
 ## Release requirements
 
-This is a development client. Remaining first-release catalog components, native application acceptance, complete UX/accessibility, interrupted-operation recovery, complete manager removal, OS integration, client self-update, macOS signing/notarization, authenticated distribution, supply-chain review and expanded clean-machine testing remain in the [readiness plan](production-readiness.md). RobotPy workloads and Windows Authenticode signing are deferred; existing Python API documentation remains in scope. macOS release credentials follow the existing installer's [GitHub Actions secret convention](../deployment/ci-signing.md#platform-signing-policy). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
+This is a development client. The complete first-release catalog, guided installation and maintenance, verified rollback, platform integration and authenticated manager updates are implemented with the recorded automated coverage. Production trust/publication, real macOS signing/notarization acceptance, source/relinking review, complete manual UX/accessibility and expanded clean-machine, hardware, storage-fault and reboot acceptance remain in the [readiness plan](production-readiness.md). Complete manager removal is still separate from package uninstall. RobotPy workloads and Windows Authenticode signing are deferred; existing Python API documentation remains in scope. macOS release credentials follow the existing installer's [GitHub Actions secret convention](../deployment/ci-signing.md#platform-signing-policy). Native Wayland requires further production evaluation. Test artifacts embed disposable trust keys and must not be distributed as production installers.
 
 ### Focused Linux screen-reader acceptance
 

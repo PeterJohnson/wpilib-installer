@@ -52,8 +52,9 @@ The expanded Windows non-administrator probe at `db65edb` also passes
 contracts. Filesystem symlink creation stays in the full privileged probe, which
 also passes. The controller report proves the test account was not elevated.
 
-The sections below retain historical implementation checkpoints and their scope;
-older statements excluding rollback describe those earlier checkpoints.
+The failure boundary, coordinator constraints and local recovery contract below
+describe current behavior. Sections labeled as checkpoint evidence or groundwork
+retain historical results; their limitations apply to those recorded revisions.
 
 ## Current failure boundary
 
@@ -89,7 +90,7 @@ normal exception path can undo operations in the current session. That is not a
 power-loss recovery guarantee. See the pinned [Qt implementation](https://github.com/qtproject/installer-framework/blob/4.11.0/src/libs/installer/packagemanagercore_p.cpp)
 and [rollback API](https://doc.qt.io/qtinstallerframework/qinstaller-packagemanagercore.html#rollBackInstallation).
 
-## Execution boundary and remaining journal work
+## Execution boundary and journal contract
 
 GUI and CLI install, update, package removal and uninstall now run in a private
 coordinator process using the same shipped application and core code. The
@@ -268,8 +269,8 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 7`, adding verified original-state cleanup after a
-start record. The proof continues binding Windows registration preimages,
+New intents use `proof_version: 9`, including rollback evidence and the Qt
+installation log preimage. The proof binds Windows registration preimages,
 completion state, resumable public entry publication, directory/link metadata and
 the installation root in the backup manifest. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its
@@ -279,7 +280,7 @@ changed settings/resources, added or deleted resource entries, links, and obsole
 proofs. The native lifecycle harness also edits actual Qt settings, resources and
 data after interruption and requires recovery to reject every changed state before
 allowing recovery of the restored fixture. Earlier proof checkpoints are recorded
-below; the new original-state cleanup is under cross-platform validation.
+below; current native recovery coverage is summarized at the top of this document.
 
 `--command recovery-status --root PATH` inspects without changing the installation.
 It reports `pending`, `phase`, `action`, `can_recover`, explanatory `message`, and a
@@ -294,6 +295,10 @@ classifies the available action:
 - `finish`: a valid completion receipt exists and files still match. Copy staged
   maintenance assets and commit the approved state, preserving the offline registry
   identity. Already committed destinations are accepted for idempotent retry.
+- `rollback`: verified pre-operation backups and ownership evidence permit repair
+  after partial Qt mutation. Review space and affected applications, preserve the
+  interrupted state, restore and verify original files/metadata/registration, then
+  retire the journal. A stopped restoration requires another review before retry.
 - `none`: preserve the installation and evidence; normal mutation remains blocked.
 
 CLI application requires the exact reviewed identity and separate consent:
@@ -532,12 +537,11 @@ and media are deleted. Its application sources are identical to `d71aed2`; the
 intervening commit only formats test code. The final client run also passes the
 formatting gate. No subsequent application changes are represented by these runs.
 
-Snapshotting does not enable partial-operation repair. Applying captured
-directory/link metadata, Windows registration, preservation of post-failure user
-changes, resumable restore, and the remaining storage-fault/reboot/durability
-matrix are still required. The
-only recovery actions remain verified preparation discard and completed-operation
-commit; a partial or ambiguous Qt mutation remains blocked.
+At this historical snapshotting checkpoint, only preparation discard and
+completed-operation commit were enabled. The later implementation described at
+the top adds verified partial-operation rollback, including directory/link metadata,
+Windows registration, preserved interrupted versions and resumable restoration.
+Storage-fault, reboot and power-loss qualification still remain release gates.
 
 ## Directory and link metadata groundwork
 
@@ -594,11 +598,14 @@ removing original downloads (application SHA-256
 `08b130b64bd61a76550b9dd80d596dd10a93b00963e58a2d3dfe2597392b102c`).
 Cross-platform packaged integration acceptance is recorded above.
 
-This enables metadata capture, not restoration. Applying metadata after child
-restoration, external Windows registration, post-failure user changes and resumable
-repair remain integration work.
+This historical checkpoint established metadata capture. Restoration and resumable
+repair were integrated later; see the current rollback contract above.
 
 ## Recovery classification
+
+The following records the earlier classification and registration checkpoints.
+For the current `discard`, `finish`, `rollback` and `none` actions, use the
+[local recovery contract](#implemented-local-recovery) above.
 
 On restart, first establish that no coordinator or Qt worker can still mutate the
 installation. A PID alone is insufficient because it can be reused. Define and
@@ -636,8 +643,9 @@ receipts, and valid-but-changed receipts requiring a new review. The standalone
 Linux harness passes ten scenarios: started install/update cleanup, blocked actual
 Qt changes without a completion receipt, and the existing preparation/commit and
 retained-maintenance cases. Its native review passes minimum-size and keyboard
-checks. These do not enable partial-state restoration or prove Qt restores all
-metadata on every failure; cross-platform acceptance of this extension is pending.
+checks. That checkpoint did not enable partial-state restoration or prove Qt restores all
+metadata on every failure. Subsequent native acceptance and explicit manager
+rollback are recorded above.
 
 The rollback snapshot must cover more than package payloads. Include the Qt
 configuration, resources and application/data files above, and account for the
@@ -692,9 +700,9 @@ Finishing a completed commit rechecks the complete registry record, so registry-
 changes cannot be hidden behind matching package inventory and files. Non-Windows
 journals explicitly carry null registration records. Earlier pending proof versions
 stay blocked; normal installed states remain compatible when their Qt settings are
-valid. No registry restore/delete API is exposed. SACLs, arbitrary registry trees,
-registry last-write restoration and repair after partial Qt work remain outside
-this implementation. Native registry contracts use only randomly named, owned
+valid. That capture checkpoint exposed no registry restore/delete API; owned-key
+restoration was added with the current rollback flow. SACLs, arbitrary registry
+trees and registry last-write restoration remain outside the recovery contract. Native registry contracts use only randomly named, owned
 Windows fixture keys.
 
 The integrated journal passes the [four-target native client matrix at
