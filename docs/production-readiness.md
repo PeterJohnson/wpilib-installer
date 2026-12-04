@@ -394,3 +394,11 @@ All unchecked gates below remain required before calling an installer production
 4. Record release owners, required status checks, operational monitoring and exact-artifact approval. Preserve the explicit Windows Authenticode deferral and the recorded automated evidence; subsequent relevant code changes require corresponding validation.
 
 Development instructions are in [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+The manager's **Help and setup** menu links to documentation, known issues,
+release notes and SystemCore beta information. Installed user-guide documentation
+also appears under **Open a tool** and in OS shortcuts. On macOS, **Show VS Code in
+Finder** reveals the installed application for adding it to the Dock. On Windows,
+**Create shared shortcuts (administrator)** requests UAC authorization and creates
+owned Start menu and desktop shortcuts for all users. These actions use committed
+inventory and do not require the original bundle.

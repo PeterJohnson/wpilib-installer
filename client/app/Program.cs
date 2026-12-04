@@ -241,6 +241,17 @@ internal sealed class ManagerWindow : Window
     readonly Button launchTools = new() { Content = T("Open a tool"), IsVisible = false };
     readonly Dictionary<string, MenuItem> toolLaunchItems = new(StringComparer.Ordinal);
     bool toolsInstalled;
+    readonly Button helpAndSetup = new() { Content = T("Help and setup") };
+    readonly MenuItem revealEditor = new()
+    {
+        Header = T("Show VS Code in Finder"),
+        IsVisible = false,
+    };
+    readonly MenuItem sharedShortcuts = new()
+    {
+        Header = T("Create shared shortcuts (administrator)…"),
+        IsVisible = false,
+    };
     readonly TextBlock wizardHeading = new() { FontSize = 20, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock wizardMessage = new() { TextWrapping = TextWrapping.Wrap };
     readonly Expander advancedSelection = new()
@@ -360,6 +371,7 @@ internal sealed class ManagerWindow : Window
                 ("wpical", T("WPIcal")),
                 ("elastic", T("Elastic")),
                 ("advantagescope", T("AdvantageScope")),
+                ("documentation", T("Offline WPILib documentation")),
             }
         )
         {
@@ -369,6 +381,46 @@ internal sealed class ManagerWindow : Window
             toolMenu.Items.Add(item);
         }
         launchTools.Flyout = toolMenu;
+        var helpMenu = new MenuFlyout();
+        foreach (
+            var (name, url) in new[]
+            {
+                (T("WPILib documentation online"), "https://docs.wpilib.org/en/latest/"),
+                (
+                    T("Known issues"),
+                    "https://docs.wpilib.org/en/latest/docs/yearly-overview/known-issues.html"
+                ),
+                (T("Release notes"), "https://github.com/wpilibsuite/allwpilib/releases/"),
+                (
+                    T("SystemCore beta information"),
+                    "https://github.com/wpilibsuite/SystemcoreTesting"
+                ),
+            }
+        )
+        {
+            var item = new MenuItem { Header = name };
+            item.Click += async (_, _) =>
+            {
+                if (initial.UiReport is not null)
+                    return;
+                try
+                {
+                    if (!await Launcher.LaunchUriAsync(new Uri(url)))
+                        status.Text = T("Could not open the web browser.");
+                }
+                catch (Exception e)
+                {
+                    status.Text = T("Could not open the web browser.");
+                    logs.Text += e + Environment.NewLine;
+                }
+            };
+            helpMenu.Items.Add(item);
+        }
+        revealEditor.Click += async (_, _) => await Launch("reveal-editor");
+        sharedShortcuts.Click += async (_, _) => await Launch("authorize-shared-shortcuts");
+        helpMenu.Items.Add(revealEditor);
+        helpMenu.Items.Add(sharedShortcuts);
+        helpAndSetup.Flyout = helpMenu;
         Avalonia.Automation.AutomationProperties.SetName(
             progress,
             T("Package operation in progress")
@@ -738,7 +790,10 @@ internal sealed class ManagerWindow : Window
                     copyProgress,
                     cancelOperation,
                     retryOperation,
-                    new WrapPanel { Children = { launchEditor, launchTools, sandboxSetup } },
+                    new WrapPanel
+                    {
+                        Children = { launchEditor, launchTools, sandboxSetup, helpAndSetup },
+                    },
                     wizard ? wizardNavigation : actions,
                     new Expander
                     {
@@ -915,6 +970,11 @@ internal sealed class ManagerWindow : Window
         {
             return;
         }
+        if (
+            initial.UiReport is not null
+            && command is "reveal-editor" or "authorize-shared-shortcuts"
+        )
+            return;
         if (command == "download-progress-check" && initial.UiReport is not null)
         {
             var previousStatus = status.Text;
@@ -1189,6 +1249,27 @@ internal sealed class ManagerWindow : Window
                 );
             }
             launchTools.Flyout.Hide();
+            helpAndSetup.Flyout!.ShowAt(helpAndSetup);
+            await Task.Delay(150);
+            Capture("wizard-help-compact");
+            var helpPopup = TopLevel.GetTopLevel(
+                ((MenuFlyout)helpAndSetup.Flyout).Items.OfType<MenuItem>().First()
+            );
+            Archive.Require(helpPopup is not null && helpPopup != this, "Help menu did not open");
+            using (
+                var bitmap = new RenderTargetBitmap(
+                    new PixelSize((int)helpPopup!.Bounds.Width, (int)helpPopup.Bounds.Height),
+                    new Vector(96, 96)
+                )
+            )
+            {
+                bitmap.Render(helpPopup);
+                bitmap.Save(
+                    Path.ChangeExtension(initial.UiReport!, "wizard-help-menu.png"),
+                    PngBitmapEncoderOptions.Default
+                );
+            }
+            helpAndSetup.Flyout.Hide();
             Width = normalWidth;
             Height = normalHeight;
             await Task.Delay(150);
@@ -1262,6 +1343,7 @@ internal sealed class ManagerWindow : Window
         actions.IsEnabled = false;
         launchEditor.IsEnabled = false;
         launchTools.IsEnabled = false;
+        helpAndSetup.IsEnabled = false;
         sandboxSetup.IsEnabled = false;
         wizardNavigation.IsEnabled = false;
         cancelOperation.Focus();
@@ -1303,7 +1385,10 @@ internal sealed class ManagerWindow : Window
                         ? (initial.UiReport is not null ? initial.Profile : null)
                         : null,
             };
-        if (command.StartsWith("launch-", StringComparison.Ordinal))
+        if (
+            command.StartsWith("launch-", StringComparison.Ordinal)
+            || command is "reveal-editor" or "authorize-shared-shortcuts"
+        )
             req = new Request { Command = command, Root = req.Root };
         try
         {
@@ -1535,6 +1620,9 @@ internal sealed class ManagerWindow : Window
             if (result["inventory"] is JsonObject installedResult)
             {
                 editorInstalled = installedResult.ContainsKey("org.wpilib.vscode");
+                revealEditor.IsVisible = OperatingSystem.IsMacOS() && editorInstalled;
+                sharedShortcuts.IsVisible =
+                    OperatingSystem.IsWindows() && installedResult.Count > 0 && workloadMode;
                 sandboxApplicationInstalled =
                     editorInstalled || installedResult.ContainsKey("org.wpilib.advantagescope");
                 sandboxSetup.IsVisible =
@@ -1543,7 +1631,9 @@ internal sealed class ManagerWindow : Window
                     && (!wizard || wizardStep == 3);
                 launchEditor.IsVisible = editorInstalled && (!wizard || wizardStep == 3);
                 foreach (var (id, item) in toolLaunchItems)
-                    item.IsVisible = installedResult.ContainsKey("org.wpilib." + id);
+                    item.IsVisible = installedResult.ContainsKey(
+                        "org.wpilib." + (id == "documentation" ? "docs.guide" : id)
+                    );
                 toolsInstalled = toolLaunchItems.Values.Any(item => item.IsVisible);
                 launchTools.IsVisible = toolsInstalled && (!wizard || wizardStep == 3);
             }
@@ -1769,6 +1859,7 @@ internal sealed class ManagerWindow : Window
             actions.IsEnabled = true;
             launchEditor.IsEnabled = true;
             launchTools.IsEnabled = true;
+            helpAndSetup.IsEnabled = true;
             sandboxSetup.IsEnabled = true;
             wizardNavigation.IsEnabled = true;
             progress.IsVisible = false;
@@ -2046,6 +2137,9 @@ internal sealed class ManagerWindow : Window
             ),
             2 => T(
                 "Continue to review changes, storage and licenses. Use Back to change workloads or the source."
+            ),
+            _ when OperatingSystem.IsMacOS() && editorInstalled => T(
+                "Your selected packages are installed. Use Help and setup → Show VS Code in Finder, then drag Visual Studio Code to your Dock for easy access."
             ),
             _ when sandboxSetup.IsVisible => T(
                 "Your selected packages are installed. Enable application sandbox permissions before opening VS Code or AdvantageScope. This step asks for administrator authorization."

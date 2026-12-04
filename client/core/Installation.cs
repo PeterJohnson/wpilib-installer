@@ -479,6 +479,9 @@ public static class Installation
             );
             if (command == "authorize-shared-shortcuts")
             {
+                // The elevated child takes its own lease and revalidates committed inventory.
+                // Retaining this lease while waiting would prevent that child from starting.
+                gate.Dispose();
                 var elevation = new ProcessStartInfo(AppPath(root))
                 {
                     UseShellExecute = true,
@@ -508,7 +511,7 @@ public static class Installation
             );
             return shared;
         }
-        if (command == "launch-documentation")
+        if (command is "launch-documentation" or "reveal-editor")
         {
             Archive.Require(
                 request.Bundle is null
@@ -520,22 +523,49 @@ public static class Installation
                 "Documentation launch uses only installed inventory"
             );
             var records = InstalledRecords(state, installed);
-            var documentation = records["org.wpilib.docs.guide"]?.AsObject()
-                ?? throw new IOException("Install the WPILib user guide first");
-            string page = EditorIntegration.Owned(
-                root,
-                documentation,
-                "documentation/guide/index.html"
-            );
-            var browser = new ProcessStartInfo { UseShellExecute = true };
+            string page;
+            if (command == "reveal-editor")
+            {
+                Archive.Require(OperatingSystem.IsMacOS(), "Finder is available only on macOS");
+                var editor = records["org.wpilib.vscode"]?.AsObject()
+                    ?? throw new IOException("Install Visual Studio Code first");
+                _ = EditorIntegration.Owned(
+                    root,
+                    editor,
+                    "vscode/Visual Studio Code.app/Contents/MacOS/Code"
+                );
+                page = RecoveryFiles.Under(root, "vscode/Visual Studio Code.app");
+            }
+            else
+            {
+                var documentation = records["org.wpilib.docs.guide"]?.AsObject()
+                    ?? throw new IOException("Install the WPILib user guide first");
+                page = EditorIntegration.Owned(
+                    root,
+                    documentation,
+                    "documentation/guide/index.html"
+                );
+            }
+            var browser = new ProcessStartInfo { UseShellExecute = OperatingSystem.IsWindows() };
             if (OperatingSystem.IsWindows())
                 browser.FileName = page;
             else
             {
-                browser.FileName = OperatingSystem.IsMacOS() ? "open" : "xdg-open";
+                browser.StartDetached = true;
+                browser.FileName = OperatingSystem.IsMacOS()
+                    ? "/usr/bin/open"
+                    : "/usr/bin/xdg-open";
+                if (command == "reveal-editor")
+                    browser.ArgumentList.Add("-R");
                 browser.ArgumentList.Add(page);
+                browser.Environment.Remove("LD_LIBRARY_PATH");
+                NetworkTransport.RemoveCredentialEnvironment(browser);
+                Processes.ProcessHandles.OnlyStandard(browser);
             }
-            using var opened = Process.Start(browser);
+            using var opened = Process.Start(browser)
+                ?? throw new IOException(
+                    "Could not open the installed documentation or editor folder"
+                );
             return new JsonObject { ["status"] = "ok" };
         }
         if (command == "list")
