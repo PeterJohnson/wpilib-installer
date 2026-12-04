@@ -94,6 +94,11 @@ if (args.FirstOrDefault() == "--running-application-description")
     );
     return;
 }
+if (args.FirstOrDefault() == "--gradle-daemon-probe")
+{
+    await GradleDaemonProbe.Run(args[1], args[2]);
+    return;
+}
 if (args.FirstOrDefault() == "--running-applications-tests")
 {
     RunningApplicationsTests.Run();

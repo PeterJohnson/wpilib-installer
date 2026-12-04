@@ -623,3 +623,11 @@ gh workflow run tooling.yml -f platform=windows-2022 -f build_evidence_only=true
 
 Select another supported runner or `all` as needed. This mode validates Python
 build contracts only; it does not establish NativeAOT or release acceptance.
+
+For the Gradle shutdown integration, the core test executable accepts
+`--gradle-daemon-probe SDK_ROOT PACKAGES_JSON`. Supply a disposable extracted SDK
+with its signed JDK/Gradle package records and run it with a private test HOME
+containing `.wpilib-disposable-test-home`. It starts a real daemon, verifies that
+Gradle-only maintenance detects it, refuses missing consent, gracefully stops the
+reviewed daemon, and checks normal wrapper-cache seeding. Do not point this probe
+at an ordinary user profile or installation.

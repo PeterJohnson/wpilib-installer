@@ -46,6 +46,9 @@ internal static partial class RunningApplications
             return paths;
         }
         var components = selected.ToHashSet(StringComparer.Ordinal);
+        // Gradle daemons execute the installed JVM while loading Gradle-owned jars.
+        if (components.Contains("org.wpilib.gradle"))
+            components.Add("org.wpilib.jdk");
         // Language servers and extension hosts run inside the installed editor.
         if (components.Any(id => id.StartsWith("org.wpilib.vscode.", StringComparison.Ordinal)))
         {
