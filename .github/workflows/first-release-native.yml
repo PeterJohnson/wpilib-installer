@@ -8,6 +8,10 @@ on:
       debugger_run:
         type: string
         default: ''
+      debugger_required:
+        description: Producer manifest requires the source-built Linux debugger
+        type: boolean
+        default: false
       network_diagnostic:
         type: boolean
         default: false
@@ -53,7 +57,7 @@ jobs:
       - uses: ./.github/actions/build-client-images
         if: runner.os == 'Linux'
       - name: Receive verified Linux debugger
-        if: runner.os == 'Linux' && inputs.release_manifest == ''
+        if: runner.os == 'Linux' && (inputs.release_manifest == '' || inputs.debugger_required)
         uses: actions/download-artifact@v4
         with:
           name: linux-gdb-candidate
@@ -61,7 +65,7 @@ jobs:
           run-id: ${{ inputs.debugger_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Verify debugger transfer inventory
-        if: runner.os == 'Linux' && inputs.release_manifest == ''
+        if: runner.os == 'Linux' && (inputs.release_manifest == '' || inputs.debugger_required)
         shell: bash
         run: |
           python - <<'PYTHON'
@@ -79,6 +83,7 @@ jobs:
         env:
           RELEASE_MANIFEST: ${{ inputs.release_manifest }}
           TARGET: ${{ inputs.target }}
+          DEBUGGER_REQUIRED: ${{ inputs.debugger_required }}
         run: |
           mkdir -p build/first-release-results
           args=()
@@ -86,7 +91,8 @@ jobs:
           if [ -n "$RELEASE_MANIFEST" ]; then
             script=tools/prepare_coordinated_release.py
             args+=(--manifest "$RELEASE_MANIFEST" --target "$TARGET")
-          elif [ "$RUNNER_OS" = Linux ]; then
+          fi
+          if [ "$RUNNER_OS" = Linux ] && { [ -z "$RELEASE_MANIFEST" ] || [ "$DEBUGGER_REQUIRED" = true ]; }; then
             args+=(--debugger-inputs build/first-release-debugger-input)
           fi
           python -u "$script" --work "$RUNNER_TEMP/first-release-input" --cache "$RUNNER_TEMP/first-release-downloads" "${args[@]}" 2>&1 | tee build/first-release-results/prepare.log

@@ -23,7 +23,7 @@ jobs:
       build_matrix: ${{ steps.plan.outputs.build_matrix }}
       publish_matrix: ${{ steps.plan.outputs.publish_matrix }}
       manifest: ${{ steps.plan.outputs.manifest }}
-      historical: ${{ steps.plan.outputs.historical }}
+      debugger: ${{ steps.plan.outputs.debugger }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,35 +35,36 @@ jobs:
       - id: plan
         env:
           MANIFEST: ${{ inputs.manifest || 'packaging/release.json' }}
-          EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           python - <<'PYTHON'
           import json, os
-          from pathlib import Path
-          from installer_tooling.coordinated_release import contained, matrix
+          from installer_tooling.coordinated_release import matrix
           manifest = os.environ['MANIFEST']
-          historical = (os.environ['EVENT'] == 'push' and os.environ['REF_TYPE'] == 'branch'
-                        and os.environ['REF_NAME'] == 'main' and not contained('.', manifest).exists())
-          # Before the first producer manifest lands, main continues building
-          # the explicitly historical alpha-8 development bundle. Tags and
-          # manual producer builds never fall back to legacy imports.
-          plan = ({'build': {'include': []}, 'publish': {'include': []}} if historical else
-                  matrix('.', manifest, tag=os.environ['REF_NAME'] if os.environ['REF_TYPE'] == 'tag' else None))
+          plan = matrix('.', manifest, tag=os.environ['REF_NAME'] if os.environ['REF_TYPE'] == 'tag' else None)
+          plan['build']['include'] = [item for item in plan['build']['include'] if item['target'] != 'linux-x64']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('manifest=' + manifest, file=output)
-              print('historical=' + str(historical).lower(), file=output)
+              print('debugger=' + str(plan['debugger']).lower(), file=output)
               print('build_matrix=' + json.dumps(plan['build']), file=output)
               print('publish_matrix=' + json.dumps(plan['publish']), file=output)
           PYTHON
-  historical-bundle:
+  debugger:
     needs: plan
-    if: needs.plan.outputs.historical == 'true'
-    uses: ./.github/workflows/first-release.yml
+    if: needs.plan.outputs.debugger == 'true'
+    uses: ./.github/workflows/linux-debugger.yml
+  linux:
+    needs: [plan, debugger]
+    if: always() && !cancelled() && needs.plan.result == 'success' && (needs.debugger.result == 'success' || needs.debugger.result == 'skipped')
+    uses: ./.github/workflows/first-release-native.yml
+    with:
+      runner: ubuntu-24.04
+      target: linux-x64
+      release_manifest: ${{ needs.plan.outputs.manifest }}
+      debugger_required: ${{ needs.plan.outputs.debugger == 'true' }}
   build:
     needs: plan
-    if: needs.plan.outputs.historical == 'false'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.build_matrix) }}
@@ -73,7 +74,7 @@ jobs:
       target: ${{ matrix.target }}
       release_manifest: ${{ needs.plan.outputs.manifest }}
   publish:
-    needs: [plan, build]
+    needs: [plan, linux, build]
     # Main merges and manual builds only upload development artifacts.
     # Production package publication requires an installer release tag.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

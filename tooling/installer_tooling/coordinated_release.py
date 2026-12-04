@@ -72,12 +72,13 @@ def materialize(sources, output, cache, *, offline=False):
             if folded in namespace:
                 raise ValueError('Duplicate producer destination: ' + name)
             # Explicit parent/child collisions must fail on every host filesystem.
-            for existing in namespace:
-                if existing.startswith(folded + '/') or folded.startswith(existing + '/'):
-                    raise ValueError('Overlapping producer destinations: ' + name)
+            if folded in directories:
+                raise ValueError('Overlapping producer destinations: ' + name)
             parts = name.split('/')
             for length in range(1, len(parts)):
                 parent = '/'.join(parts[:length])
+                if parent.casefold() in namespace:
+                    raise ValueError('Overlapping producer destinations: ' + name)
                 if directories.setdefault(parent.casefold(), parent) != parent:
                     raise ValueError('Ambiguous producer directory casing: ' + name)
             namespace[folded] = name
@@ -96,13 +97,18 @@ def materialize(sources, output, cache, *, offline=False):
                 (stage / record['destination']).chmod(0o755 if record.get('executable', False) else 0o644)
             elif record['format'] == 'archive':
                 unpacked = tmp / str(index)
-                if extract(archive, unpacked):
+                if extract(archive, unpacked, exclude_members=record.get('exclude_members', ())):
                     raise ValueError('Producer metadata needs a recipe-specific adapter')
                 for selection in record['select']:
                     member, destination = selection['member'], selection['destination']
                     source = unpacked if member == '.' else contained(unpacked, member)
                     if source.is_dir():
-                        for name in sorted(inventory(source), key=lambda n: (source / n).is_symlink()):
+                        records = inventory(source)
+                        selected = selection.get('files', list(records))
+                        if (not selected or len(set(selected)) != len(selected)
+                                or not set(selected) <= set(records)):
+                            raise ValueError('Archive selection must name existing, unique files')
+                        for name in sorted(selected, key=lambda n: (source / n).is_symlink()):
                             copy(source / name, name if destination == '.' else destination + '/' + name)
                     elif source.is_file() and not source.is_symlink():
                         copy(source, destination)
@@ -154,7 +160,22 @@ def definition(root, manifest, *, tag=None):
                 raise ValueError('Missing pinned producer artifacts: ' + family)
             if family in {'editor', 'elastic', 'advantagescope'} and recipe.get('sources'):
                 raise ValueError('This recipe uses artifact pins from its lock: ' + family)
+            if 'debugger_source' in recipe:
+                if family != 'compiler' or target != 'linux-x64' or recipe.get('sources'):
+                    raise ValueError('A source-built debugger is supported only for the Linux compiler recipe')
+                debugger_source(root, recipe['debugger_source'])
     return value, catalog
+
+
+def debugger_source(root, source):
+    from .gdb_rebuild import RECIPE_FILES
+    if (source.get('recipe') != 'packaging/toolchains/linux-gdb'
+            or set(source['files']) != set((*RECIPE_FILES, 'LICENSE.md'))):
+        raise ValueError('Unsupported debugger source recipe')
+    for name, expected in source['files'].items():
+        path = name if name == 'LICENSE.md' else source['recipe'] + '/' + name
+        if digest(contained(root, path)) != expected:
+            raise ValueError('Debugger source recipe differs from release manifest: ' + name)
 
 
 def matrix(root, manifest, *, tag=None):
@@ -169,7 +190,8 @@ def matrix(root, manifest, *, tag=None):
                 initialize=c.get('initialize', False),
                 publication_config=c['publication_config'])
                 for t, data in value['targets'].items() for p, c in data['publishers'].items()]},
-            'release': catalog['release']}
+            'release': catalog['release'],
+            'debugger': 'debugger_source' in value['targets']['linux-x64']['recipes']['compiler']}
 
 
 def publication(root, config_path, publisher, target, season, channel):
@@ -186,12 +208,15 @@ def publication(root, config_path, publisher, target, season, channel):
         raise ValueError('Release publication bootstrap scope differs from its packages')
 
 
-def prepare(root, manifest, target, output, cache, *, offline=False):
+def prepare(root, manifest, target, output, cache, *, offline=False, debugger_inputs=None):
     value, catalog = definition(root, manifest)
     output, cache = Path(output).resolve(), Path(cache).resolve()
     if output.exists():
         raise ValueError('Release workspace must be new')
     selected = value['targets'][target]
+    source_debugger = selected['recipes']['compiler'].get('debugger_source')
+    if bool(source_debugger) != (debugger_inputs is not None):
+        raise ValueError('Supply --debugger-inputs exactly when the manifest declares a source-built debugger')
     revisions = {p: c['revision'] for p, c in selected['publishers'].items()}
     fragments = []
     output.mkdir(parents=True)
@@ -224,7 +249,10 @@ def prepare(root, manifest, target, output, cache, *, offline=False):
             static_documentation.normalize(lock, release, family, raw, normalized, cache, offline=offline)
             specs = [static_documentation.package_inputs(lock, release, family, target, normalized, fragment, **kwargs)]
         elif family == 'compiler':
-            toolchain_packages.normalize(lock, release, target, normalized, cache, offline=offline, debugger_inputs=raw)
+            # The normalizer checks all three debugger output files against the
+            # installed-layout lock, in addition to the source recipe pins above.
+            toolchain_packages.normalize(lock, release, target, normalized, cache, offline=offline,
+                                         debugger_inputs=debugger_inputs if source_debugger else raw)
             specs = [toolchain_packages.package_inputs(lock, release, target, normalized, fragment, **kwargs)]
         elif family == 'editor':
             from .external_assets import acquire
@@ -274,13 +302,15 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--cache', type=Path, default=Path('build/upstream-cache'))
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--debugger-inputs', type=Path)
     args = parser.parse_args()
     if args.action == 'matrix':
         print(json.dumps(matrix(args.root, args.manifest, tag=args.tag)))
     else:
         if not args.target or not args.output:
             parser.error('prepare requires --target and --output')
-        print(prepare(args.root, args.manifest, args.target, args.output, args.cache, offline=args.offline))
+        print(prepare(args.root, args.manifest, args.target, args.output, args.cache,
+                      offline=args.offline, debugger_inputs=args.debugger_inputs))
 
 
 if __name__ == '__main__':

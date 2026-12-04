@@ -18,9 +18,11 @@ def main():
     parser.add_argument('--cache', type=Path, required=True)
     parser.add_argument('--ifw', type=Path, default=Path('.tools/ifw'))
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--debugger-inputs', type=Path)
     args = parser.parse_args()
     manifest, config = definition(args.root, args.manifest)
-    prepare(args.root, args.manifest, args.target, args.work, args.cache, offline=args.offline)
+    prepare(args.root, args.manifest, args.target, args.work, args.cache,
+            offline=args.offline, debugger_inputs=args.debugger_inputs)
     descriptor = json.loads((args.work / 'editor.json').read_text())
     editor = acquire(descriptor, {k: descriptor[k] for k in ('size', 'sha256')}, args.cache, online=not args.offline)
     # Disposable trust only. Production publisher jobs consume the handoffs,

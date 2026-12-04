@@ -35,20 +35,33 @@ an arbitrary upstream Actions run or signs a PR artifact. All four native build
 jobs must pass before any publisher job starts. The handoff includes the reviewed
 manifest and lock hashes; executable modes and symlinks survive the tar transfer.
 
-**Migration status:** the checked-in alpha-8 recipes still contain historical
-installed-file inventories, and several lack direct producer download pins for
-inputs such as the JDK and documentation. `packaging/release.json` is intentionally
-not present yet. Until the first complete producer manifest is reviewed and
-committed, main builds the existing historical alpha-8 acceptance bundle through
-`first-release.yml`. This is an explicit development baseline, not the new release
-assembly path. Tag publication and manual producer builds fail if the producer
-manifest is absent; neither falls back to importing a legacy installer.
+The checked-in `packaging/release.json` builds the alpha-8 SDK baseline directly
+from Maven/Gradle plugin artifacts, original Gradle and Temurin archives, VSIXs,
+tool archives and documentation sites. Main has no historical-import fallback;
+missing or changed inputs fail the build. `first-release.yml` remains available
+for explicitly requested historical acceptance.
+
+Two corrections have separately allocated internal package versions. Linux
+preserves the original Temurin archive's 205 license symlinks, replacing the empty
+files produced by the old importer. JDK, Gradle, build, Java, C++ and Java editor
+support versions advance together to retain their exact dependency closure. The
+user-guide package uses the upstream ZIP captured on 2026-12-04 because Read the
+Docs replaced the alpha-8 snapshot; Python API docs still match alpha 8. The guide
+excludes only the case-colliding `2026-Game-Data.html` redirect, preserving the
+lowercase page. Historical lock definitions and upstream alpha-8 versions remain
+unchanged; `-producer` recipe selectors identify the corrected definitions.
+
+Read the Docs download URLs are mutable, although their accepted bytes are pinned
+by size and SHA-256. An upstream replacement therefore fails closed. Preserve the
+verified objects in the download cache; durable immutable hosting of these site
+snapshots is still needed for long-term cold-cache rebuilds. Never refresh hashes
+without reviewing the new inventory and allocating a package version.
 
 ## Preparing a producer manifest
 
-Start with `packaging/release.json.example` and
-`packaging/release-composition.json.example`. Copy them to the corresponding
-`.json` paths and fill the missing producer sources. The example deliberately has
+For a subsequent release, update `packaging/release.json` and
+`packaging/release-composition.json` together. The corresponding `.example` files
+provide a blank template for filling new producer sources. The example deliberately has
 empty source lists instead of invented hashes; it is not a publishable release.
 Update the composition, recipe locks and exact release selectors together. A new
 producer build whose bytes differ from the alpha-8 inventories requires reviewed
@@ -79,6 +92,11 @@ input layout expected by the existing normalizer:
 
 This is illustrative syntax, not an actual pin. `member: "."` selects the archive
 root and `destination: "."` maps a selected subtree to the raw input root. A
+selection may provide an explicit `files` allowlist relative to its member; the
+Windows JDK uses this to select the matching allwpilib runtime DLLs without an
+overlay. Archive-level `exclude_members` names reviewed regular-file exclusions
+before extraction (for example a case-colliding documentation redirect). Missing,
+duplicate or unsafe exclusions fail. A
 regular object instead uses `format: "file"`, `destination: "relative/path"`, and
 optional `executable: true`. File objects work for individual Maven artifacts,
 POMs, Gradle module metadata, VSIXs, licenses and archives passed to a normalizer.
@@ -94,7 +112,7 @@ symlinks and unknown archive formats fail; archive scripts are never executed.
 | `docs` | Original allwpilib `documentation/cpp` and `documentation/java` trees, plus pinned `LICENSE.md` and `ThirdPartyNotices.txt`. The recipe acquires pinned MathJax and normalizes offline references. |
 | `guide`, `python` | Original generated site rooted at `index.html`. The static-doc recipe adds pinned offline MathJax, notices and link adaptations. Python API documentation only; no RobotPy workload. |
 | `extensions` | Exact upstream VSIXs at the paths in the extension lock. The normalizer applies the reviewed manager integration and checks the resulting inventory. |
-| `compiler` | Original opensdk archive and notices selected by the toolchain lock. Optional `sources` supplies the separately pinned replacement debugger tree required by `v2027-1-gdb2`. No legacy toolchain import is used. |
+| `compiler` | Original opensdk archive and notices selected by the toolchain lock. Linux declares `debugger_source`, pinning the checkout build recipe and root license. CI builds and validates that recipe before the Linux full-catalog job; `--debugger-inputs` supplies the three output files, whose inventories must match `v2027-1-gdb2`. Optional `sources` can instead map an already published pinned debugger tree. No legacy toolchain import is used. |
 | `editor` | Direct Microsoft archive selected by the editor lock. No `sources`; the publication handoff contains its descriptor, not its bytes. |
 | `elastic`, `advantagescope` | Official archive and license selected by `upstream-lock.json` and the exact tag. No `sources`. |
 
@@ -105,15 +123,17 @@ transitives on the fly, or copy a developer's Gradle cache. Maven parents/BOMs,
 classifiers and Gradle plugin dependencies must be included in the reviewed input
 set. Identical shared Maven files use the existing shared-claim rules.
 
-Validate and build locally without production credentials:
+Validate and build locally without production credentials (on Linux first build
+the debugger as shown in [CONTRIBUTING](../CONTRIBUTING.md#build-the-full-first-release-catalog)):
 
 ```sh
 python -m installer_tooling.coordinated_release matrix --manifest packaging/release.json
 python tools/prepare_coordinated_release.py --manifest packaging/release.json \
-  --work build/producer-release --cache build/producer-downloads --ifw .tools/ifw
+  --work build/producer-release --cache build/producer-downloads --ifw .tools/ifw \
+  --debugger-inputs build/gdb-release/payload
 ```
 
-The second command defaults to the host target and creates publisher handoffs,
+Omit `--debugger-inputs` on Windows/macOS. The second command defaults to the host target and creates publisher handoffs,
 a development bundle, bootstrap and separate local editor archive. Build the
 matching manager with `tools/build_client.py --source
 build/producer-release/registry-source.json` and the usual build options. Use

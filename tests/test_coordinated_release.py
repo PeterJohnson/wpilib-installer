@@ -60,6 +60,37 @@ class ProducerInputsTests(unittest.TestCase):
                 release.materialize([source], self.root / 'bad', self.cache, offline=True)
         self.assertFalse((self.root / 'bad').exists())
 
+    def test_selected_files_replace_runtime_without_overlay(self):
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            archive.writestr('jdk/bin/java.exe', b'java')
+            archive.writestr('jdk/bin/runtime.dll', b'old')
+        source = self.source(stream.getvalue(), format='archive', select=[
+            {'member':'jdk', 'destination':'jdk', 'files':['bin/java.exe']}])
+        replacement = self.source(b'new', format='file', destination='jdk/bin/runtime.dll')
+        tree = release.materialize([source, replacement], self.root/'selected', self.cache, offline=True)
+        self.assertEqual((tree/'jdk/bin/runtime.dll').read_bytes(), b'new')
+        for files in ([], ['missing'], ['bin/java.exe', 'bin/java.exe']):
+            source['select'][0]['files'] = files
+            with self.subTest(files=files), self.assertRaisesRegex(ValueError, 'unique files'):
+                release.materialize([source], self.root/'bad', self.cache, offline=True)
+
+    def test_explicit_redirect_exclusion_preserves_collision_rejection(self):
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            archive.writestr('site/page.html', b'page')
+            archive.writestr('site/Page.html', b'redirect')
+        source = self.source(stream.getvalue(), format='archive', select=[{'member':'site','destination':'.'}])
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            release.materialize([source], self.root/'bad', self.cache, offline=True)
+        source['exclude_members'] = ['site/Page.html']
+        tree = release.materialize([source], self.root/'selected', self.cache, offline=True)
+        self.assertEqual(list(inventory(tree)), ['page.html'])
+        for excluded in (['missing'], ['site/Page.html'] * 2, ['../escape']):
+            source['exclude_members'] = excluded
+            with self.subTest(excluded=excluded), self.assertRaises(ValueError):
+                release.materialize([source], self.root/'bad', self.cache, offline=True)
+
     def test_download_preserves_pinned_url_query(self):
         source = self.source(b'original', format='file', destination='file')
         cached = self.cache / source['sha256']
@@ -158,6 +189,33 @@ class CoordinatedPlanTests(unittest.TestCase):
             release.matrix(self.root,'release.json',tag='v2027.1.2')
         with self.assertRaises(FileNotFoundError):
             release.matrix(self.root,'release.json',tag='v2027.1.1')
+
+    def test_checked_in_producer_release_and_debugger_pins(self):
+        manifest, catalog = release.definition(REPO, 'packaging/release.json')
+        self.assertTrue(release.matrix(REPO, 'packaging/release.json')['debugger'])
+        source = copy.deepcopy(manifest['targets']['linux-x64']['recipes']['compiler']['debugger_source'])
+        source['files']['build.sh'] = '0' * 64
+        with self.assertRaisesRegex(ValueError, 'differs from release manifest'):
+            release.debugger_source(REPO, source)
+        with self.assertRaisesRegex(ValueError, 'Supply --debugger-inputs'):
+            release.prepare(REPO, 'packaging/release.json', 'linux-x64', self.root/'missing', self.root/'cache')
+        self.assertFalse((self.root/'missing').exists())
+        from installer_tooling import cpp_packages, extension_packages, static_documentation
+        for target, selected in manifest['targets'].items():
+            packages = []
+            for family, module in (('sdk', sdk_packages), ('cpp', cpp_packages), ('extensions', extension_packages)):
+                recipe = selected['recipes'][family]
+                definition = module.release_definition(REPO/recipe['lock'], recipe['release'], target)[1]
+                packages.extend(definition.get('packages', [definition.get('package')]))
+            guide = selected['recipes']['guide']
+            packages.append(static_documentation.release_definition(REPO/guide['lock'], guide['release'], 'guide')[1])
+            for package in packages:
+                self.assertEqual(catalog['versions'][target][package['id']], package['version'])
+                for dependency, constraint in package['dependencies'].items():
+                    self.assertEqual(catalog['versions'][target][dependency], constraint['exact'])
+            jdk = next(p for p in packages if p['id']=='org.wpilib.jdk')
+            if target == 'linux-x64':
+                self.assertEqual(sum(r['type']=='symlink' for r in jdk['files'].values()), 205)
 
     def test_publication_requires_matching_dual_endpoints_and_bootstrap(self):
         atomic_json(self.root/'source.json',{'target':'linux-x64','season':'2027','channel':'stable'})

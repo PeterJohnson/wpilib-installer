@@ -382,11 +382,12 @@ network-isolated fresh/profile/baseline/upgrade/no-downgrade acceptance. Focused
 input/composition/publication contracts and workflow lint also passed (the linter
 does not yet recognize GitHub's existing `concurrency.queue` field).
 
-These workflows remain local and have not run on Windows/macOS CI. The first
-complete direct-producer manifest is still a release-preparation gate: the
-checked-in examples deliberately leave missing producer download pins unset. Main
-continues to build the historical alpha-8 acceptance baseline until that manifest
-is committed; tag publication never imports a legacy installer. Production
+These workflows remain local and have not run on Windows/macOS CI. The checked-in
+alpha-8 producer manifest now supplies the direct inputs; main no longer falls
+back to the historical installer. Linux retains real JDK license links with
+versioned dependency updates, and the guide is a separately versioned current
+snapshot. Read the Docs snapshot retention remains necessary for durable
+cold-cache builds because its source URLs are mutable. Production
 configuration, keys, identical live-endpoint publication and authority activation
 remain open. See [coordinated releases](../deployment/coordinated-releases.md).
 

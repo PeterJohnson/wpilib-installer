@@ -11,18 +11,18 @@ from .payload import inventory, link_destination
 from .macos_metadata import archive_attributes
 
 
-def extract(archive, destination):
+def extract(archive, destination, *, exclude_members=()):
     destination = Path(destination)
     if destination.exists():
         raise ValueError('Release extraction needs a fresh directory')
     try:
-        return _extract(archive, destination)
+        return _extract(archive, destination, exclude_members=exclude_members)
     except Exception:
         shutil.rmtree(destination, ignore_errors=True)
         raise
 
 
-def _extract(archive, destination):
+def _extract(archive, destination, *, exclude_members=()):
     destination = Path(destination)
     if destination.exists():
         raise ValueError('Release extraction needs a fresh directory')
@@ -58,9 +58,18 @@ def _extract(archive, destination):
             if kind == 'link':
                 link_destination(name, target)
             entries.append((name, kind, mode, target, member))
+        excluded = set(exclude_members)
+        if len(excluded) != len(exclude_members):
+            raise ValueError('Duplicate excluded release archive member')
+        for name in excluded:
+            safe_path(name)
+        if not excluded <= {name for name, kind, *_ in entries if kind == 'file'}:
+            raise ValueError('Excluded archive members must be existing regular files')
         filtered = []
         for item in entries:
             name, kind, _, _, member = item
+            if name in excluded:
+                continue
             path = PurePosixPath(name)
             counterpart = (path.parent / path.name[2:]).as_posix() if path.name.startswith('._') else None
             if counterpart in attributes:

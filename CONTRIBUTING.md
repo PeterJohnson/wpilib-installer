@@ -218,9 +218,10 @@ right-to-left or locale-formatting acceptance.
 
 ## Build the full first-release catalog
 
-After prerequisite setup, use `tools/prepare_first_release.py` to assemble all 24
-components from the pinned alpha-8 inputs, including Java/C++, tools, editor and
-Python API docs. RobotPy is excluded. This downloads and packages the real payloads
+After prerequisite setup, use `tools/prepare_coordinated_release.py` with
+`packaging/release.json` to assemble all 24 components from direct producer inputs,
+including Java/C++, tools, editor and Python API docs. The SDK baseline is alpha 8;
+the guide is a separately pinned snapshot. RobotPy is excluded. This downloads and packages the real payloads
 and needs substantially more disk space and time than the synthetic fixture.
 Build on the target host; leave `--target` unset to select it automatically.
 
@@ -230,13 +231,13 @@ fresh work/output directories:
 ```sh
 docker build -t wpilib-gdb-builder:22.04 packaging/toolchains/linux-gdb
 python -m installer_tooling.gdb_rebuild --work build/gdb-build --output build/gdb-release --jobs 4
-python tools/prepare_first_release.py --work build/first-release-input --debugger-inputs build/gdb-release/payload
+python tools/prepare_coordinated_release.py --manifest packaging/release.json --work build/first-release-input --cache build/upstream-cache --debugger-inputs build/gdb-release/payload
 ```
 
 On Windows or macOS, prepare the catalog without that Linux-only input:
 
 ```sh
-python tools/prepare_first_release.py --work build/first-release-input
+python tools/prepare_coordinated_release.py --manifest packaging/release.json --work build/first-release-input --cache build/upstream-cache
 ```
 
 Then build the matching native application on any supported host:
@@ -512,7 +513,7 @@ for client-only edits or prose-only root documentation changes.
 | `desktop-real.yml` | Pinned real dashboard bundles plus fresh Ubuntu 24.04/26.04 Desktop offline installation, upgrades, and cache maintenance. |
 | `desktop-acceptance.yml` | Reusable/manual Desktop VM harness; can retest an existing `ubuntu-desktop-test-input` artifact. |
 | `dashboard-releases.yml` | Native exact-package publication checks for real dashboard recipes on all four targets. |
-| `coordinated-release.yml` | Main-merge development manager/offline-bundle builds; installer tag publication after all four native gates. Uses direct pinned producer inputs once `packaging/release.json` is reviewed; until then main explicitly builds the historical alpha-8 baseline, and tag publication fails closed. |
+| `coordinated-release.yml` | Main-merge development manager/offline-bundle builds; installer tag publication after all four native gates. Uses the checked-in `packaging/release.json` direct producer pins and the source-built Linux debugger; missing inputs fail closed without legacy import. |
 | `elastic-release.yml`, `advantagescope-release.yml` / `dashboard-publish.yml` | Manual independent release preparation and four-platform native offline acceptance of the exact handoff. External publication requires dispatch at a tag with explicit `publish=true`. |
 | `client-offline.yml`, `client-online.yml` | Explicit extended native suites retained for fixture and real-package regression work. |
 | Publisher/registry renewal and offline-bundle workflows | Deployment automation, requiring reviewed configuration and appropriate signing/storage secrets. |
