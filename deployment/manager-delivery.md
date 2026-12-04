@@ -10,7 +10,8 @@ The public repository lives beneath the approved `installer/` endpoints, with
 matching relative paths on R2 and Artifactory. This feed does not change the
 approved package catalog or its archival authorization.
 
-`client-publish.yml` is a protected reusable workflow. The trusted caller supplies
+`client-publish.yml` is a protected reusable workflow. The coordinated tag workflow calls it after every production manager passes
+exact-binary native acceptance. The trusted caller supplies
 an immutable tooling SHA, a reviewed publication configuration, and a same-run
 artifact containing:
 
@@ -24,8 +25,10 @@ artifact containing:
 - `acceptance.json`, with passing named native checks, target and exact public
   executable SHA-256, produced by the acceptance job for that delivered binary.
 
-The configuration explicitly selects the release version, monotonically
-increasing sequence, and reviewed build source SHA. The publisher verifies the
+The configuration explicitly selects the release version and monotonically
+increasing sequence. The protected caller supplies its immutable build SHA through
+`--source-revision`; an optional configured SHA must match it. This avoids a
+self-referential commit hash in a checked-in release configuration. The publisher verifies the
 archive layout and executable, bootstrap equality, clean build identity, bound
 provenance/SBOM hashes and exact native acceptance before signing discovery
 metadata. Ad-hoc macOS builds are rejected. Windows metadata explicitly records

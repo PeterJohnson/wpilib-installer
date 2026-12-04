@@ -80,7 +80,7 @@ The check loads both entry points and a real C++ equation page through `file://`
 and requires MathJax-generated equation elements in the resulting DOM. Browser
 packages are test infrastructure only. No server is required to read the pages.
 
-The [real SDK workflow](../../.github/workflows/sdk-packages.yml) composes both
+The [real SDK workflow](../../.github/workflows/package-validation.yml) composes both
 packages with the core SDK and native tools on Linux, Windows and both macOS
 architectures. Its disposable registry includes an independent documentation
 profile. Acceptance installs that profile without a JDK or SDK, checks both entry

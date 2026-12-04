@@ -1,0 +1,47 @@
+name: Prepare macOS production signing
+description: Import the established WPILib Apple credentials on a protected native runner.
+inputs:
+  APPLE_CERTIFICATE_DATA:
+    description: APPLE_CERTIFICATE_DATA
+    required: true
+  APPLE_CERTIFICATE_PASSWORD:
+    description: APPLE_CERTIFICATE_PASSWORD
+    required: true
+  APPLE_KEYCHAIN_PASSWORD:
+    description: APPLE_KEYCHAIN_PASSWORD
+    required: true
+  APPLE_NOTARIZATION_API_KEY_BASE64:
+    description: APPLE_NOTARIZATION_API_KEY_BASE64
+    required: true
+  APPLE_NOTARIZATION_API_KEY_ID:
+    description: APPLE_NOTARIZATION_API_KEY_ID
+    required: true
+  APPLE_NOTARIZATION_API_ISSUER_ID:
+    description: APPLE_NOTARIZATION_API_ISSUER_ID
+    required: true
+runs:
+  using: composite
+  steps:
+  - name: Import Developer ID certificate
+    uses: wpilibsuite/import-signing-certificate@v3
+    with:
+      certificate-data: ${{ inputs.APPLE_CERTIFICATE_DATA }}
+      certificate-passphrase: ${{ inputs.APPLE_CERTIFICATE_PASSWORD }}
+      keychain-password: ${{ inputs.APPLE_KEYCHAIN_PASSWORD }}
+  - run: security set-keychain-settings -lut 9000
+    shell: bash
+  - name: Store notarization credentials
+    env:
+      APPLE_NOTARIZATION_API_KEY_BASE64: ${{ inputs.APPLE_NOTARIZATION_API_KEY_BASE64 }}
+      APPLE_NOTARIZATION_API_KEY_ID: ${{ inputs.APPLE_NOTARIZATION_API_KEY_ID }}
+      APPLE_NOTARIZATION_API_ISSUER_ID: ${{ inputs.APPLE_NOTARIZATION_API_ISSUER_ID }}
+    run: |
+      for name in APPLE_NOTARIZATION_API_KEY_BASE64 APPLE_NOTARIZATION_API_KEY_ID APPLE_NOTARIZATION_API_ISSUER_ID; do
+        [[ -n "${!name}" ]] || { echo "::error::$name secret is not set"; exit 1; }
+      done
+      key_path="$RUNNER_TEMP/wpilib-notarization.p8"
+      trap 'rm -f "$key_path"' EXIT
+      (umask 077 && printf '%s' "$APPLE_NOTARIZATION_API_KEY_BASE64" | base64 --decode > "$key_path")
+      xcrun notarytool store-credentials wpilib-notarization --key "$key_path" \
+        --key-id "$APPLE_NOTARIZATION_API_KEY_ID" --issuer "$APPLE_NOTARIZATION_API_ISSUER_ID"
+    shell: bash

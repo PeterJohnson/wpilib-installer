@@ -15,8 +15,8 @@ Those projects do not become separate installer feeds.
 | Trigger | Build and acceptance | External publication |
 | --- | --- | --- |
 | Push/merge to `main` | Four native targets; matching development manager and offline bundle uploaded as GitHub artifacts | None |
-| Manual `coordinated-release.yml` | Same preparation and native gates, using the selected checked-in manifest | None |
-| Push an installer `v*` tag | Same preparation and all four native gates; tag must equal the composition's `release` | Complete publisher snapshots, using protected publisher environments |
+| Manual `coordinated-release.yml` | Selected platform(s), producer manifest or explicit historical regression; optional debugger reuse | None |
+| Push an installer `v*` tag | Same preparation and all four native gates; tag must equal the composition's `release` | Registry, publisher snapshots, offline bundles and accepted production managers, through separate protected environments |
 | Manual `elastic-release.yml` or `advantagescope-release.yml` | Selected pinned release and older baseline on all four native targets | Only when dispatched at a repository tag with `publish=true` |
 
 The workflow uses the tooling from the same immutable installer commit. No Python
@@ -38,7 +38,7 @@ manifest and lock hashes; executable modes and symlinks survive the tar transfer
 The checked-in `packaging/release.json` builds the alpha-8 SDK baseline directly
 from Maven/Gradle plugin artifacts, original Gradle and Temurin archives, VSIXs,
 tool archives and documentation sites. Main has no historical-import fallback;
-missing or changed inputs fail the build. `first-release.yml` remains available
+missing or changed inputs fail the build. `coordinated-release.yml` with `historical=true` remains available
 for explicitly requested historical acceptance.
 
 Two corrections have separately allocated internal package versions. Linux
@@ -206,10 +206,16 @@ fails safely and needs a newly reviewed number. GitHub cannot atomically advance
 36 independent publisher feeds: a failure may leave some feeds published, so
 preserve each job's report/generation and complete recovery before activation.
 
-Publishing packages does not automatically publish a production manager or
-activate a new offline download. The existing registry authority, manager
-signing/publication and offline-bundle acceptance/publication workflows remain
-separate gates. The downloadable main-build manager/bundle have development
-trust. Production macOS manager signing/notarization uses the established Apple
-secrets; Windows Authenticode remains deferred. No production secrets or release
-hardware acceptance are bypassed by these workflows.
+A coordinated tag now calls the production gates in order: registry authorization,
+all publisher feeds, accepted offline bundles, production manager build/signing,
+exact final-binary full-catalog acceptance, and manager publication. All manager
+platforms must pass before any manager feed advances. Main and manual builds keep
+disposable development trust and do not publish externally. Independent dashboard
+releases advance only their publisher; the separately enabled bundle assembler can
+then refresh offline media.
+
+Use [production provisioning](production-setup.md) to create persistent authorities
+and reviewed destination configurations before the first tag. The old installer's
+Apple/Cloudflare/Artifactory secrets are reused; they do not replace the new TUF and
+archival keys. Production macOS signing/notarization happens before acceptance.
+Windows Authenticode and manual hardware acceptance remain deferred/outside CI.

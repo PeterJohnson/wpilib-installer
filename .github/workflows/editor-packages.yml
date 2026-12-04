@@ -1,87 +1,10 @@
 name: Real editor packaging and native client lifecycle
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       platform:
-        description: Native editor target (all for the complete matrix)
-        type: choice
+        type: string
         default: all
-        options: [all, ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
-  push:
-    branches: [main]
-    paths:
-      - 'packaging/editor/**'
-      - 'packaging/wpilib-editor-lock.json'
-      - 'tooling/installer_tooling/editor_packages.py'
-      - 'tooling/installer_tooling/external_assets.py'
-      - 'tooling/installer_tooling/data_archives.py'
-      - 'tooling/installer_tooling/release_archive.py'
-      - 'tooling/installer_tooling/payload.py'
-      - 'tooling/installer_tooling/repository.py'
-      - 'tooling/installer_tooling/offline_acceptance.py'
-      - 'tooling/installer_tooling/package_validation.py'
-      - '.gitattributes'
-      - 'tests/test_editor_packages.py'
-      - 'tests/test_editor_startup.py'
-      - 'tools/check_editor_recipe.py'
-      - 'tools/check_editor_client.py'
-      - 'tools/check_editor_startup.py'
-      - 'tools/linux_sandbox_probe.py'
-      - 'tools/check_tool_windows.py'
-      - 'tools/native_process.py'
-      - 'tooling/installer_tooling/macos_ci_firewall.py'
-      - 'tests/test_macos_ci_firewall.py'
-      - 'tools/containers/editor-runtime.Dockerfile*'
-      - 'client/**'
-      - '!client/app/**/*.cs'
-      - '!client/README.md'
-      - 'tools/build_client.py'
-      - '.github/actions/cache-build-tools/**'
-      - '.github/actions/build-client-images/**'
-      - '.github/containers/**'
-      - 'tools/bootstrap_ifw.py'
-      - 'tools/ifw-lock.json'
-      - '.github/actions/package-editor/**'
-      - '.github/workflows/editor-packages.yml'
-  pull_request:
-    paths:
-      - 'packaging/editor/**'
-      - 'packaging/wpilib-editor-lock.json'
-      - 'tooling/installer_tooling/editor_packages.py'
-      - 'tooling/installer_tooling/external_assets.py'
-      - 'tooling/installer_tooling/data_archives.py'
-      - 'tooling/installer_tooling/release_archive.py'
-      - 'tooling/installer_tooling/payload.py'
-      - 'tooling/installer_tooling/repository.py'
-      - 'tooling/installer_tooling/offline_acceptance.py'
-      - 'tooling/installer_tooling/package_validation.py'
-      - '.gitattributes'
-      - 'tests/test_editor_packages.py'
-      - 'tests/test_editor_startup.py'
-      - 'tools/check_editor_recipe.py'
-      - 'tools/check_editor_client.py'
-      - 'tools/check_editor_startup.py'
-      - 'tools/linux_sandbox_probe.py'
-      - 'tools/check_tool_windows.py'
-      - 'tools/native_process.py'
-      - 'tooling/installer_tooling/macos_ci_firewall.py'
-      - 'tests/test_macos_ci_firewall.py'
-      - 'tools/containers/editor-runtime.Dockerfile*'
-      - 'client/**'
-      - '!client/app/**/*.cs'
-      - '!client/README.md'
-      - 'tools/build_client.py'
-      - '.github/actions/cache-build-tools/**'
-      - '.github/actions/build-client-images/**'
-      - '.github/containers/**'
-      - 'tools/bootstrap_ifw.py'
-      - 'tools/ifw-lock.json'
-      - '.github/actions/package-editor/**'
-      - '.github/workflows/editor-packages.yml'
-# Manual acceptance runs are independent; only superseded automatic checks cancel.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:
@@ -89,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15-intel","macos-15"]') }}
+        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2025","macos-15-intel","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

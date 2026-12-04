@@ -245,13 +245,12 @@ Intel/ARM applications, embedded runtime and retained maintenance under code-sig
 and download-quarantine checks. Final artifact hashes and replicated bytes must be
 captured after signing, notarization/stapling and final packaging. The supplied
 secret convention is settled. The reusable
-[`client-macos-release.yml`](../.github/workflows/client-macos-release.yml) now
-implements that handoff under the `client-release` environment, requiring a pinned
-tooling SHA, a reviewed target-specific production bootstrap, and an explicit
-numeric bundle version. It produces a signed ZIP and public evidence; it does not
-publish a new client or authorize self-update. Feed its final ZIP unchanged into
-the reviewed replicated release generation once client-delivery authorization is
-configured.
+[`manager-release.yml`](../.github/workflows/manager-release.yml) implements that
+handoff under `client-release`, using the reviewed production bootstrap and explicit
+numeric bundle version. The coordinated tag workflow tests its final signed ZIP
+against the authenticated production bundle before calling `client-publish.yml`.
+The shared credential-import action uses the existing `APPLE_*` secret names.
+See [initial provisioning](production-setup.md) for independent feed signing keys.
 
 The build signs the private Qt worker (with its JIT entitlement), wraps the native
 private application and libraries in their own app bundle, and signs the outer

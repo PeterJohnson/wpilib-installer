@@ -1,0 +1,249 @@
+import json
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from installer_tooling.common import atomic_json
+from installer_tooling.production_setup import provision
+from installer_tooling.production_release import (
+    plan,
+    prepare_fixture,
+    validate_resume_run,
+)
+from tools.ci_package_plan import select
+from tools.ci_release_plan import select as release_selection
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+class ProductionSetupTests(unittest.TestCase):
+    def test_public_configuration_separates_authorities_and_matches_all_targets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            output = work / 'provisioned'
+            public = provision(
+                REPO,
+                'packaging/release.json',
+                output,
+                r2_endpoint='https://account.r2.cloudflarestorage.com',
+                staging_repository='installer-staging',
+                bundle_version='2027.0.8',
+            )
+            secrets = json.loads((output / 'private/secrets.json').read_text())
+            self.assertEqual(
+                len(secrets), 44
+            )  # 9 publishers x 4, registry x 4, manager x 3, bundle x 1.
+            self.assertFalse(any(row['name'].endswith('ROOT_KEY') for row in secrets))
+            self.assertFalse(list(public.rglob('*.pem')))
+            for item in secrets:
+                self.assertTrue((output / item['file']).is_file())
+                if os.name != 'nt':
+                    self.assertEqual(
+                        (output / item['file']).stat().st_mode & 0o777, 0o600
+                    )
+            # Validate public configuration in a checkout without changing tracked files.
+            shutil.copytree(REPO / 'packaging', public / 'packaging')
+            shutil.copyfile(REPO / 'LICENSE.md', public / 'LICENSE.md')
+            approved = plan(
+                public, 'deployment/production-release.json', 'packaging/release.json'
+            )
+            self.assertEqual(len(approved['matrix']['include']), 4)
+            sources = [
+                json.loads((public / row['source']).read_text())
+                for row in approved['matrix']['include']
+            ]
+            self.assertTrue(all(source['channel'] == 'alpha' for source in sources))
+            for source in sources:
+                self.assertFalse(
+                    set(source['tuf']['root']['signed']['keys'])
+                    & set(source['client_updates']['root']['signed']['keys'])
+                )
+            with self.assertRaises(FileExistsError):
+                provision(
+                    REPO,
+                    'packaging/release.json',
+                    output,
+                    r2_endpoint='https://account.r2.cloudflarestorage.com',
+                    staging_repository='installer-staging',
+                    bundle_version='2027.0.8',
+                )
+            row = approved['matrix']['include'][0]
+            path = public / row['manager_config']
+            config = json.loads(path.read_text())
+            config['replica_storage']['public_url'] = config['replica_storage'][
+                'public_url'
+            ].replace('/alpha/', '/stable/')
+            atomic_json(path, config)
+            with self.assertRaisesRegex(ValueError, 'destinations'):
+                plan(
+                    public,
+                    'deployment/production-release.json',
+                    'packaging/release.json',
+                )
+
+    def test_invalid_setup_does_not_create_keys(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'invalid'
+            with self.assertRaisesRegex(ValueError, 'distinct'):
+                provision(
+                    REPO,
+                    'packaging/release.json',
+                    output,
+                    r2_endpoint='https://account.r2.cloudflarestorage.com',
+                    staging_repository='installer',
+                    bundle_version='2027.0.8',
+                )
+            self.assertFalse(output.exists())
+
+
+class PackageSelectionTests(unittest.TestCase):
+    def test_path_ownership_and_explicit_selection(self):
+        ownership = json.loads((REPO / '.github/package-checks.json').read_text())
+        self.assertFalse(any(select(ownership, ['README.md']).values()))
+        self.assertFalse(select(ownership, ['client/app/Program.cs'])['sdk'])
+        self.assertTrue(select(ownership, ['client/core/Request.cs'])['sdk'])
+        self.assertTrue(select(ownership, ['tools/check_editor_client.py'])['editor'])
+        self.assertTrue(
+            all(select(ownership, ['.github/package-checks.json']).values())
+        )
+        self.assertEqual(
+            select(ownership, [], 'editor'),
+            {'sdk': False, 'editor': True, 'dashboards': False},
+        )
+        with self.assertRaises(ValueError):
+            select(ownership, [], 'unknown')
+
+    def test_native_release_selection_does_not_publish_partial_or_historical_runs(self):
+        with patch(
+            'tools.ci_release_plan.matrix',
+            return_value={
+                'build': {
+                    'include': [
+                        {'target': 'linux-x64', 'runner': 'ubuntu-24.04'},
+                        {'target': 'macos-arm64', 'runner': 'macos-15'},
+                    ]
+                },
+                'debugger': True,
+            },
+        ):
+            selected = release_selection('manifest', 'macos-15', False)
+            self.assertFalse(selected['linux'])
+            self.assertFalse(selected['debugger'])
+            self.assertEqual(len(selected['build']['include']), 1)
+        with self.assertRaisesRegex(ValueError, 'Historical'):
+            release_selection('manifest', 'all', True, 'v1.0.0')
+
+
+class ProductionAcceptanceTests(unittest.TestCase):
+    def test_resume_rejects_other_code_forks_and_untrusted_events(self):
+        run = {
+            'repository': {'full_name': 'wpilibsuite/wpilib-installer'},
+            'head_repository': {'full_name': 'wpilibsuite/wpilib-installer'},
+            'head_sha': 'a' * 40,
+            'status': 'completed',
+            'event': 'push',
+            'path': '.github/workflows/coordinated-release.yml',
+        }
+        validate_resume_run(run, 'wpilibsuite/wpilib-installer', 'a' * 40)
+        for key, value in [
+            ('head_sha', 'b' * 40),
+            ('event', 'pull_request'),
+            ('status', 'in_progress'),
+            ('path', '.github/workflows/client.yml'),
+            ('head_repository', {'full_name': 'other/fork'}),
+        ]:
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, 'trusted publication'),
+            ):
+                validate_resume_run(
+                    {**run, key: value}, 'wpilibsuite/wpilib-installer', 'a' * 40
+                )
+
+    def test_fixture_rejects_changed_package_selection_before_editor_download(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = {
+                'target': 'linux-x64',
+                'season': '2027',
+                'channel': 'alpha',
+                'wpilib_year_folder': '2027_alpha7',
+            }
+            catalog = {
+                **source,
+                'publishers': {'distribution': ['org.wpilib.vscode']},
+                'versions': {'org.wpilib.vscode': '1.0.0'},
+            }
+            atomic_json(root / 'source.json', source)
+            atomic_json(root / 'catalog.json', catalog)
+            candidate = {
+                'current': {
+                    'publication': {
+                        'signed': {
+                            'components': [
+                                {
+                                    'publisher': 'distribution',
+                                    'id': 'org.wpilib.vscode',
+                                    'version': '2.0.0',
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+            with (
+                patch(
+                    'installer_tooling.production_release.load_candidate',
+                    return_value=candidate,
+                ),
+                patch('installer_tooling.production_release.acquire') as download,
+            ):
+                with self.assertRaisesRegex(ValueError, 'accepted release catalog'):
+                    prepare_fixture(
+                        root / 'source.json',
+                        root,
+                        root / 'catalog.json',
+                        root / 'output',
+                        root / 'cache',
+                    )
+                download.assert_not_called()
+                self.assertFalse((root / 'output').exists())
+            publication = candidate['current']['publication']['signed']
+            publication['components'][0]['version'] = '1.0.0'
+            publication['id'] = 'accepted-bundle'
+            editor_bytes = b'cached upstream editor'
+            editor_hash = hashlib.sha256(editor_bytes).hexdigest()
+            publication['external_downloads'] = [
+                {
+                    'package': 'org.wpilib.vscode',
+                    'publisher': 'distribution',
+                    'url': 'https://upstream.example.org/editor.zip',
+                    'download_name': 'editor.zip',
+                    'size': len(editor_bytes),
+                    'sha256': editor_hash,
+                }
+            ]
+            (root / 'cache').mkdir()
+            (root / 'cache' / editor_hash).write_bytes(editor_bytes)
+            (root / 'current').mkdir()
+            (root / 'current/accepted-bundle.zip').write_bytes(
+                b'previously verified bundle'
+            )
+            with patch(
+                'installer_tooling.production_release.load_candidate',
+                return_value=candidate,
+            ):
+                output = prepare_fixture(
+                    root / 'source.json',
+                    root,
+                    root / 'catalog.json',
+                    root / 'output',
+                    root / 'cache',
+                )
+            self.assertEqual((output / 'editor.zip').read_bytes(), editor_bytes)
+            manifest = json.loads((output / 'acceptance-input.json').read_text())
+            self.assertEqual(manifest['bundle'], 'accepted-bundle.zip')

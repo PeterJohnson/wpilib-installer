@@ -1,0 +1,119 @@
+name: Package validation
+on:
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - 'tooling/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'client/**'
+      - '!client/app/**/*.cs'
+      - '!client/README.md'
+      - '.github/**'
+      - 'pyproject.toml'
+      - '.gitattributes'
+  workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        default: all
+        options: [all, sdk, editor, dashboards]
+      platform:
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+      preflight_only:
+        description: SDK prerequisite checks only
+        type: boolean
+        default: false
+      network_diagnostic:
+        description: SDK Windows diagnostic with networking; never acceptance
+        type: boolean
+        default: false
+      debugger_run:
+        description: Reuse an accepted linux-gdb-candidate artifact
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      suite:
+        type: string
+        default: auto
+      platform:
+        type: string
+        default: all
+      base:
+        type: string
+        default: ''
+      debugger_run:
+        type: string
+        default: ''
+      preflight_only:
+        type: boolean
+        default: false
+      network_diagnostic:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: package-validation-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      sdk: ${{ steps.plan.outputs.sdk }}
+      editor: ${{ steps.plan.outputs.editor }}
+      dashboards: ${{ steps.plan.outputs.dashboards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        env:
+          SUITE: ${{ inputs.suite || 'auto' }}
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        run: python tools/ci_package_plan.py --suite "$SUITE" --base "$BASE"
+  debugger:
+    needs: plan
+    if: needs.plan.outputs.sdk == 'true' && !inputs.preflight_only && !inputs.debugger_run && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04')
+    uses: ./.github/workflows/linux-debugger.yml
+  sdk-linux:
+    needs: [plan, debugger]
+    if: always() && !cancelled() && needs.plan.outputs.sdk == 'true' && (needs.debugger.result == 'success' || needs.debugger.result == 'skipped') && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04')
+    uses: ./.github/workflows/sdk-native.yml
+    with:
+      runner: ubuntu-24.04
+      debugger_run: ${{ inputs.debugger_run }}
+      preflight_only: ${{ inputs.preflight_only == true }}
+      network_diagnostic: ${{ inputs.network_diagnostic == true }}
+  sdk:
+    needs: plan
+    if: needs.plan.outputs.sdk == 'true' && inputs.platform != 'ubuntu-24.04'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["windows-2025","macos-15-intel","macos-15"]') }}
+    uses: ./.github/workflows/sdk-native.yml
+    with:
+      runner: ${{ matrix.runner }}
+      preflight_only: ${{ inputs.preflight_only == true }}
+      network_diagnostic: ${{ inputs.network_diagnostic == true }}
+  editor:
+    needs: plan
+    if: needs.plan.outputs.editor == 'true' && !inputs.preflight_only && !inputs.network_diagnostic
+    uses: ./.github/workflows/editor-packages.yml
+    with:
+      platform: ${{ inputs.platform || 'all' }}
+  dashboards:
+    needs: plan
+    if: needs.plan.outputs.dashboards == 'true' && !inputs.preflight_only && !inputs.network_diagnostic
+    uses: ./.github/workflows/dashboard-releases.yml
+    with:
+      platform: ${{ inputs.platform || 'all' }}

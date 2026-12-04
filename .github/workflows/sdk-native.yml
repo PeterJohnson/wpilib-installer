@@ -5,6 +5,10 @@ on:
       runner:
         type: string
         required: true
+      debugger_run:
+        description: Accepted debugger artifact run; empty uses this run
+        type: string
+        default: ''
       preflight_only:
         type: boolean
         default: false
@@ -13,6 +17,7 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
 jobs:
   native-sdk:
     runs-on: ${{ inputs.runner }}
@@ -129,6 +134,8 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: linux-gdb-candidate
+          run-id: ${{ inputs.debugger_run || github.run_id }}
+          github-token: ${{ github.token }}
           path: build/gdb-candidate
       - name: Extract the executable-preserving debugger handoff
         if: runner.os == 'Linux' && inputs.preflight_only != true

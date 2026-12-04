@@ -293,7 +293,7 @@ On macOS, `--macos-adhoc-signing` exercises the signed worker/private-app/launch
 layout without credentials; the native client matrix uses this mode. It preserves
 complete private bundles during extraction and verifies signatures after ZIP
 round trips and retained maintenance. This is not Developer ID or notarization
-acceptance. The protected `client-macos-release.yml` workflow uses the established
+acceptance. The protected `manager-release.yml` workflow uses the established
 `APPLE_*` secrets, requires an explicit bundle version, and notarizes/staples each
 app before embedding it. See [the signing handoff](deployment/ci-signing.md#platform-signing-policy).
 
@@ -304,7 +304,7 @@ xvfb-run -a python tools/check_client_offline.py --app build/client/download/wpi
 ```
 
 For a focused offline GUI/lifecycle checkpoint across all native targets, use
-`gh workflow run client-offline.yml -f fixtures_only=true -f platform=all`.
+`gh workflow run client.yml -f suite=offline -f fixtures_only=true -f platform=all`.
 This builds the current standalone application and runs fixture installation,
 upgrade, removal, empty-uninstall and retained-maintenance checks, without
 rebuilding real dashboard packages. The default extended run still includes real
@@ -507,45 +507,53 @@ Batch pushes at feature checkpoints, avoid duplicate dispatches for a SHA alread
 being tested, and continue independent implementation while CI runs. Report which
 checks passed and which are still pending; managed UI checks are not release evidence.
 
-The client/UI, editor, SDK, dashboard, Desktop-real and tooling workflows run on PRs and pushes to `main`,
-avoiding push-plus-PR duplicates for feature branches. Superseded automatic runs
-cancel within the same workflow/ref; manual acceptance dispatches remain independent.
-UI C# edits under `client/app/` select the lightweight UI workflow, while changes to
-core/launcher code, project dependencies and build inputs still select native gates.
-App event-handler/operation changes also need explicit native acceptance at the
-feature checkpoint. Publisher tooling has its own path filters and no longer runs
-for client-only edits or prose-only root documentation changes.
+The client, UI, Desktop-real and tooling checks run on matching PRs and main
+pushes. `package-validation.yml` owns package checks on PRs and explicit dispatches;
+on main the coordinated workflow calls it using the same path selection. It
+shares the already accepted Linux debugger artifact with the full-catalog build.
+Windows/macOS SDK jobs do not wait for a debugger within package validation.
+Manual runs can select one suite and platform. Matching manager/bundle artifacts
+must retain their trust bootstrap; binaries from different fixture authorities
+are not interchangeable merely because they share a source commit.
 
-| Workflow | Role |
+UI C# edits under `client/app/` select lightweight UI checks. Core/launcher and
+build-input changes select native gates. App operation changes still require
+explicit native acceptance at a coherent checkpoint. Main always builds the full
+offline release, including for documentation-only merges, as requested.
+
+| Entry point or reusable job | Role |
 | --- | --- |
-| `launcher-output.yml` | NativeAOT launcher forwarding, failed/disconnected output consumers and preserved child exit codes with a bounded synthetic child; no package rebuilds. |
-| `client-ui.yml` | Managed compilation, formatting, core contracts and Linux startup/minimum-size screenshots; no Qt fixture or NativeAOT publish. |
-| `client.yml` / `client-native.yml` | Four NativeAOT client builds and full synthetic acceptance; clean Desktop checks depend only on the Linux job. Manual runs can select one platform and omit Desktop VMs. |
-| `editor-packages.yml` | Real editor lifecycle on all four targets, with an optional single-platform dispatch. UI C# edits alone do not select it. |
-| `sdk-packages.yml` / `sdk-native.yml` | Real SDK/tools/docs acceptance. Only Linux waits for the Linux debugger artifact; Windows/macOS start independently. Supports single-runner and preflight-only dispatches. |
-| `linux-debugger.yml` | Reusable/manual debugger build. Automatic coverage comes through the SDK workflow, avoiding a second source build for the same push/PR. |
-| `tooling.yml` | Four-platform publishing/tooling regressions and native offline publication gates. Emits evidence, not an end-user Qt-only installer. |
-| `desktop-real.yml` | Pinned real dashboard bundles plus fresh Ubuntu 24.04/26.04 Desktop offline installation, upgrades, and cache maintenance. |
-| `desktop-acceptance.yml` | Reusable/manual Desktop VM harness; can retest an existing `ubuntu-desktop-test-input` artifact. |
-| `dashboard-releases.yml` | Native exact-package publication checks for real dashboard recipes on all four targets. |
-| `coordinated-release.yml` | Main-merge development manager/offline-bundle builds; installer tag publication after all four native gates. Uses the checked-in `packaging/release.json` direct producer pins and the source-built Linux debugger; missing inputs fail closed without legacy import. |
-| `elastic-release.yml`, `advantagescope-release.yml` / `dashboard-publish.yml` | Manual independent release preparation and four-platform native offline acceptance of the exact handoff. External publication requires dispatch at a tag with explicit `publish=true`. |
-| `client-offline.yml`, `client-online.yml` | Explicit extended native suites retained for fixture and real-package regression work. |
-| Publisher/registry renewal and offline-bundle workflows | Deployment automation, requiring reviewed configuration and appropriate signing/storage secrets. |
-| `client-publish.yml` | Protected authenticated manager release/renewal and identical replication, binding final build and acceptance hashes; see [delivery contract](deployment/manager-delivery.md). |
-| `client-macos-release.yml` | Protected reusable Developer ID/notarization build using the existing Apple secrets; emits final signed ZIPs and evidence for later authenticated replication. |
-| `first-release.yml` / `first-release-native.yml` | Combined 24-component acceptance, fixed roots, managed editor/tool discovery, seven native tool launches, generated offline projects, Java/C++ language services and retained maintenance on four native targets. Reused by coordinated builds; manual historical alpha-8 acceptance remains available. Uses disposable trust only. |
+| `client-ui.yml` | Managed compilation, formatting, contracts and minimum-size screenshots. |
+| `client.yml` / `client-native.yml` | Native fixture acceptance and Desktop/accessibility gates. Manual `suite=offline`, `online`, or `extended` selects the additional real-dashboard and destination checks. |
+| `launcher-output.yml`, `recovery-copy.yml` | Focused native launcher and recovery checks without SDK package rebuilds. Also selectable through `client.yml`. |
+| `package-validation.yml` | One entry point for SDK, editor and dashboard validation. Path selection preserves the previous ownership filters; `suite` and `platform` allow focused manual runs. |
+| `sdk-native.yml`, `editor-packages.yml`, `dashboard-releases.yml` | Reusable implementations of package-specific build/upgrade/lifecycle checks. They have no independent automatic triggers. SDK historical import checks remain intentional regression coverage. |
+| `linux-debugger.yml` | Build pinned debugger sources and verify Python-free relocation/debugging. Main builds it once and shares the handoff; manual runs may supply `debugger_run`. |
+| `tooling.yml` | Publishing/tooling contracts and native Qt gates; includes workflow and production-provisioning contracts. |
+| `ifw-notices.yml`, `windows-user-isolation.yml` | Focused provenance and Windows test-infrastructure probes, also selectable through tooling. |
+| `desktop-real.yml` / `desktop-acceptance.yml` | Real dashboard preparation and reusable clean Ubuntu Desktop VM acceptance. Existing matching application artifacts can be retested. |
+| `coordinated-release.yml` / `first-release-native.yml` | Main development manager/bundle builds and full-catalog acceptance. Tag publication requires every platform. Manual options include platform selection, debugger reuse, historical alpha-8 import and Windows network diagnosis. |
+| `elastic-release.yml`, `advantagescope-release.yml` / `dashboard-publish.yml` | Manual independent dashboard preparation/acceptance; publication requires a tag and explicit opt-in. |
+| `registry-renewal.yml`, `publisher-release.yml`, `offline-bundles.yml` | Ordered production registry/package/bundle publication, plus separately enabled operational schedules. |
+| `manager-release.yml` / `client-publish.yml` | Production-trust NativeAOT manager build, Developer ID/notarization on macOS, exact final-binary offline acceptance, then identical publication to both endpoints. Windows Authenticode remains deferred. |
+| `publication-maintenance.yml` | Daily publisher/manager renewal after enablement; manual frozen-generation recovery from a validated original run. Uses `publisher-renewal.yml` and `publication-resume.yml`. |
+
+See [production provisioning](deployment/production-setup.md) before tagging a
+production release. No production keys are required for main or manual development
+builds. The former `first-release.yml`, `sdk-packages.yml`, `client-offline.yml`,
+`client-online.yml`, and `client-macos-release.yml` entry points were consolidated.
+Update externally configured required-check names when adopting these workflows.
 
 Example dispatches:
 
 ```sh
 gh workflow run client.yml -f platform=all
 gh workflow run client.yml -f platform=ubuntu-24.04 -f desktop=false
-gh workflow run editor-packages.yml -f platform=macos-15
-gh workflow run sdk-packages.yml -f runner=macos-15 -f preflight_only=true
+gh workflow run package-validation.yml -f suite=editor -f platform=macos-15
+gh workflow run package-validation.yml -f suite=sdk -f platform=macos-15 -f preflight_only=true
 gh workflow run desktop-real.yml
 gh workflow run desktop-acceptance.yml -f application_run=RUN_ID -f release=all -f require_real=true
-gh workflow run first-release.yml -f platform=all -f debugger_run=SUCCESSFUL_SDK_RUN_ID
+gh workflow run coordinated-release.yml -f platform=all -f debugger_run=SUCCESSFUL_SDK_RUN_ID
 ```
 
 For a Windows runner-loss investigation only, the SDK and full-catalog workflows

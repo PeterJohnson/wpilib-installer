@@ -1,27 +1,10 @@
 name: Real dashboard releases
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'tooling/installer_tooling/**'
-      - 'tools/check_dashboard_releases.py'
-      - 'packaging/**'
-      - 'tests/test_payloads.py'
-      - '.github/workflows/dashboard-releases.yml'
-      - 'pyproject.toml'
-  pull_request:
-    paths:
-      - 'tooling/installer_tooling/**'
-      - 'tools/check_dashboard_releases.py'
-      - 'packaging/**'
-      - 'tests/test_payloads.py'
-      - '.github/workflows/dashboard-releases.yml'
-      - 'pyproject.toml'
-# Manual acceptance runs are independent; only superseded automatic checks cancel.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        default: all
 permissions:
   contents: read
 jobs:
@@ -29,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15-intel, macos-15]
+        os: ${{ fromJSON(inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2025","macos-15-intel","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

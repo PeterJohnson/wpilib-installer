@@ -9,10 +9,26 @@ on:
         description: Reviewed producer manifest (build and acceptance only)
         type: string
         default: packaging/release.json
+      platform:
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+      debugger_run:
+        description: Optional accepted debugger artifact run
+        type: string
+        default: ''
+      historical:
+        description: Historical alpha-8 installer-import regression instead of producer inputs
+        type: boolean
+        default: false
+      network_diagnostic:
+        description: Windows-only diagnosis with networking; never release acceptance
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
-# Never cancel a release in the middle of advancing its publisher feeds.
+# A release may have already advanced some public feeds. Never auto-cancel it.
 concurrency:
   group: coordinated-release-${{ github.run_id }}
   cancel-in-progress: false
@@ -23,7 +39,13 @@ jobs:
       build_matrix: ${{ steps.plan.outputs.build_matrix }}
       publish_matrix: ${{ steps.plan.outputs.publish_matrix }}
       manifest: ${{ steps.plan.outputs.manifest }}
+      linux: ${{ steps.plan.outputs.linux }}
+      nonlinux: ${{ steps.plan.outputs.nonlinux }}
       debugger: ${{ steps.plan.outputs.debugger }}
+      production: ${{ steps.plan.outputs.production }}
+      production_matrix: ${{ steps.plan.outputs.production_matrix }}
+      initialize: ${{ steps.plan.outputs.initialize }}
+      bundle_version: ${{ steps.plan.outputs.bundle_version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,36 +57,30 @@ jobs:
       - id: plan
         env:
           MANIFEST: ${{ inputs.manifest || 'packaging/release.json' }}
+          PLATFORM: ${{ inputs.platform || 'all' }}
+          HISTORICAL: ${{ inputs.historical }}
+          NETWORK_DIAGNOSTIC: ${{ inputs.network_diagnostic }}
+          EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-        run: |
-          python - <<'PYTHON'
-          import json, os
-          from installer_tooling.coordinated_release import matrix
-          manifest = os.environ['MANIFEST']
-          plan = matrix('.', manifest, tag=os.environ['REF_NAME'] if os.environ['REF_TYPE'] == 'tag' else None)
-          plan['build']['include'] = [item for item in plan['build']['include'] if item['target'] != 'linux-x64']
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              print('manifest=' + manifest, file=output)
-              print('debugger=' + str(plan['debugger']).lower(), file=output)
-              print('build_matrix=' + json.dumps(plan['build']), file=output)
-              print('publish_matrix=' + json.dumps(plan['publish']), file=output)
-          PYTHON
+        run: python tools/ci_release_plan.py
   debugger:
     needs: plan
-    if: needs.plan.outputs.debugger == 'true'
+    if: needs.plan.outputs.debugger == 'true' && !inputs.debugger_run
     uses: ./.github/workflows/linux-debugger.yml
   linux:
     needs: [plan, debugger]
-    if: always() && !cancelled() && needs.plan.result == 'success' && (needs.debugger.result == 'success' || needs.debugger.result == 'skipped')
+    if: always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.linux == 'true' && (needs.debugger.result == 'success' || needs.debugger.result == 'skipped')
     uses: ./.github/workflows/first-release-native.yml
     with:
       runner: ubuntu-24.04
       target: linux-x64
       release_manifest: ${{ needs.plan.outputs.manifest }}
       debugger_required: ${{ needs.plan.outputs.debugger == 'true' }}
+      debugger_run: ${{ inputs.debugger_run }}
   build:
     needs: plan
+    if: needs.plan.outputs.nonlinux == 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.build_matrix) }}
@@ -73,11 +89,27 @@ jobs:
       runner: ${{ matrix.runner }}
       target: ${{ matrix.target }}
       release_manifest: ${{ needs.plan.outputs.manifest }}
+      network_diagnostic: ${{ inputs.network_diagnostic == true }}
+  packages:
+    needs: [plan, debugger]
+    if: always() && !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' && (needs.debugger.result == 'success' || needs.debugger.result == 'skipped')
+    uses: ./.github/workflows/package-validation.yml
+    with:
+      base: ${{ github.event.before }}
+      suite: ${{ github.ref_type == 'tag' && 'all' || 'auto' }}
+      debugger_run: ${{ needs.plan.outputs.debugger == 'true' && format('{0}', github.run_id) || '' }}
+  registry:
+    needs: [plan, linux, build, packages]
+    if: needs.plan.outputs.production == 'true' && github.repository == 'wpilibsuite/wpilib-installer'
+    uses: ./.github/workflows/registry-renewal.yml
+    with:
+      coordinated: true
+      mode: apply
+      initialize: ${{ needs.plan.outputs.initialize == 'true' }}
+    secrets: inherit
   publish:
-    needs: [plan, linux, build]
-    # Main merges and manual builds only upload development artifacts.
-    # Production package publication requires an installer release tag.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, registry]
+    if: needs.plan.outputs.production == 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.publish_matrix) }}
@@ -89,4 +121,40 @@ jobs:
       artifact_name: ${{ matrix.artifact }}
       environment_name: ${{ matrix.environment }}
       initialize: ${{ matrix.initialize }}
+    secrets: inherit
+  bundles:
+    needs: [plan, publish]
+    if: needs.plan.outputs.production == 'true'
+    uses: ./.github/workflows/offline-bundles.yml
+    with:
+      coordinated: true
+      initialize: ${{ needs.plan.outputs.initialize == 'true' }}
+    secrets: inherit
+  manager:
+    needs: [plan, bundles]
+    if: needs.plan.outputs.production == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.production_matrix) }}
+    uses: ./.github/workflows/manager-release.yml
+    with:
+      runner: ${{ matrix.runner }}
+      target: ${{ matrix.target }}
+      bootstrap: ${{ matrix.source }}
+      bundle_artifact: ${{ matrix.bundle_artifact }}
+      bundle_version: ${{ needs.plan.outputs.bundle_version }}
+    secrets: inherit
+  publish-manager:
+    needs: [plan, manager]
+    if: needs.plan.outputs.production == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.production_matrix) }}
+    uses: ./.github/workflows/client-publish.yml
+    with:
+      tooling_repository: ${{ github.repository }}
+      tooling_ref: ${{ github.sha }}
+      publication_config: ${{ matrix.manager_config }}
+      artifact_name: production-manager-${{ matrix.target }}
+      initialize: ${{ needs.plan.outputs.initialize == 'true' }}
     secrets: inherit

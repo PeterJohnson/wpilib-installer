@@ -2,8 +2,8 @@ name: Linux debugger source and runtime acceptance
 on:
   workflow_dispatch:
   workflow_call:
-# Automatic debugger validation is owned by sdk-packages.yml, which consumes
-# this artifact in the same run. A separate push/PR trigger duplicates that build.
+# The coordinated main build shares this artifact with package validation.
+# PR package checks build their own; a separate push/PR trigger would duplicate it.
 permissions:
   contents: read
 jobs:

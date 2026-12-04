@@ -6,6 +6,7 @@ from contextlib import contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import time
 
@@ -246,6 +247,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path("build/cache"))
     parser.add_argument("--candidate", type=Path, default=Path("build/candidate"))
     parser.add_argument("--acceptance", type=Path)
+    parser.add_argument("--source-revision", help="Immutable source SHA from the trusted manager build caller")
     parser.add_argument("--generation", type=Path, default=Path("build/publication-generation"))
     args = parser.parse_args()
     config = json.loads(contained(args.root, args.config).read_text())
@@ -260,6 +262,13 @@ def main():
         raise ValueError('Production manager delivery requires HTTPS trust feeds and no loopback exception')
     if "tuf" not in source:
         raise ValueError("CI requires a TUF registry bootstrap; legacy fixtures cannot be published")
+    if args.command == "manager":
+        release = config["release"]
+        revision = release.get("source_revision", args.source_revision)
+        if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError("Manager publication requires an immutable build source revision")
+        if args.source_revision and revision != args.source_revision:
+            raise ValueError("Configured manager revision differs from its trusted build caller")
     storage = config["storage"]
     public_url = storage["public_url"].rstrip("/")
     if (not public_url.startswith("https://") or not source["url"].startswith("https://")
@@ -310,10 +319,9 @@ def main():
             else:
                 if args.artifact is None or args.acceptance is None:
                     parser.error("manager requires --artifact and --acceptance for the exact delivered executable")
-                release = config["release"]
                 result = publish_manager(source, store, keys, args.artifact,
                     json.loads(args.acceptance.read_bytes()), initialize=args.initialize,
-                    sequence=release["sequence"], version=release["version"], revision=release["source_revision"])
+                    sequence=release["sequence"], version=release["version"], revision=revision)
     elif args.command in ("publisher", "publisher-renew"):
         if args.command == "publisher" and (args.artifact is None or args.ifw is None):
             parser.error("publisher requires --artifact and --ifw")

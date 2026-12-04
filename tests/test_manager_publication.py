@@ -190,7 +190,7 @@ class ManagerPublicationTests(unittest.TestCase):
         self.evidence()
         (self.root / 'source.json').write_bytes(canonical(self.source))
         (self.artifact / 'acceptance.json').write_bytes(canonical(self.acceptance))
-        config = {'source': 'source.json', 'release': {'sequence': 1, 'version': '1.0.0', 'source_revision': self.revision},
+        config = {'source': 'source.json', 'release': {'sequence': 1, 'version': '1.0.0'},
             'storage': {'type': 's3', 'bucket': 'test', 'prefix': 'manager', 'public_url': 'https://example.org/manager'},
             'replica_storage': {'type': 'artifactory', 'api_url': 'https://backup.example.org/artifactory',
                 'release_repository': 'test', 'staging_repository': 'staging', 'prefix': 'manager',
@@ -199,7 +199,8 @@ class ManagerPublicationTests(unittest.TestCase):
         stores = [MemoryStore(), MemoryStore()]
         arguments = ['publication', 'manager', '--root', str(self.root), '--config', 'publication.json',
                      '--artifact', str(self.artifact), '--acceptance', str(self.artifact / 'acceptance.json'),
-                     '--generation', str(self.root / 'generation'), '--output', str(self.root / 'result.json'), '--initialize']
+                     '--generation', str(self.root / 'generation'), '--output', str(self.root / 'result.json'),
+                     '--source-revision', self.revision, '--initialize']
         secrets = {'TUF_' + role.upper() + '_KEY': paths[0].read_text() for role, paths in self.keys.items()}
         with patch('sys.argv', arguments), patch.dict(os.environ, secrets), \
                 patch('installer_tooling.ci_publication.storage_from_config', side_effect=stores), \
@@ -212,6 +213,12 @@ class ManagerPublicationTests(unittest.TestCase):
         self.assertIn('tuf/metadata/1.root.json', immutable)
         self.assertNotIn('tuf/metadata/timestamp.json', immutable)
         self.assertEqual(set(discovery), {'tuf/metadata/timestamp.json'})
+        config['release']['source_revision'] = 'b' * 40
+        (self.root / 'publication.json').write_bytes(canonical(config))
+        with patch('sys.argv', arguments), patch.dict(os.environ, secrets), \
+                patch('installer_tooling.ci_publication.storage_from_config', side_effect=[MemoryStore(), MemoryStore()]), \
+                self.assertRaisesRegex(ValueError, 'trusted build caller'):
+            main()
         self.source['allow_loopback_http'] = True
         (self.root / 'source.json').write_bytes(canonical(self.source))
         with patch('sys.argv', arguments), \

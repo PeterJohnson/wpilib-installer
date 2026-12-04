@@ -16,11 +16,11 @@ on:
         type: string
     secrets:
       TUF_TARGETS_KEY:
-        required: true
+        required: false
       TUF_SNAPSHOT_KEY:
-        required: true
+        required: false
       TUF_TIMESTAMP_KEY:
-        required: true
+        required: false
       S3_ACCESS_KEY_ID:
         required: false
       S3_SECRET_ACCESS_KEY:

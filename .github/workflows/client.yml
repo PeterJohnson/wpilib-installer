@@ -2,6 +2,15 @@ name: Installer client
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Native acceptance scope
+        type: choice
+        default: standard
+        options: [standard, offline, online, extended]
+      fixtures_only:
+        description: Extended offline checks without real dashboards
+        type: boolean
+        default: false
       platform:
         description: Native target to validate (all for the complete matrix)
         type: choice
@@ -69,19 +78,19 @@ permissions:
   actions: read
 jobs:
   launcher-output:
-    if: ${{ inputs.launcher_output }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && inputs.launcher_output }}
     uses: ./.github/workflows/launcher-output.yml
     with:
       platform: ${{ inputs.platform || 'all' }}
 
   recovery-copy:
-    if: ${{ inputs.recovery_copy && !inputs.launcher_output }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && inputs.recovery_copy && !inputs.launcher_output }}
     uses: ./.github/workflows/recovery-copy.yml
     with:
       platform: ${{ inputs.platform || 'all' }}
 
   formatting:
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -96,14 +105,14 @@ jobs:
 
   native-linux:
     needs: formatting
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04') }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04') }}
     uses: ./.github/workflows/client-native.yml
     with:
       runner: ubuntu-24.04
 
   native:
     needs: formatting
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && inputs.platform != 'ubuntu-24.04' }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && inputs.platform != 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -114,14 +123,14 @@ jobs:
 
   desktop:
     needs: native-linux
-    if: ${{ !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (github.event_name != 'workflow_dispatch' || inputs.desktop) }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (github.event_name != 'workflow_dispatch' || inputs.desktop) }}
     uses: ./.github/workflows/desktop-acceptance.yml
     with:
       application_run: ${{ format('{0}', github.run_id) }}
       release: all
 
   accessibility:
-    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.launcher_output && !inputs.recovery_copy && inputs.accessibility_run != '' }}
+    if: ${{ (!inputs.suite || inputs.suite == 'standard') && github.event_name == 'workflow_dispatch' && !inputs.launcher_output && !inputs.recovery_copy && inputs.accessibility_run != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,4 +198,168 @@ jobs:
             build/accessibility-input/*-report.json
             build/accessibility-input/*.weston.log
             build/accessibility-input/*/application.log
+          if-no-files-found: warn
+
+  extended-offline:
+    if: ${{ inputs.suite == 'offline' || inputs.suite == 'extended' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15-intel","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - uses: ./.github/actions/cache-build-tools
+      - run: python -m pip install -e .
+      - name: Verify empty-removal contracts
+        run: dotnet run --project client/tests/Tests.csproj -c Release -- --empty-removal-tests
+      - if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh xvfb libgl1-mesa-dri
+      - if: runner.os == 'macOS'
+        run: brew install sevenzip
+      - run: python tools/bootstrap_ifw.py
+      - name: Prepare signed fixture bundles
+        run: python tools/prepare_client_fixture.py --ifw .tools/ifw --work build/client-fixture
+      - name: Build fixture application
+        run: python tools/build_client.py --source build/client-fixture/demo/registry-source.json --ifw .tools/ifw
+      - name: Native fixture startup and offline maintenance
+        shell: bash
+        run: |
+          app=build/client/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/client/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python -u tools/check_client_offline.py --app "$app" --baseline build/client-fixture/baseline/*.zip --candidate build/client-fixture/candidate/*.zip --work build/client-fixture/native --report build/client-fixture/report.json
+      - name: Linux fixed release roots and retained compatibility alias
+        if: runner.os == 'Linux'
+        run: python -u tools/check_linux_destination.py --app build/client/download/wpilib-manager --bundle build/client-fixture/baseline/*.zip --work build/client-destination --report build/client-destination-report.json --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/client/assets
+      - name: macOS fixed release root and retained GradleRIO alias
+        if: runner.os == 'macOS'
+        run: python -u tools/check_macos_destination.py --app 'build/client/download/WPILib Manager.app/Contents/MacOS/wpilib-manager' --bundle build/client-fixture/baseline/*.zip --work build/client-destination --report build/client-destination-report.json --tests client/tests/bin/Release/net11.0/Tests.dll --assets build/client/assets
+      - name: Prepare pinned real Elastic and AdvantageScope bundles
+        if: ${{ !inputs.fixtures_only }}
+        run: python -u tools/check_dashboard_releases.py --ifw .tools/ifw --work build/client-real --prepare-only
+      - name: Build real-package application
+        if: ${{ !inputs.fixtures_only }}
+        run: python tools/build_client.py --source build/client-real/registry-source.json --ifw .tools/ifw --assets build/client-real/assets --output build/client-real/download
+      - name: Native real-package startup and offline maintenance
+        if: ${{ !inputs.fixtures_only }}
+        shell: bash
+        run: |
+          app=build/client-real/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/client-real/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/client-real/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python -u tools/check_client_offline.py --app "$app" --baseline build/client-real/baseline/current/*.zip --candidate build/client-real/candidate/current/*.zip --work build/client-real/native --report build/client-real/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-client-offline-fixtures-${{ matrix.os }}
+          retention-days: 14
+          path: |
+            build/client/manager-application.zip
+            build/client-fixture/baseline/*.zip
+            build/client-fixture/candidate/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.fixtures_only }}
+        with:
+          name: test-client-offline-real-${{ matrix.os }}
+          retention-days: 14
+          path: |
+            build/client-real/manager-application.zip
+            build/client-real/baseline/current/*.zip
+            build/client-real/candidate/current/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-client-offline-evidence-${{ matrix.os }}
+          retention-days: 14
+          path: |
+            build/client-destination-report.json
+            build/client-destination/*.log
+            build/client-fixture/report.json
+            build/client-fixture/native/*.json
+            build/client-fixture/native/*.png
+            build/client-fixture/native/*.log
+            build/client-real/report.json
+            build/client-real/provenance.json
+            build/client-real/native/*.json
+            build/client-real/native/*.png
+            build/client-real/native/*.log
+          if-no-files-found: warn
+
+  extended-online:
+    if: ${{ inputs.suite == 'online' || inputs.suite == 'extended' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","windows-2022","macos-15-intel","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - run: python -m pip install -e .
+      - if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh xvfb libgl1-mesa-dri
+      - if: runner.os == 'macOS'
+        run: brew install sevenzip
+      - run: python tools/bootstrap_ifw.py
+      - name: Prepare signed HTTP fixtures and long root history
+        run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-fixture
+      - name: Build single application
+        run: python tools/build_client.py --source build/online-fixture/online-source.json --ifw .tools/ifw --assets build/online-fixture/assets --output build/online-fixture/download
+      - name: Native authenticated refresh, caches, and offline-to-online upgrades
+        shell: bash
+        run: |
+          app=build/online-fixture/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-fixture/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-fixture/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python -u tools/check_client_online.py --app "$app" --fixture build/online-fixture --work build/online-fixture/native --report build/online-fixture/report.json
+      - name: Prepare real dashboard release origins
+        run: python -u tools/check_dashboard_releases.py --ifw .tools/ifw --work build/online-real --prepare-only
+      - run: python tools/prepare_client_online.py --ifw .tools/ifw --work build/online-real --real
+      - name: Build real-package application
+        run: python tools/build_client.py --source build/online-real/online-source.json --ifw .tools/ifw --assets build/online-real/assets --output build/online-real/download
+      - name: Native real-package offline-to-online upgrades and cache maintenance
+        shell: bash
+        run: |
+          app=build/online-real/download/wpilib-manager
+          if [ "$RUNNER_OS" = Windows ]; then app=build/online-real/download/WPILibManager.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then app='build/online-real/download/WPILib Manager.app/Contents/MacOS/wpilib-manager'; fi
+          prefix=()
+          if [ "$RUNNER_OS" = Linux ]; then prefix=(xvfb-run -a); fi
+          "${prefix[@]}" python -u tools/check_client_online.py --app "$app" --fixture build/online-real --work build/online-real/native --report build/online-real/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-client-online-evidence-${{ matrix.os }}
+          retention-days: 14
+          path: |
+            build/online-fixture/report.json
+            build/online-fixture/native/*.json
+            build/online-fixture/native/*.log
+            build/online-fixture/native/*.png
+            build/online-real/report.json
+            build/online-real/provenance.json
+            build/online-real/native/*.json
+            build/online-real/native/*.log
+            build/online-real/native/*.png
           if-no-files-found: warn

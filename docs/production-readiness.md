@@ -161,7 +161,7 @@ unchanged.
 
 `tools/prepare_first_release.py` composes and signs a complete development catalog
 with disposable trust. Its original Microsoft editor archive stays a separate
-verified sidecar. `first-release.yml` runs the combined NativeAOT installation,
+verified sidecar. `coordinated-release.yml` runs the combined NativeAOT installation,
 fixed-root discovery, native editor launch, extension activation, generated offline
 Java/C++ wrapper builds, both language servers’ definition lookup, seven native
 tool launches and retained maintenance on

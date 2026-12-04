@@ -152,7 +152,7 @@ acceptance harness uses fresh keys and three disposable repositories.
 
 ## Acceptance
 
-The [SDK workflow](../../.github/workflows/sdk-packages.yml) prepares both real
+The [SDK workflow](../../.github/workflows/package-validation.yml) prepares both real
 releases, tests the producer tar handoff, builds the C#/Avalonia native application
 with disposable trust, and exercises its CLI/private Qt worker on four runners:
 Ubuntu 26.04 in a network-disabled container, Windows Server 2025 with test-application outbound

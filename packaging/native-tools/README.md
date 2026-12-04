@@ -94,7 +94,7 @@ old packages implicitly.
 ## Acceptance
 
 `tools/check_sdk_packages.py prepare --tools-lock packaging/wpilib-tools-lock.json`
-adds these packages to the real SDK bundles and the `sdk-packages.yml` four-target
+adds these packages to the real SDK bundles and the `package-validation.yml` four-target
 matrix. The core publisher contains both SDK and tools in each revision. The
 `tools` profile installs the five tools without a JDK or Maven tree; the `java`
 profile then adds the SDK. Acceptance verifies all payload records, architectures,

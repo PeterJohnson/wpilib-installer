@@ -1,5 +1,16 @@
 name: Publish offline bundles
 on:
+  workflow_call:
+    inputs:
+      coordinated:
+        type: boolean
+        default: false
+      configuration:
+        type: string
+        default: ''
+      initialize:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       configuration:
@@ -18,7 +29,7 @@ permissions:
   contents: read
 jobs:
   discover:
-    if: vars.BUNDLE_ASSEMBLY_ENABLED == 'true'
+    if: vars.BUNDLE_ASSEMBLY_ENABLED == 'true' || (inputs.coordinated && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'wpilibsuite/wpilib-installer')
     runs-on: ubuntu-24.04
     outputs:
       publications: ${{ steps.matrix.outputs.publications }}
@@ -33,6 +44,7 @@ jobs:
       - id: matrix
         env:
           ONLY_CONFIGURATION: ${{ inputs.configuration }}
+          COORDINATED: ${{ inputs.coordinated }}
         run: |
           python - <<'PY'
           import json, os
@@ -42,6 +54,10 @@ jobs:
           from installer_tooling.registry_updates import validate_source
           from installer_tooling.offline_acceptance import runner_for
           paths = sorted(Path('deployment/bundle-publications').glob('*.json'))
+          if os.environ.get('COORDINATED') == 'true':
+              plan = json.loads(Path('deployment/production-release.json').read_text())
+              allowed = {item['bundle_config'] for item in plan['targets'].values()}
+              paths = [p for p in paths if p.as_posix() in allowed]
           selected = os.environ.get('ONLY_CONFIGURATION')
           if selected:
               paths = [p for p in paths if p.name == selected]
@@ -126,10 +142,10 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_S3_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.BUNDLE_S3_SESSION_TOKEN }}
           ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.BUNDLE_ARTIFACTORY_ACCESS_TOKEN }}
-          ARTIFACTORY_CLI_SECRET: ${{ secrets.BUNDLE_ARTIFACTORY_CLI_SECRET }}
-          CLOUDFLARE_ENDPOINT: ${{ secrets.BUNDLE_CLOUDFLARE_ENDPOINT }}
-          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.BUNDLE_CLOUDFLARE_ACCESS_KEY_ID }}
-          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_CLOUDFLARE_SECRET_ACCESS_KEY }}
+          ARTIFACTORY_CLI_SECRET: ${{ secrets.BUNDLE_ARTIFACTORY_ACCESS_TOKEN == '' && (secrets.BUNDLE_ARTIFACTORY_CLI_SECRET || secrets.ARTIFACTORY_CLI_SECRET) || '' }}
+          CLOUDFLARE_ENDPOINT: ${{ secrets.BUNDLE_S3_ACCESS_KEY_ID == '' && (secrets.BUNDLE_CLOUDFLARE_ENDPOINT || secrets.CLOUDFLARE_ENDPOINT) || '' }}
+          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.BUNDLE_S3_ACCESS_KEY_ID == '' && (secrets.BUNDLE_CLOUDFLARE_ACCESS_KEY_ID || secrets.CLOUDFLARE_ACCESS_KEY_ID) || '' }}
+          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_S3_ACCESS_KEY_ID == '' && (secrets.BUNDLE_CLOUDFLARE_SECRET_ACCESS_KEY || secrets.CLOUDFLARE_SECRET_ACCESS_KEY) || '' }}
           PUBLICATION_SERIALIZATION_KEY: ${{ matrix.publication_key }}
           PUBLICATION_CONFIG: ${{ matrix.configuration }}
           INITIALIZE: ${{ inputs.initialize || false }}
@@ -226,10 +242,10 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_S3_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.BUNDLE_S3_SESSION_TOKEN }}
           ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.BUNDLE_ARTIFACTORY_ACCESS_TOKEN }}
-          ARTIFACTORY_CLI_SECRET: ${{ secrets.BUNDLE_ARTIFACTORY_CLI_SECRET }}
-          CLOUDFLARE_ENDPOINT: ${{ secrets.BUNDLE_CLOUDFLARE_ENDPOINT }}
-          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.BUNDLE_CLOUDFLARE_ACCESS_KEY_ID }}
-          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_CLOUDFLARE_SECRET_ACCESS_KEY }}
+          ARTIFACTORY_CLI_SECRET: ${{ secrets.BUNDLE_ARTIFACTORY_ACCESS_TOKEN == '' && (secrets.BUNDLE_ARTIFACTORY_CLI_SECRET || secrets.ARTIFACTORY_CLI_SECRET) || '' }}
+          CLOUDFLARE_ENDPOINT: ${{ secrets.BUNDLE_S3_ACCESS_KEY_ID == '' && (secrets.BUNDLE_CLOUDFLARE_ENDPOINT || secrets.CLOUDFLARE_ENDPOINT) || '' }}
+          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.BUNDLE_S3_ACCESS_KEY_ID == '' && (secrets.BUNDLE_CLOUDFLARE_ACCESS_KEY_ID || secrets.CLOUDFLARE_ACCESS_KEY_ID) || '' }}
+          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_S3_ACCESS_KEY_ID == '' && (secrets.BUNDLE_CLOUDFLARE_SECRET_ACCESS_KEY || secrets.CLOUDFLARE_SECRET_ACCESS_KEY) || '' }}
           PUBLICATION_SERIALIZATION_KEY: ${{ matrix.publication_key }}
           PUBLICATION_CONFIG: ${{ matrix.configuration }}
         run: |

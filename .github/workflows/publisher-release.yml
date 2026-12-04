@@ -38,11 +38,11 @@ on:
       PUBLISHER_SIGNING_KEY:
         required: false
       TUF_TARGETS_KEY:
-        required: true
+        required: false
       TUF_SNAPSHOT_KEY:
-        required: true
+        required: false
       TUF_TIMESTAMP_KEY:
-        required: true
+        required: false
       S3_ACCESS_KEY_ID:
         required: false
       S3_SECRET_ACCESS_KEY:
@@ -154,10 +154,10 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.S3_SESSION_TOKEN }}
           ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.ARTIFACTORY_ACCESS_TOKEN }}
-          ARTIFACTORY_CLI_SECRET: ${{ secrets.ARTIFACTORY_CLI_SECRET }}
-          CLOUDFLARE_ENDPOINT: ${{ secrets.CLOUDFLARE_ENDPOINT }}
-          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_ACCESS_KEY_ID }}
-          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_SECRET_ACCESS_KEY }}
+          ARTIFACTORY_CLI_SECRET: ${{ secrets.ARTIFACTORY_ACCESS_TOKEN == '' && (secrets.ARTIFACTORY_CLI_SECRET) || '' }}
+          CLOUDFLARE_ENDPOINT: ${{ secrets.S3_ACCESS_KEY_ID == '' && (secrets.CLOUDFLARE_ENDPOINT) || '' }}
+          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID == '' && (secrets.CLOUDFLARE_ACCESS_KEY_ID) || '' }}
+          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY_ID == '' && (secrets.CLOUDFLARE_SECRET_ACCESS_KEY) || '' }}
           PUBLICATION_SERIALIZATION_KEY: ${{ needs.prepare.outputs.publication_key }}
           PUBLICATION_CONFIG: ${{ inputs.publication_config }}
           SPEC_PATH: ${{ inputs.spec_path }}

@@ -233,7 +233,7 @@ it is not a translation or a supported user language.
 ## Acceptance workflows
 
 - `client.yml` builds all four NativeAOT targets with warnings as errors and runs offline lifecycle, online/cache, TUF, archival and external-sidecar checks. Linux adds networkless headless containers and fresh Ubuntu Desktop VM checks.
-- `client-offline.yml` and `client-online.yml` run extended fixture and real Elastic/AdvantageScope lifecycle suites.
+- `client.yml` with `suite=offline`, `suite=online`, or `suite=extended` runs extended fixture and real Elastic/AdvantageScope lifecycle suites.
 - `desktop-real.yml` packages pinned dashboard upgrades and tests fresh Ubuntu Desktop installations under native Wayland and X11.
 - `tooling.yml` and `dashboard-releases.yml` verify publication tooling and native exact-package release gates.
 

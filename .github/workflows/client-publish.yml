@@ -28,11 +28,11 @@ on:
         type: boolean
     secrets:
       MANAGER_TUF_TARGETS_KEY:
-        required: true
+        required: false
       MANAGER_TUF_SNAPSHOT_KEY:
-        required: true
+        required: false
       MANAGER_TUF_TIMESTAMP_KEY:
-        required: true
+        required: false
       S3_ACCESS_KEY_ID:
         required: false
       S3_SECRET_ACCESS_KEY:
@@ -64,6 +64,7 @@ jobs:
         env:
           TOOLING_REF: ${{ inputs.tooling_ref }}
           MODE: ${{ inputs.mode }}
+          SOURCE_REVISION: ${{ inputs.tooling_ref }}
           ARTIFACT_NAME: ${{ inputs.artifact_name }}
         run: |
           [[ "$TOOLING_REF" =~ ^[0-9a-fA-F]{40}$ ]]
@@ -124,15 +125,16 @@ jobs:
           TUF_SNAPSHOT_KEY: ${{ secrets.MANAGER_TUF_SNAPSHOT_KEY }}
           TUF_TIMESTAMP_KEY: ${{ secrets.MANAGER_TUF_TIMESTAMP_KEY }}
           MODE: ${{ inputs.mode }}
+          SOURCE_REVISION: ${{ inputs.tooling_ref }}
           INITIALIZE: ${{ inputs.initialize }}
           AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.S3_SESSION_TOKEN }}
           ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.ARTIFACTORY_ACCESS_TOKEN }}
-          ARTIFACTORY_CLI_SECRET: ${{ secrets.ARTIFACTORY_CLI_SECRET }}
-          CLOUDFLARE_ENDPOINT: ${{ secrets.CLOUDFLARE_ENDPOINT }}
-          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_ACCESS_KEY_ID }}
-          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_SECRET_ACCESS_KEY }}
+          ARTIFACTORY_CLI_SECRET: ${{ secrets.ARTIFACTORY_ACCESS_TOKEN == '' && (secrets.ARTIFACTORY_CLI_SECRET) || '' }}
+          CLOUDFLARE_ENDPOINT: ${{ secrets.S3_ACCESS_KEY_ID == '' && (secrets.CLOUDFLARE_ENDPOINT) || '' }}
+          CLOUDFLARE_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID == '' && (secrets.CLOUDFLARE_ACCESS_KEY_ID) || '' }}
+          CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY_ID == '' && (secrets.CLOUDFLARE_SECRET_ACCESS_KEY) || '' }}
           PUBLICATION_SERIALIZATION_KEY: ${{ needs.prepare.outputs.publication_key }}
           PUBLICATION_CONFIG: ${{ inputs.publication_config }}
         run: |
@@ -148,7 +150,8 @@ jobs:
           fi
           python -m installer_tooling.ci_publication "$command" \
             --root caller --config "$PUBLICATION_CONFIG" \
-            --generation build/publication-generation --output build/publication.json "${extra[@]}"
+            --generation build/publication-generation --output build/publication.json \
+            --source-revision "$SOURCE_REVISION" "${extra[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

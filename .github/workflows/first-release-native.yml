@@ -209,6 +209,12 @@ jobs:
           path: ${{ runner.temp }}/first-release-input/handoffs/advantagescope/release.tar
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: inputs.release_manifest != '' && !inputs.network_diagnostic
+        with:
+          name: release-catalog-${{ inputs.target }}
+          path: build/first-release-results/catalog.json
+          if-no-files-found: error
       - name: Select accepted development installation media
         if: ${{ !inputs.network_diagnostic }}
         id: media

@@ -1,0 +1,103 @@
+name: Publication maintenance
+on:
+  schedule:
+    - cron: '13 6 * * *'
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        default: renew
+        options: [renew, resume]
+      configuration:
+        description: Resume only; original deployment configuration path
+        type: string
+        default: ''
+      source_run:
+        description: Resume only; completed original publication run at this same commit
+        type: string
+        default: ''
+      artifact:
+        description: Resume only; original publication evidence artifact name
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    if: github.repository == 'wpilibsuite/wpilib-installer' && (github.event_name == 'workflow_dispatch' || vars.PUBLICATION_RENEWAL_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    outputs:
+      publishers: ${{ steps.plan.outputs.publishers }}
+      managers: ${{ steps.plan.outputs.managers }}
+      environment: ${{ steps.plan.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - id: plan
+        env:
+          OPERATION: ${{ inputs.operation || 'renew' }}
+          CONFIGURATION: ${{ inputs.configuration }}
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from installer_tooling.coordinated_release import matrix
+          from installer_tooling.production_release import plan
+          production = plan('.', 'deployment/production-release.json', 'packaging/release.json')
+          publishers = matrix('.', production['manifest'])['publish']['include']
+          managers = production['matrix']['include']
+          destinations = {row['publication_config']: row['environment'] for row in publishers}
+          for row in managers:
+              for kind, environment in [('manager', 'client-release'), ('registry', 'registry-authority'), ('bundle', 'offline-bundles')]:
+                  destinations[row[kind + '_config']] = environment
+          selected = os.environ['CONFIGURATION']
+          if os.environ['OPERATION'] == 'resume' and selected not in destinations:
+              raise ValueError('Resume must select a reviewed production destination')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+              print('publishers=' + json.dumps({'include': publishers}), file=stream)
+              print('managers=' + json.dumps({'include': managers}), file=stream)
+              print('environment=' + destinations.get(selected, ''), file=stream)
+          PYTHON
+  publishers:
+    needs: plan
+    if: inputs.operation != 'resume'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.publishers) }}
+    uses: ./.github/workflows/publisher-renewal.yml
+    with:
+      tooling_repository: ${{ github.repository }}
+      tooling_ref: ${{ github.sha }}
+      publication_config: ${{ matrix.publication_config }}
+      environment_name: ${{ matrix.environment }}
+    secrets: inherit
+  managers:
+    needs: plan
+    if: inputs.operation != 'resume'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.managers) }}
+    uses: ./.github/workflows/client-publish.yml
+    with:
+      tooling_repository: ${{ github.repository }}
+      tooling_ref: ${{ github.sha }}
+      publication_config: ${{ matrix.manager_config }}
+      mode: renew
+    secrets: inherit
+  resume:
+    needs: plan
+    if: inputs.operation == 'resume'
+    uses: ./.github/workflows/publication-resume.yml
+    with:
+      tooling_repository: ${{ github.repository }}
+      tooling_ref: ${{ github.sha }}
+      publication_config: ${{ inputs.configuration }}
+      artifact_name: ${{ inputs.artifact }}
+      source_run: ${{ inputs.source_run }}
+      environment: ${{ needs.plan.outputs.environment }}
+    secrets: inherit
