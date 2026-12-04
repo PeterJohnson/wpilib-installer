@@ -97,7 +97,14 @@ internal static class ShortcutIntegration
         name.Length is > 0 and < 180
         && name.All(c => char.IsAsciiLetterOrDigit(c) || "-_. ()".Contains(c))
         && !name.StartsWith('.')
-        && (name.EndsWith(".desktop") || name.EndsWith(".lnk") || name.EndsWith(".app"));
+        && (
+            name.EndsWith(".desktop")
+            || name.EndsWith(".lnk")
+            || name.EndsWith(".app")
+            || name.EndsWith(".sh")
+            || name.EndsWith(".bat")
+            || name.EndsWith(".ps1")
+        );
 
     static string? Fingerprint(string path)
     {
@@ -388,6 +395,7 @@ internal static class ShortcutIntegration
         }
         try
         {
+            ShellIntegration.Refresh(root, packages, year);
             var result = Refresh(
                 root,
                 packages,

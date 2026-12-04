@@ -58,7 +58,10 @@ internal static class EditorIntegration
         return path;
     }
 
-    internal static void SeedGradle(string root, JsonObject package, string profile)
+    internal static void SeedGradle(string root, JsonObject package, string profile) =>
+        SeedGradleCache(root, package, Path.Combine(profile, "gradle"), "permwrapper");
+
+    internal static void SeedGradleCache(string root, JsonObject package, string home, string kind)
     {
         var archives = package["file_records"]!
             .AsObject()
@@ -74,8 +77,9 @@ internal static class EditorIntegration
         string file = Path.GetFileName(source);
         string url = "https://services.gradle.org/distributions/" + file;
         string destination = UserFile(
-            profile,
-            "gradle/permwrapper/dists/"
+            home,
+            kind
+                + "/dists/"
                 + Path.GetFileNameWithoutExtension(file)
                 + "/"
                 + WrapperKey(url)

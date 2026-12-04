@@ -345,3 +345,11 @@ settings without reformatting comments or replacing user values. Defaults includ
 Java runtime and terminal configuration, update/recommendation preferences and
 Settings Sync exclusions. Existing runtime choices and unrelated extensions are
 preserved. Configuration is refreshed when launching the installed editor.
+
+After package commit, shell integration creates owned `wpilibcode/wpilibvars*`
+helpers for the installed JDK and seeds both `~/.gradle/wrapper/dists` and
+`~/.gradle/permwrapper/dists` from the verified installed Gradle archive. Source
+`.sh` helpers from bash, or use the Batch/PowerShell variant on Windows. Changed
+helpers and conflicting cached bytes are preserved. Removing the JDK removes only
+unchanged owned helpers; user Gradle caches remain. `refresh-shortcuts` retries this
+per-user setup independently after a successful package operation.

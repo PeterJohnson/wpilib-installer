@@ -149,6 +149,30 @@ internal static class EditorIntegrationTests
             "gradle-9.4.1-bin.zip"
         );
         Require(File.ReadAllText(seed) == "verified distribution fixture", "Wrong cache seed");
+        string shellHome = Path.Combine(work.Path, "shell-home");
+        ShellIntegration.Refresh(root, packages, "2027_alpha7", shellHome);
+        foreach (string kind in new[] { "wrapper", "permwrapper" })
+            Require(
+                File.ReadAllText(
+                    Path.Combine(
+                        shellHome,
+                        ".gradle",
+                        kind,
+                        "dists/gradle-9.4.1-bin",
+                        key,
+                        "gradle-9.4.1-bin.zip"
+                    )
+                ) == "verified distribution fixture",
+                "Missing normal offline wrapper cache"
+            );
+        string helper = Path.Combine(
+            root,
+            "wpilibcode",
+            "wpilibvars2027_alpha7" + (OperatingSystem.IsWindows() ? ".bat" : ".sh")
+        );
+        Require(File.Exists(helper), "Missing command-line environment helper");
+        ShellIntegration.Refresh(root, new JsonObject(), "2027_alpha7", shellHome);
+        Require(!File.Exists(helper), "Retained removed JDK helper");
         string list = Path.Combine(profile, "extensions/extensions.json");
         var entries = JsonNode.Parse(File.ReadAllText(list))!.AsArray();
         Require(entries.Count == 5, "Missing language extensions");
