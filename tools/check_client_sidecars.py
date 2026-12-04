@@ -189,6 +189,14 @@ def check(a):
             assert default_review['download_assets']
             review = json.loads((work / 'bundle-download-default-review.review-ui.json').read_text())
             assert review['archives_ready'] and not requests and not root.exists()
+            gui('download-progress', 'verify,download-progress-check', '--bundle', baseline, '--package', editor)
+            for percent in (0, 42, 100):
+                for suffix in ('', '-compact'):
+                    progress = json.loads((work / f'download-progress.download-progress-{percent}{suffix}.json').read_text())
+                    assert progress['progress_value'] == percent and not progress['progress_indeterminate']
+                    assert progress['progress_total_bytes'] == 400 * 1024 * 1024
+                    assert progress['status_visible'] and progress['actions_visible']
+            assert not requests and not root.exists()
             cli('bundle-download-requires-licenses', 'install', '--bundle', baseline,
                 '--package', editor, '--download-assets', ok=False)
             cli('cached-source-rejects-download-opt-in', 'plan', '--operation', 'install',

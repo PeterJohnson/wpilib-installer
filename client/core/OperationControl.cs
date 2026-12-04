@@ -29,7 +29,7 @@ public sealed class OperationControl : IDisposable
 
     public void Stage(OperationStage stage, long? totalBytes = null)
     {
-        if (totalBytes < 0 || (totalBytes is not null && stage != OperationStage.CopyingBundle))
+        if (totalBytes < 0 || (totalBytes is not null && !HasByteTotal(stage)))
         {
             throw new ArgumentOutOfRangeException(nameof(totalBytes));
         }
@@ -50,11 +50,29 @@ public sealed class OperationControl : IDisposable
             var count = checked(progress.Bytes + bytes);
             if (progress.TotalBytes is long total && count > total)
             {
-                throw new IOException("Progress exceeds the expected bundle length");
+                throw new IOException("Progress exceeds the expected file length");
             }
             progress = progress with { Bytes = count };
         }
     }
+
+    internal void PackageBytes(long bytes)
+    {
+        lock (gate)
+        {
+            if (
+                progress.Stage != OperationStage.PreparingPackages
+                || bytes < 0
+                || progress.TotalBytes is not long total
+                || bytes > total
+            )
+                throw new IOException("Invalid package transfer progress");
+            progress = progress with { Bytes = bytes };
+        }
+    }
+
+    static bool HasByteTotal(OperationStage stage) =>
+        stage is OperationStage.CopyingBundle or OperationStage.PreparingPackages;
 
     internal void ReceiveProgress(OperationProgress snapshot)
     {
@@ -63,7 +81,7 @@ public sealed class OperationControl : IDisposable
             || snapshot.Bytes < 0
             || snapshot.TotalBytes < 0
             || snapshot.TotalBytes is long total && snapshot.Bytes > total
-            || snapshot.TotalBytes is not null && snapshot.Stage != OperationStage.CopyingBundle
+            || snapshot.TotalBytes is not null && !HasByteTotal(snapshot.Stage)
         )
         {
             throw new IOException("Invalid private coordinator progress");

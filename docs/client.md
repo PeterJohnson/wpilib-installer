@@ -52,11 +52,14 @@ Offline `plan` and `check-updates` authenticate registry/release metadata and in
 
 The GUI shows structured phases for source verification, package planning,
 file preparation, Qt changes and saving maintenance files. Offline bundle copying
-shows its own byte total and progress bar; other phases remain indeterminate.
-Package preparation reports newly downloaded bytes across parallel transfers,
-excluding cached prefixes and local file reads. These counts describe this attempt,
-not overall completion or authenticated content: hashes and inventory checks still
-must pass. The UI polls immutable snapshots four times a second, so incoming chunks
+and package downloads show byte totals and progress bars. Package preparation uses
+signed archive lengths, counts shared objects once, includes resumed prefixes and
+marks verified cached files complete. A server that restarts a transfer resets that
+object's position instead of counting duplicate traffic. Bundle installs track their
+external archives; online installs track all selected package archives. Other phases
+remain indeterminate. These counts describe file preparation, not overall completion
+or authenticated content: hashes and inventory checks still must pass. The UI polls
+immutable snapshots four times a second, so incoming chunks
 do not flood the dispatcher. Cancellation/error/completion messages take precedence.
 
 Progress logs include `TIMING` JSON records for source loading, bundle copying/hashing, planning, payload staging, Qt execution and the complete operation. These timings exclude launcher startup; measure from the public process invocation when comparing end-to-end latency.

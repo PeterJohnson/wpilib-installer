@@ -15,9 +15,10 @@ public enum OperationStage
 
 /// <summary>
 /// A snapshot of the current phase, not an estimate of overall completion.
-/// Byte counts mean copied bundle bytes or newly downloaded package bytes.
-/// Only a bundle copy has a known total; cached/resumed data is not counted
-/// as new network traffic. Progress never grants verification or apply consent.
+/// Byte counts mean copied bundle bytes or package object positions, including
+/// resumed prefixes and verified cached objects when a package total is supplied.
+/// Without a total, package bytes count new network traffic only.
+/// Progress never grants verification or apply consent.
 /// </summary>
 public sealed record OperationProgress(
     OperationStage Stage,

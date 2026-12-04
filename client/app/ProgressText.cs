@@ -19,6 +19,12 @@ internal static class ProgressText
                 Bytes(progress.TotalBytes ?? 0)
             ),
             OperationStage.Planning => T("Checking package choices, dependencies and free space…"),
+            OperationStage.PreparingPackages when progress.TotalBytes is > 0 => F(
+                "Downloading and checking package files: {0:N0}% ({1} of {2}).",
+                100.0 * progress.Bytes / progress.TotalBytes.Value,
+                Bytes(progress.Bytes),
+                Bytes(progress.TotalBytes.Value)
+            ),
             OperationStage.PreparingPackages => progress.Bytes > 0
                 ? F(
                     "Downloading and verifying package files… {0} downloaded this attempt.",

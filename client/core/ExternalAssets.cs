@@ -264,7 +264,8 @@ public static class ExternalAssets
         JsonNode policy,
         Action<string> log,
         CancellationToken cancellationToken = default,
-        Action<int>? downloaded = null
+        Action<int>? downloaded = null,
+        Action<long>? position = null
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -299,9 +300,11 @@ public static class ExternalAssets
                 file.Record,
                 cached,
                 deadline.Token,
-                downloaded
+                downloaded,
+                position
             );
         }
         Files.CopyVerified(cached, destination, file.Record, cancellationToken);
+        position?.Invoke(file.Record["size"]!.GetValue<long>());
     }
 }

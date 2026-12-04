@@ -965,6 +965,13 @@ public static class Installation
             );
             DiskSpace.RequireEnough(plan["storage"]!.AsObject());
             control.Stage(OperationStage.PreparingPackages);
+            var packageProgress = new PackageProgress(
+                bundle
+                    .RequiredFiles(selected)
+                    .Where(file => online || file.External is not null)
+                    .Select(file => file.Record),
+                control
+            );
             using (new OperationTiming(log, "payloads"))
             {
                 if (online)
@@ -978,7 +985,7 @@ public static class Installation
                         log,
                         request.Assets,
                         cancellationToken,
-                        control.Advance
+                        position: (file, bytes) => packageProgress.Report(file.Record, bytes)
                     );
                 }
                 else
@@ -999,7 +1006,7 @@ public static class Installation
                             bundle.Registry["repositories"]![file.Publisher]!,
                             log,
                             cancellationToken,
-                            control.Advance
+                            position: bytes => packageProgress.Report(file.Record, bytes)
                         );
                 }
             }

@@ -78,6 +78,7 @@
     "Direct connection (no proxy)": "Direct connection (no proxy)",
     "Download missing archives (including VS Code)": "Download missing archives (including VS Code)",
     "Download {0} ({1}) from {2}": "Download {0} ({1}) from {2}",
+    "Downloading and checking package files: {0:N0}% ({1} of {2}).": "Downloading and checking package files: {0:N0}% ({1} of {2}).",
     "Downloading and verifying package files… {0} downloaded this attempt.": "Downloading and verifying package files… {0} downloaded this attempt.",
     "Downloading and verifying the manager update…": "Downloading and verifying the manager update…",
     "Elastic": "Elastic",

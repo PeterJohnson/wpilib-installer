@@ -243,7 +243,8 @@ internal static class CoordinatorTests
                         request.ExpectedPlan == "reviewed-plan",
                         "Server received another plan"
                     );
-                    control.Stage(OperationStage.PreparingPackages);
+                    control.Stage(OperationStage.PreparingPackages, 100);
+                    control.Advance(42);
                     prepared.SetResult();
                     if (mode is "cancel" or "disconnect-before")
                     {
@@ -340,6 +341,11 @@ internal static class CoordinatorTests
                         Files.Text((await front.WaitAsync(TimeSpan.FromSeconds(10)))["status"])
                             == "ok",
                         "Missing result"
+                    );
+                    Require(
+                        frontControl.Progress.TotalBytes == 100
+                            && frontControl.Progress.Bytes == 42,
+                        "Coordinator dropped determinate package progress"
                     );
                 }
                 else

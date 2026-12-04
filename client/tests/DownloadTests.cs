@@ -182,12 +182,24 @@ internal static class DownloadTests
                     "Partial bytes entered the verified cache"
                 );
                 long downloaded = 0;
-                await VerifiedDownloads.Fetch(client, url, record, file, downloaded: count =>
-                    downloaded += count
+                var positions = new List<long>();
+                await VerifiedDownloads.Fetch(
+                    client,
+                    url,
+                    record,
+                    file,
+                    downloaded: count => downloaded += count,
+                    position: positions.Add
                 );
                 Require(
                     downloaded == bytes.Length - cut,
                     "Resumed progress counted cached prefix bytes as new traffic"
+                );
+                Require(
+                    positions.First() == cut
+                        && positions.Last() == bytes.Length
+                        && positions.All(p => p >= cut && p <= bytes.Length),
+                    "Resumed object positions omitted the retained prefix or exceeded signed size"
                 );
                 Require(
                     File.ReadAllBytes(file).SequenceEqual(bytes) && !File.Exists(file + ".partial"),
@@ -235,12 +247,22 @@ internal static class DownloadTests
             )
             {
                 long downloaded = 0;
-                await VerifiedDownloads.Fetch(client, url, record, file, downloaded: count =>
-                    downloaded += count
+                var positions = new List<long>();
+                await VerifiedDownloads.Fetch(
+                    client,
+                    url,
+                    record,
+                    file,
+                    downloaded: count => downloaded += count,
+                    position: positions.Add
                 );
                 Require(
                     downloaded == bytes.Length,
                     "Restarted transfer did not count all incoming bytes"
+                );
+                Require(
+                    positions.First() == 0 && positions.Last() == bytes.Length,
+                    "Range-ignoring response did not restart absolute progress"
                 );
                 Require(
                     File.ReadAllBytes(file).SequenceEqual(bytes),

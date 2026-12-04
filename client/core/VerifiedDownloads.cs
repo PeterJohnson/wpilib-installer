@@ -21,7 +21,8 @@ public static class VerifiedDownloads
         JsonNode record,
         string destination,
         CancellationToken cancellationToken = default,
-        Action<int>? downloaded = null
+        Action<int>? downloaded = null,
+        Action<long>? position = null
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -49,6 +50,7 @@ public static class VerifiedDownloads
         if (exists && offset == size)
         {
             Promote(partial, destination, record);
+            position?.Invoke(size);
             return;
         }
 
@@ -92,6 +94,7 @@ public static class VerifiedDownloads
                     "Encoded payload responses cannot be resumed safely"
                 );
             }
+            position?.Invoke(offset);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
             using (
@@ -124,6 +127,7 @@ public static class VerifiedDownloads
                     output.Write(buffer, 0, count);
                     hash.AppendData(buffer, 0, count);
                     downloaded?.Invoke(count);
+                    position?.Invoke(written);
                 }
                 output.Flush(true);
                 if (written != size)

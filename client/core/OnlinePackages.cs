@@ -481,7 +481,8 @@ public static class OnlinePackages
         bool cacheOnly,
         TransferBatch transfers,
         CancellationToken cancellationToken,
-        Action<int>? downloaded = null
+        Action<int>? downloaded = null,
+        Action<long>? position = null
     )
     {
         Files.Safe(name);
@@ -514,7 +515,8 @@ public static class OnlinePackages
                                 record,
                                 cached,
                                 attempt,
-                                downloaded
+                                downloaded,
+                                position
                             );
                             return true;
                         },
@@ -523,6 +525,7 @@ public static class OnlinePackages
                     );
                 }
                 Files.CopyVerified(cached, destination, record, cancellationToken);
+                position?.Invoke(size);
             },
             cancellationToken
         );
@@ -537,7 +540,8 @@ public static class OnlinePackages
         Action<string> log,
         IReadOnlyList<string>? assets = null,
         CancellationToken cancellationToken = default,
-        Action<int>? downloaded = null
+        Action<int>? downloaded = null,
+        Action<RepositoryFile, long>? position = null
     )
     {
         log = TransferBatch.Synchronized(log);
@@ -574,7 +578,8 @@ public static class OnlinePackages
                                 input.Policy,
                                 log,
                                 cancellationToken,
-                                downloaded
+                                downloaded,
+                                bytes => position?.Invoke(file, bytes)
                             ),
                         cancellationToken
                     );
@@ -592,7 +597,8 @@ public static class OnlinePackages
                         cacheOnly,
                         transfers,
                         cancellationToken,
-                        downloaded
+                        downloaded,
+                        bytes => position?.Invoke(file, bytes)
                     );
                 }
             },

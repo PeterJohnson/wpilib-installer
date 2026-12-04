@@ -1,6 +1,14 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--download-progress-tests")
+{
+    OperationProgressTests.Run();
+    await DownloadTests.Run();
+    await CancellationTests.Run();
+    return;
+}
+
 if (args.FirstOrDefault() == "--disk-space-tests")
 {
     DiskSpaceTests.Run();

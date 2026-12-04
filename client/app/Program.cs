@@ -245,7 +245,7 @@ internal sealed class ManagerWindow : Window
     };
 
     // Keep distinct controls so an indeterminate animation cannot linger when
-    // the copy switches to a known byte range (including a zero-percent start).
+    // a transfer switches to a known byte range (including a zero-percent start).
     readonly ProgressBar copyProgress = new()
     {
         IsIndeterminate = false,
@@ -839,6 +839,45 @@ internal sealed class ManagerWindow : Window
     {
         if (busy)
         {
+            return;
+        }
+        if (command == "download-progress-check" && initial.UiReport is not null)
+        {
+            var previousStatus = status.Text;
+            var normalWidth = Width;
+            var normalHeight = Height;
+            using var previewControl = new OperationControl();
+            operationControl = previewControl;
+            busy = true;
+            cancelOperation.IsVisible = true;
+            try
+            {
+                foreach (int percent in new[] { 0, 42, 100 })
+                {
+                    previewControl.Stage(OperationStage.PreparingPackages, 400 * 1024 * 1024);
+                    previewControl.Advance(percent * 4 * 1024 * 1024);
+                    ShowProgress();
+                    await Task.Delay(150);
+                    Capture($"download-progress-{percent}");
+                    Width = MinWidth;
+                    Height = MinHeight;
+                    await Task.Delay(150);
+                    Capture($"download-progress-{percent}-compact");
+                    Width = normalWidth;
+                    Height = normalHeight;
+                    await Task.Delay(150);
+                }
+            }
+            finally
+            {
+                busy = false;
+                operationControl = null;
+                renderedProgress = null;
+                cancelOperation.IsVisible = false;
+                progress.IsVisible = false;
+                copyProgress.IsVisible = false;
+                status.Text = previousStatus;
+            }
             return;
         }
         if (command == "contrast-changes" && initial.UiReport is not null)
