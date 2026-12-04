@@ -228,6 +228,7 @@ def check(a):
         assert not any('/tuf/targets/' in p for p in warm_requests), warm_requests
         assert sum(p.endswith('/timestamp.json') for p in warm_requests) == len(registry['repositories']) + 1
         assert sum(p.endswith('.root.json') for p in warm_requests) == len(registry['repositories']) + 1
+        assert len(warm_requests) == 2 * (len(registry['repositories']) + 1), warm_requests
         count = len(requests)
         before_review = (root / '.wpilib-manager.json').read_bytes()
         reviewed = gui('online-review-reuses-verified-catalog', 'verify,install', '--online', '--package', primary)

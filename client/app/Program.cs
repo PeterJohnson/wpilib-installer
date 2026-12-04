@@ -1581,8 +1581,9 @@ internal sealed class ManagerWindow : Window
                         // checking signatures, expiry and rollback floors locally.
                         // The actual request below remains online: Apply refreshes
                         // freshness and must still match the approved plan.
-                        Cached =
-                            req.Cached || req.Online && catalog is not null && !installedCatalog,
+                        ReuseCatalogForPreview =
+                            req.Online && catalog is not null && !installedCatalog,
+                        Cached = req.Cached,
                         Packages = req.Packages,
                         Assets = req.Assets,
                         DownloadAssets = req.DownloadAssets,

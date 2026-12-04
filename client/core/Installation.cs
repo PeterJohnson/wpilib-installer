@@ -18,6 +18,9 @@ public sealed class Request
     public string? Profile { get; set; }
     public bool Online { get; set; }
     public bool Cached { get; set; }
+
+    // GUI review optimization only; payload acquisition keeps its original policy.
+    public bool ReuseCatalogForPreview { get; set; }
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
     public bool ConfirmRecovery { get; set; }
@@ -292,6 +295,10 @@ public static class Installation
         cancellationToken.ThrowIfCancellationRequested();
         using var operationTimer = new OperationTiming(log, "operation." + request.Command);
         bool preview = request.Command == "plan";
+        Archive.Require(
+            !request.ReuseCatalogForPreview || preview && request.Online,
+            "Catalog reuse requires an online operation preview"
+        );
         Archive.Require(
             preview || request.Operation is null,
             "--operation requires --command plan"
@@ -828,7 +835,7 @@ public static class Installation
                 bundle = await OnlinePackages.Load(
                     source,
                     onlineCache,
-                    request.Cached,
+                    request.Cached || request.ReuseCatalogForPreview,
                     log,
                     cancellationToken,
                     workspaceParent: work.Path

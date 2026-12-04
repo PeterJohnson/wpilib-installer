@@ -237,7 +237,9 @@ def check(a):
             cli('upstream-redirect-rejected', 'update', '--online', '--accept-licenses', ok=False)
             assert inventory(root)[editor] == '1.0.0' and '/forbidden-redirect-target' not in requests
             mode['redirect'] = False
-            cli('offline-install-updated-online', 'update', '--online', '--accept-licenses')
+            # Review can reuse the verified catalog without disabling downloads
+            # of the missing upstream archive required by this online upgrade.
+            gui('offline-install-updated-online', 'verify,update', '--online', '--accept-licenses')
             release = json.loads((fixture / 'store' / config['target'] / 'editor/releases/3/release.json').read_text())['signed']
             verify_installed(root, next(p for p in release['packages'] if p['id'] == editor))
             assert inventory(root)[editor] == '3.0.0'

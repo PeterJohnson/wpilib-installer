@@ -319,6 +319,10 @@ expiry and rollback floors without HTTP requests. Apply still refreshes online
 and must match the reviewed plan. Hash-named catalog bodies can be reused during
 that refresh, but the current signed metadata must still authenticate them. Root
 rotation probes and timestamps are never suppressed by this optimization.
+Catalog reuse changes only review metadata access; online payload downloads,
+including a missing upstream editor archive, remain enabled. With unchanged
+metadata and no new root rotations, a warm refresh uses two HTTP requests per
+repository (next root and timestamp), and review adds none.
 `dotnet run --project client/tests/Tests.csproj -c Release -- --online-catalog-tests`
 checks the transport-cache boundaries. The native online suite measures warm
 refresh/review request counts and requires expired review metadata, corrupted

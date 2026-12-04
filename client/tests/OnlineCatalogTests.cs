@@ -5,6 +5,24 @@ internal static class OnlineCatalogTests
 {
     public static async Task Run()
     {
+        var invalid = new Request
+        {
+            Command = "install",
+            Online = true,
+            ReuseCatalogForPreview = true,
+        };
+        try
+        {
+            await Installation.Execute(invalid, _ => { });
+            throw new Exception("A modifying operation reused review metadata");
+        }
+        catch (IOException) { }
+        try
+        {
+            CoordinatorRequest.Encode(invalid);
+            throw new Exception("Coordinator silently discarded review-only policy");
+        }
+        catch (IOException) { }
         var directory = Path.Combine(
             Path.GetTempPath(),
             "wpilib-catalog-test-" + Guid.NewGuid().ToString("N")

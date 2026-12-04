@@ -19,6 +19,10 @@ internal static class CoordinatorRequest
         // invalid CLI option when selecting fields for the mutation handoff.
         Archive.Require(request.Operation is null, "--operation requires --command plan");
         Archive.Require(
+            !request.ReuseCatalogForPreview,
+            "Catalog reuse requires an operation preview"
+        );
+        Archive.Require(
             !request.ConfirmLinuxSandboxSetup,
             "Sandbox setup approval requires the sandbox setup operation"
         );
