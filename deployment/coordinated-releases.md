@@ -1,5 +1,8 @@
 # Coordinated and independent package releases
 
+The [published HTTP layout](http-layout.md) describes the shared primary/backup
+namespace for package feeds, offline bundles and manager downloads.
+
 Upstream repositories keep their existing publishing process. Tag allwpilib,
 GradleRIO and vscode-wpilib after their supporting releases are available, then
 review the installer input locks and tag this repository. `org.wpilib.build`

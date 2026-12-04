@@ -1,5 +1,8 @@
 # Authenticated manager delivery
 
+See the [published HTTP layout](http-layout.md) for manager archive/evidence paths,
+platform executable names, package feeds and offline bundle downloads.
+
 Manager downloads use a separate `client_updates` TUF repository in the reviewed
 registry bootstrap. Its repository ID and role keys must be independent of the
 package registry. Package-publisher authority cannot authorize a new installer.

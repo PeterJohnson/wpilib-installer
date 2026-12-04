@@ -75,6 +75,8 @@ The [coordinated release workflow](.github/workflows/coordinated-release.yml) bu
 
 See [coordinated and independent releases](deployment/coordinated-releases.md) for pinned upstream inputs, complete publisher snapshots, production setup, and the manual Elastic and AdvantageScope release workflows. Upstream build/tag publishing remains unchanged; no PyPI package is required.
 
+The [published HTTP layout](deployment/http-layout.md) maps the primary and backup URL trees for package feeds, offline bundles, manager executables, signatures and source artifacts.
+
 Real Elastic and AdvantageScope packaging uses [reviewed, hash-pinned releases](packaging/README.md). The [clean Desktop real-package gate](.github/workflows/desktop-real.yml) installs and upgrades both applications on fresh Ubuntu Desktop systems, then exercises cached maintenance after deleting the original installer and media. It also verifies AppArmor setup, a visible AdvantageScope window and sandboxed child processes; interactive administrator authorization remains a manual acceptance check.
 
 ## Publishing and trust

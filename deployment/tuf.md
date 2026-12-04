@@ -4,6 +4,9 @@ Publishing and Python acceptance tooling use `python-tuf==7.0.1` and `securesyst
 
 ## Repository layout
 
+The [published HTTP layout](http-layout.md) places these trust repositories within
+the complete package, offline-bundle and manager-download namespace.
+
 Each publisher or authority destination contains:
 
 ```text

@@ -1,5 +1,8 @@
 # Publish offline bundles and browser downloads
 
+See the [published HTTP layout](http-layout.md) for how bundle downloads fit beside
+package repositories and separately delivered manager executables.
+
 [`offline-bundles.yml`](../.github/workflows/offline-bundles.yml) assembles and publishes complete platform bundles to Cloudflare R2/S3 or Artifactory. It runs after `package-published` events, every six hours, or manually. Destinations come from `deployment/bundle-publications/*.json`; publishers come from the TUF-authenticated registry. [TUF configuration and archival policy](tuf.md) are required for CI publication.
 
 Each destination represents one platform/season/channel. The job selects the latest compatible publisher revisions and includes only that selected platform set. Publishers and the registry authority may use different hosts from the downloads. The assembler needs its bundle key, not publisher or authority private keys.
