@@ -50,7 +50,8 @@ def xml_file(root, path):
 
 
 def validate_packages(packages, allowed):
-    ids, files = set(), set()
+    from .maven_artifacts import validate_claims
+    ids = set()
     for p in packages:
         name = p["id"]
         if name not in allowed or name in ids or not re.fullmatch(r"[a-z][a-z0-9.]+", name):
@@ -68,13 +69,7 @@ def validate_packages(packages, allowed):
             validate_records(p["file_records"])
             if set(p["file_records"]) != set(p["owned_files"]):
                 raise ValueError("Payload records differ from component ownership")
-        for filename in p["owned_files"]:
-            safe_path(filename)
-            folded = filename.casefold()
-            if folded in files:
-                raise ValueError(f"Conflicting ownership: {filename}")
-            files.add(folded)
-    validate_ownership(files)
+    validate_claims(packages)
 
 
 def publish(spec_path, store, key, registry, ifw, *, tuf_keys=None, update_tuf=True, external_inputs=None):
@@ -380,18 +375,14 @@ def candidates(registry, cache=None):
 
 
 def package_map(snapshots):
-    packages, owned = {}, set()
+    from .maven_artifacts import validate_claims
+    packages = {}
     for snapshot in snapshots:
         for p in snapshot.manifest["packages"]:
             if p["id"] in packages:
                 raise ValueError(f"Duplicate component: {p['id']}")
             packages[p["id"]] = p
-            for name in p["owned_files"]:
-                name = name.casefold()
-                if name in owned:
-                    raise ValueError(f"Cross-repository file collision: {name}")
-                owned.add(name)
-    validate_ownership(owned)
+    validate_claims(packages.values())
     return packages
 
 

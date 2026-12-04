@@ -1394,11 +1394,18 @@ public static class Installation
             token
         );
         var recoveryBytes = RecoverySnapshot.StorageBytes(root, recoveryPaths, token);
+        var mavenRestore = MavenArtifacts
+            .Records(before)
+            .Where(p => recoveryPaths.Contains(p.Key))
+            .Select(p => checked(p.Value["size"]!.GetValue<long>() + 4096))
+            .DefaultIfEmpty()
+            .Max();
         // Keep old files until replacements succeed, allow a staging copy of new
         // payloads, and account for retained media plus atomic manager/data copies.
         // Files already staged during verification are reflected in available space.
         return DiskSpace.Assess([
             new SpaceRequest("Interrupted-operation recovery backup", parent, recoveryBytes),
+            new SpaceRequest("Shared Maven artifact restoration", parent, mavenRestore),
             new SpaceRequest(
                 "Installation and retained maintenance",
                 root,

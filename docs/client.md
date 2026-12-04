@@ -418,3 +418,52 @@ repository writes before invoking the command; the manager's lock cannot coordin
 unrelated artifact-copying tools. If regeneration fails after a package operation,
 packages remain committed and the GUI/log reports repair instructions rather than
 claiming the package operation rolled back.
+
+## Shared Maven artifact claims
+
+Signed `file_records` and `owned_files` are also the per-component Maven dependency
+claims. Publishers include their complete resolved dependency closure in their
+payload: implementation artifacts and classifiers, POMs, parent POMs, BOMs, Gradle
+module metadata, and plugin marker/implementation dependencies where applicable.
+The packaging pipeline freezes exact bytes and versions before signing. Neither
+bundle assembly nor the installed manager resolves or fetches missing Maven
+transitives. The offline acceptance build is the closure check.
+
+Multiple components, including different publishers, can claim the exact same
+standard Maven repository path when their complete file records match. Only
+ordinary non-executable artifact files are shareable; links, platform attributes,
+case-only aliases, group/artifact-level indexes and other installation paths retain
+exclusive ownership. Different versions occupy distinct paths. Different content
+at one coordinate is rejected before Qt starts. Payload archives remain independently
+authenticated; the installed Maven tree has one file for matching claims.
+
+During install/update/remove/uninstall, the manager derives the union of claims
+from the complete resulting installed state. Qt may undo an earlier owner's
+extraction when that owner changes. Before transaction completion, the manager
+restores a surviving claim from a verified pre-operation snapshot if needed and
+removes a resurrected extraction backup when its last claim disappears. It never
+uses an unverified cache or assumes a missing new artifact was installed. These
+changes are inside the same recovery boundary as package files and inventory;
+interruption before completion requires verified rollback. Metadata generation then
+indexes the resulting repository. There is no independent reference counter to drift
+from installed package state.
+
+An upgrade must continue claiming every dependency the upgraded component requires.
+Another component's old-version claims keep those files installed independently of
+the SDK's new version. Installer-package dependencies still control component
+compatibility and prerequisite selection. Gradle resolves classpath version conflicts
+separately; retaining both versions does not establish API/binary compatibility.
+
+Externally copied artifacts remain unowned. The metadata refresh CLI indexes them
+but does not adopt, pin or infer their dependencies on managed files. A project or
+manual copy is not an installed consumer claim. Install its complete vendor package
+to obtain managed retention, or keep externally managed dependencies in a separate
+repository. Existing user-owned path collisions remain protected.
+
+Gradle plugins use the same sharing rules. Offline projects must configure the local
+repository for both `pluginManagement.repositories` and project/buildscript resolution.
+The SDK gate tests a synthetic vendor library and plugin alongside real GradleRIO
+and WPILib, including a shared Gson dependency, with fresh Gradle homes and no remote
+repositories. It verifies the plugin marker, plugin transitives, SDK/project classpath
+and actual execution. The native fixture separately checks cross-publisher claims,
+removing the original owner, retained old versions during upgrades, and final removal.

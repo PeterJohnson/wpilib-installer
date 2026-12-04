@@ -358,6 +358,9 @@ public sealed class Bundle : IDisposable
 
     internal static void ValidatePlan(IReadOnlyDictionary<string, JsonNode> packages)
     {
+        var claims = new Dictionary<string, (string Name, JsonNode? Record)>(
+            StringComparer.OrdinalIgnoreCase
+        );
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, p) in packages)
         {
@@ -379,11 +382,14 @@ public sealed class Bundle : IDisposable
                         + "; select its matching update as well"
                 );
             }
+            var local = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var n in p["owned_files"]!.AsArray())
             {
                 var name = Files.Text(n);
                 InstallationPaths.ValidateOwnedName(name);
-                Archive.Require(owned.Add(name), "Conflicting package ownership");
+                Archive.Require(local.Add(name), "Duplicate package file claim");
+                MavenArtifacts.AddClaim(claims, name, p["file_records"]?[name]);
+                owned.Add(name);
             }
         }
         foreach (var name in owned)

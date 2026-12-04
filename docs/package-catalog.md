@@ -191,7 +191,7 @@ The following are recipe families to implement, not a final list of component ID
 | Elastic and AdvantageScope | Existing pinned official WPILib release adapters | Each project's release CI, preserving its independent repository and schedule |
 | RobotPy | Pinned standalone Python and compatible wheel/runtime closure; do not assume it exists in the legacy installer | RobotPy's release workflows using the same Python/runtime recipes |
 
-For shared files, choose one owner and declare dependencies instead of duplicating ownership across packages. Define version ordering and a packaging revision scheme before publishing: corrected or differently assembled content needs a new component version, even when the upstream version is unchanged. A higher repository revision alone does not make same-version replacement safe. Retain the original upstream version separately in provenance.
+For ordinary shared files, choose one owner and declare package dependencies. Standard non-executable Maven artifacts may instead have identical signed file claims in multiple components; see the [shared Maven contract](client.md#shared-maven-artifact-claims). Define version ordering and a packaging revision scheme before publishing: corrected or differently assembled content needs a new component version, even when the upstream version is unchanged. A higher repository revision alone does not make same-version replacement safe. Retain the original upstream version separately in provenance.
 
 ## Producer workflow interfaces
 

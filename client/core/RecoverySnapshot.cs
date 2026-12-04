@@ -192,6 +192,36 @@ internal static partial class RecoverySnapshot
         return (rootRecord, entries);
     }
 
+    internal static Action<string, JsonNode> ClaimedFileRestorer(
+        string root,
+        string directory,
+        string digest
+    )
+    {
+        JsonObject? entries = null;
+        return (name, expected) =>
+        {
+            entries ??= Load(directory, digest).Entries;
+            var saved = entries[name];
+            Archive.Require(
+                saved?["kind"]?.GetValue<string>() == "file",
+                "Missing Maven preimage: " + name
+            );
+            var source = CopyPath(directory, name);
+            Files.Verify(source, expected);
+            var destination = RecoveryFiles.Under(root, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            RecoveryCopy.RestoreFile(
+                source,
+                saved!["record"]!.AsObject(),
+                destination,
+                File.Exists(destination) ? RecoveryCopy.Inspect(destination) : null,
+                RecoveryFiles.Under(directory, "maven-restore-" + Guid.NewGuid().ToString("N"))
+            );
+            Files.Verify(destination, expected);
+        };
+    }
+
     static void ValidateStructure(JsonObject entry)
     {
         var kind = Files.Text(entry["kind"]);

@@ -20,9 +20,9 @@ internal sealed partial class OperationJournal : IDisposable
     const string IntentName = "intent.json";
 
     // Version the proof semantics separately from the checksummed record envelope.
-    // Version 9 binds reviewed restoration, canonical security and the Qt log preimage.
+    // Version 10 requires Maven claim reconciliation before the completion proof.
     // Earlier pending journals remain preserved for repair.
-    const int ProofVersion = 9;
+    const int ProofVersion = 10;
     readonly string root;
     readonly string directory;
     readonly JsonObject intent;
@@ -398,6 +398,19 @@ internal sealed partial class OperationJournal : IDisposable
             "Qt inventory differs from the approved package set"
         );
         RecoveryFiles.VerifyQtMaintenance(root);
+        MavenArtifacts.Reconcile(
+            root,
+            BeforePackages,
+            AfterPackages,
+            Affected,
+            RecoverySnapshot.ClaimedFileRestorer(
+                root,
+                directory,
+                Files.Text(intent["snapshot_sha256"])
+            ),
+            Checkpoint
+        );
+        Checkpoint?.Invoke("maven-reconciled");
         RecoveryFiles.VerifyInstalled(root, AfterPackages, Selected);
         Checkpoint?.Invoke("worker-unrecorded");
         Save(

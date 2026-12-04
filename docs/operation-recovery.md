@@ -269,8 +269,8 @@ empty package list.
 Optional network settings may be absent, but creating them later changes the proof.
 Diagnostic `InstallationLog.txt` is not completion evidence.
 
-New intents use `proof_version: 9`, including rollback evidence and the Qt
-installation log preimage. The proof binds Windows registration preimages,
+New intents use `proof_version: 10`, requiring shared Maven artifact reconciliation
+before completion, in addition to rollback evidence and the Qt installation log preimage. The proof binds Windows registration preimages,
 completion state, resumable public entry publication, directory/link metadata and
 the installation root in the backup manifest. A pending journal with an earlier proof version remains
 blocked and is preserved for repair; it is never silently upgraded by hashing its

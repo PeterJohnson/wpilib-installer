@@ -1,6 +1,11 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--maven-artifact-tests")
+{
+    MavenArtifactsTests.Run();
+    return;
+}
 if (args.FirstOrDefault() == "--maven-metadata-tests")
 {
     MavenMetadataTests.Run();
@@ -780,6 +785,7 @@ PackageRemovalTests.Run();
 await InstallationDestinationTests.Run();
 EditorIntegrationTests.Run();
 MavenMetadataTests.Run();
+MavenArtifactsTests.Run();
 LinuxSandboxPolicyTests.Run();
 ToolIntegrationTests.Run();
 ShortcutTests.Run();

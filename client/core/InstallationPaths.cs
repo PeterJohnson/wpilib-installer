@@ -72,15 +72,22 @@ public static class InstallationPaths
         {
             InstallationDestination.RequireFresh(root);
         }
-        var previous = new Dictionary<string, JsonNode?>(StringComparer.OrdinalIgnoreCase);
+        var claims = new Dictionary<string, (string Name, JsonNode? Record)>(
+            StringComparer.OrdinalIgnoreCase
+        );
         foreach (var (_, package) in before)
         {
             foreach (var name in package!["owned_files"]!.AsArray().Select(Files.Text))
             {
-                previous.Add(name, package["file_records"]?[name]);
+                MavenArtifacts.AddClaim(claims, name, package["file_records"]?[name]);
             }
         }
 
+        var previous = claims.ToDictionary(
+            p => p.Key,
+            p => p.Value.Record,
+            StringComparer.OrdinalIgnoreCase
+        );
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in selected)
         {

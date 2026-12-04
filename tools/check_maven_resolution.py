@@ -117,9 +117,14 @@ tasks.register('resolveOffline') {
     for version in ('1.9', '2.0'): shutil.rmtree(module / version)
     empty = refresh()
     assert empty['artifacts'] == 0 and not (root / 'maven').exists()
+    if __package__:
+        from .check_maven_plugins import check as check_plugins
+    else:
+        from check_maven_plugins import check as check_plugins
+    plugins = check_plugins(sdk, work / 'vendor-plugin', run)
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps({'status': 'passed', 'fresh_gradle_homes': True, 'offline': True,
-                                 'checks': checks, 'empty_repository': empty}, indent=2) + '\n')
+                                 'checks': checks, 'empty_repository': empty, 'vendor_plugins': plugins}, indent=2) + '\n')
 
 
 if __name__ == '__main__':

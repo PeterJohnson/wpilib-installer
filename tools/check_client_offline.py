@@ -84,6 +84,15 @@ def worker(a):
         if 'maven_metadata' not in outcome:
             return
         assert outcome['maven_metadata']['status'] == 'ok', outcome
+        state = json.loads((location / '.wpilib-manager.json').read_text())
+        claims = {n: r for p in state['packages'].values() for n, r in p['file_records'].items()
+                  if n.startswith('maven/org/wpilib/fixture/shared-dependency/')}
+        for name, record in claims.items():
+            assert digest(location / name) == record['sha256'], name
+        for version in ('1.0', '2.0'):
+            name = f'maven/org/wpilib/fixture/shared-dependency/{version}/shared-dependency-{version}.pom'
+            assert (location / name).exists() == (name in claims), name
+
         module = location / 'maven/org/wpilib/fixture/metadata-demo'
         expected = {p.parent.name for p in module.glob('*/*.pom')}
         index = module / 'maven-metadata.xml'
@@ -263,10 +272,18 @@ def worker(a):
         external.mkdir()
         (external / 'metadata-demo-9.0.pom').write_text('<project><groupId>org.wpilib.fixture</groupId><artifactId>metadata-demo</artifactId><version>9.0</version></project>')
         refreshed = cli('refresh-external-maven-artifact', 'refresh-maven-metadata')
-        assert refreshed['artifacts'] == 1
+        assert refreshed['artifacts'] >= 1
         assert '9.0' in (external.parent / 'maven-metadata.xml').read_text()
         shutil.rmtree(external)
         cli('refresh-removed-external-maven-artifact', 'refresh-maven-metadata')
+        cli('install-shared-maven-consumer', 'install', '--package', 'org.wpilib.java', '--accept-licenses')
+        shared = root / 'maven/org/wpilib/fixture/shared-dependency/1.0/shared-dependency-1.0.pom'
+        original_shared = shared.read_bytes()
+        cli('remove-original-maven-owner', 'remove', '--package', primary, '--accept-licenses')
+        assert shared.read_bytes() == original_shared
+        cli('reinstall-original-maven-owner', 'install', '--package', primary, '--accept-licenses')
+        assert shared.read_bytes() == original_shared
+
         assert '9.0' not in (external.parent / 'maven-metadata.xml').read_text()
     retained_signature('installed-manager-signature')
     # Delete both original application and baseline media. Maintenance must be self-contained.

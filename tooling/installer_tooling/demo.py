@@ -29,6 +29,13 @@ def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"
             (module / ('metadata-demo-' + version + '.pom')).write_text(
                 '<project><modelVersion>4.0.0</modelVersion><groupId>org.wpilib.fixture</groupId>'
                 '<artifactId>metadata-demo</artifactId><version>' + version + '</version></project>')
+        if maven_fixture and short in ('elastic', 'java'):
+            shared_version = '2.0' if short == 'elastic' and revision >= 2 else '1.0'
+            shared = payload / 'maven/org/wpilib/fixture/shared-dependency' / shared_version
+            shared.mkdir(parents=True)
+            (shared / ('shared-dependency-' + shared_version + '.pom')).write_text(
+                '<project><modelVersion>4.0.0</modelVersion><groupId>org.wpilib.fixture</groupId>'
+                '<artifactId>shared-dependency</artifactId><version>' + shared_version + '</version></project>')
         deps = dict(definition["dependencies"])
         if "org.wpilib.runtime" in deps:
             deps["org.wpilib.runtime"] = minimum_runtime

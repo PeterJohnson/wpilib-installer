@@ -331,7 +331,7 @@ def check(a):
             ('install', 'prepared'), ('install', 'started'), ('install', 'worker-unrecorded'),
             ('install', 'completed'), ('install', 'saved-application'),
             ('update', 'prepared'), ('update', 'started'), ('update', 'completed'),
-            ('remove', 'completed'), ('uninstall', 'state-saved'),
+            ('remove', 'completed'), ('remove', 'maven-reconciled'), ('uninstall', 'state-saved'),
             *[(operation, 'qt-partial') for operation in ('install', 'update', 'remove', 'uninstall')],
         ]
         if os.name == 'nt':
@@ -365,7 +365,7 @@ def check(a):
                 # Language workloads no longer implicitly select desktop tools.
                 # The candidate fixture upgrades Elastic, so update interruption
                 # scenarios must explicitly install that component first.
-                upgrade_component = ['--package', 'org.wpilib.elastic'] if operation == 'update' else []
+                upgrade_component = ['--package', 'org.wpilib.elastic', '--package', 'org.wpilib.java'] if operation == 'update' or checkpoint == 'maven-reconciled' else []
                 invoke(local_app, root, ['--command', 'install', '--bundle', str(a.baseline.resolve()),
                                        '--profile', 'cpp', *upgrade_component, '--accept-licenses'], label + '-baseline')
                 before = verify_payloads(root)
@@ -377,7 +377,7 @@ def check(a):
                     # exercised after a completed fresh install.
                     arguments += ['--profile', 'cpp', '--package', 'org.wpilib.elastic']
             elif operation == 'remove':
-                arguments += ['--package', 'org.wpilib.cpp']
+                arguments += ['--package', 'org.wpilib.elastic' if checkpoint == 'maven-reconciled' else 'org.wpilib.cpp']
             marker = data / 'checkpoint'
             missed = marker.with_suffix('.missed.json')
             with (work / (label + '-fault.log')).open('wb') as log:
@@ -414,7 +414,7 @@ def check(a):
             assert status['pending']
             registration = registration_path(root)
             invoke(app, root, ['--command', 'list'], label + '-guard', expect=False)
-            if checkpoint in ('worker-unrecorded', 'qt-partial'):
+            if checkpoint in ('worker-unrecorded', 'qt-partial', 'maven-reconciled'):
                 assert status['can_recover'] and status['action'] == 'rollback' and not status['can_finish'], status
                 if checkpoint == 'qt-partial':
                     partial = json.loads(marker.with_suffix('.partial.json').read_text())

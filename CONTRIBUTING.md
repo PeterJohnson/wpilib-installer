@@ -655,3 +655,12 @@ python tools/check_maven_resolution.py --manager build/client/download/wpilib-ma
 The standalone probe uses Gradle `--offline`; OS-level network isolation belongs to
 the enclosing acceptance runner. These tests do not replace final-code platform
 acceptance or production artifact checks.
+
+Shared Maven ownership contracts run with `--maven-artifact-tests`; publisher
+validation is covered by `python -m unittest tests.test_maven_artifacts`. The normal
+native fixture also shares an artifact between independent publishers and checks
+original-owner removal and old-version retention during upgrade. Recovery acceptance
+includes `--scenario remove-maven-reconciled`, which terminates the operation after
+shared files are reconciled but before completion is recorded. The SDK Maven probe
+also compiles a vendor library/plugin against the installed SDK and tests the plugin
+marker and shared transitive dependency from a fresh offline Gradle home.

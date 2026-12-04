@@ -255,3 +255,10 @@ A refresh failure after package commit is reported separately as
 Fix the reported problem and rerun the command; package changes remain committed.
 See the [metadata contract](../docs/client.md#offline-maven-metadata) for ownership
 and interruption behavior.
+
+Identical standard Maven artifacts can be claimed by multiple installed packages.
+Removing or upgrading one package retains files still claimed by another; different
+versions coexist. Conflicting bytes at the same path are rejected. This applies to
+Gradle plugin dependencies as well as project libraries. See the
+[shared Maven contract](../docs/client.md#shared-maven-artifact-claims), including
+publisher closure requirements and the distinction from manually copied artifacts.

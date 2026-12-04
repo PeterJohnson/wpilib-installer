@@ -57,8 +57,10 @@ def release_definition(lock_path, release, target):
         ids.add(package['id'])
         version(package['version'])
         validate_records(package['files'])
-        validate_ownership([*records, *package['files']])
+        validate_ownership(package['files'])
         records.update(package['files'])
+    from .maven_artifacts import validate_claims
+    validate_claims([dict(p, owned_files=list(p['files']), file_records=p['files']) for p in definition['packages']])
     versions = {p['id']: p['version'] for p in definition['packages']}
     for package in definition['packages']:
         for name, constraint in package['dependencies'].items():
