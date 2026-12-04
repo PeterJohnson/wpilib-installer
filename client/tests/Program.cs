@@ -1,6 +1,22 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--maven-metadata-tests")
+{
+    MavenMetadataTests.Run();
+    return;
+}
+if (args.FirstOrDefault() == "--maven-metadata-probe")
+{
+    var response = MavenMetadata.Refresh(
+        Path.GetFullPath(args[1]),
+        new JsonObject(),
+        args.Contains("--replace")
+    );
+    Console.WriteLine(response.ToJsonString());
+    return;
+}
+
 if (args.FirstOrDefault() == "--workload-selection-tests")
 {
     WorkloadSelectionTests.Run();
@@ -763,6 +779,7 @@ CacheCleanupTests.Run();
 PackageRemovalTests.Run();
 await InstallationDestinationTests.Run();
 EditorIntegrationTests.Run();
+MavenMetadataTests.Run();
 LinuxSandboxPolicyTests.Run();
 ToolIntegrationTests.Run();
 ShortcutTests.Run();

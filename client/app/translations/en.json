@@ -168,6 +168,7 @@
     "Package source and installation folder": "Package source and installation folder",
     "Package source verification needs another step. Progress is saved. Retry to continue.": "Package source verification needs another step. Progress is saved. Retry to continue.",
     "Package verification or preparation failed. Open details for the reason before retrying.": "Package verification or preparation failed. Open details for the reason before retrying.",
+    "Packages are committed, but Maven metadata needs attention. Open details for repair instructions.": "Packages are committed, but Maven metadata needs attention. Open details for repair instructions.",
     "Permission was denied. Check access to the selected files and installation folder.": "Permission was denied. Check access to the selected files and installation folder.",
     "Policy details": "Policy details",
     "Preparing and verifying package files… Cached files are checked before use.": "Preparing and verifying package files… Cached files are checked before use.",

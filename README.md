@@ -97,3 +97,8 @@ does not enable a production release merely because a test build succeeds. See t
 [release gates](docs/production-readiness.md#release-gates).
 
 Project code uses [BSD-3-Clause](LICENSE.md). Qt and packaged upstream dependencies retain their licenses and redistribution obligations.
+
+The manager maintains offline Maven version indexes after package changes. After
+installing or removing Maven artifacts manually, use
+`--command refresh-maven-metadata --root INSTALLATION_ROOT`; see the
+[command guide](client/README.md#offline-maven-version-indexes).

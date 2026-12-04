@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import zipfile
+import xml.etree.ElementTree as ET
 
 from installer_tooling.client_isolation import (
     MACOS_CLIENT_ISOLATION, MACOS_CLIENT_OFFLINE_POLICY, verify_macos_client_isolation,
@@ -75,6 +76,23 @@ def worker(a):
                 subprocess.run(['/usr/bin/xcrun', 'stapler', 'validate', str(bundle)], check=True, timeout=60)
             checks.append({'name': name, 'passed': True, 'notarized': notarized_mac})
 
+    metadata_fixture = any('/metadata-demo/' in n for n in initial[primary]['owned_files'])
+
+    def maven_indexes(location, outcome):
+        if not metadata_fixture:
+            return
+        if 'maven_metadata' not in outcome:
+            return
+        assert outcome['maven_metadata']['status'] == 'ok', outcome
+        module = location / 'maven/org/wpilib/fixture/metadata-demo'
+        expected = {p.parent.name for p in module.glob('*/*.pom')}
+        index = module / 'maven-metadata.xml'
+        if expected:
+            assert {e.text for e in ET.parse(index).findall('./versioning/versions/version')} == expected
+            assert index.with_name(index.name + '.sha256').read_text().strip() == digest(index)
+        else:
+            assert not index.exists()
+
     def cli(name, command, *extra, ok=True):
         result = subprocess.run([str(application), '--command', command, '--root', str(root), *map(str, extra)],
                                 env=env, cwd=work, capture_output=True, text=True, timeout=900)
@@ -85,6 +103,11 @@ def worker(a):
             raise AssertionError(f'{name}: no JSON response ({result.returncode}): {result.stdout}\n{result.stderr}')
         if (result.returncode == 0) != ok or (value['status'] == 'ok') != ok:
             raise AssertionError(f'{name}: {value}\n{result.stderr}')
+        if ok:
+            if metadata_fixture and command in ('install', 'update', 'remove', 'uninstall', 'recover') and value.get('changed'):
+                assert 'maven_metadata' in value, value
+            location = Path(extra[extra.index('--root') + 1]) if '--root' in extra else root
+            maven_indexes(location, value)
         checks.append({'name': name, 'passed': True, 'response': value})
         return value
 
@@ -121,6 +144,9 @@ def worker(a):
             assert final['status_text'].startswith('Unable to complete: '), final
         if command and ok:
             assert final['result']['status'] == 'ok', final
+        if ok:
+            location = Path(extra[extra.index('--root') + 1]) if '--root' in extra else root
+            maven_indexes(location, final.get('result') or {})
         checks.append({'name': name, 'passed': True, 'startup_frame_ms': first['elapsed_ms'], 'startup_process_wall_ms': startup_wall_ms, 'final': final})
         return final
 
@@ -231,6 +257,17 @@ def worker(a):
     for p in inventory(root):
         verify_installed(root, initial[p])
     assert primary in inventory(root) and secondary not in inventory(root)
+    if metadata_fixture:
+        # External installation/removal is intentionally outside the manager's package inventory.
+        external = root / 'maven/org/wpilib/fixture/metadata-demo/9.0'
+        external.mkdir()
+        (external / 'metadata-demo-9.0.pom').write_text('<project><groupId>org.wpilib.fixture</groupId><artifactId>metadata-demo</artifactId><version>9.0</version></project>')
+        refreshed = cli('refresh-external-maven-artifact', 'refresh-maven-metadata')
+        assert refreshed['artifacts'] == 1
+        assert '9.0' in (external.parent / 'maven-metadata.xml').read_text()
+        shutil.rmtree(external)
+        cli('refresh-removed-external-maven-artifact', 'refresh-maven-metadata')
+        assert '9.0' not in (external.parent / 'maven-metadata.xml').read_text()
     retained_signature('installed-manager-signature')
     # Delete both original application and baseline media. Maintenance must be self-contained.
     shutil.rmtree(download)

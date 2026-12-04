@@ -631,3 +631,27 @@ containing `.wpilib-disposable-test-home`. It starts a real daemon, verifies tha
 Gradle-only maintenance detects it, refuses missing consent, gracefully stops the
 reviewed daemon, and checks normal wrapper-cache seeding. Do not point this probe
 at an ordinary user profile or installation.
+
+## Maven metadata validation
+
+For generation, removal, ownership, checksum and interrupted-write contracts:
+
+```sh
+dotnet run --project client/tests/Tests.csproj -c Release -- --maven-metadata-tests
+```
+
+The native client fixture includes two packages contributing versions to a shared
+Maven artifact. Its lifecycle acceptance verifies indexes after package changes,
+plus standalone CLI refresh after external additions/removals. SDK acceptance
+also invokes `tools/check_maven_resolution.py` with its existing network isolation.
+It uses fresh Gradle homes for dynamic prefixes, ranges, latest release/integration,
+timestamped snapshots and external artifact changes. To reuse a locally installed
+disposable SDK and matching manager without rebuilding SDK packages:
+
+```sh
+python tools/check_maven_resolution.py --manager build/client/download/wpilib-manager --sdk /path/to/disposable-sdk --work build/maven-resolution --report build/maven-resolution.json
+```
+
+The standalone probe uses Gradle `--offline`; OS-level network isolation belongs to
+the enclosing acceptance runner. These tests do not replace final-code platform
+acceptance or production artifact checks.

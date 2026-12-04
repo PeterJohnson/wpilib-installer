@@ -408,3 +408,11 @@ as well as before launch. A user-edited Gradle cache or invalid settings file
 produces an integration warning without preventing unrelated shortcuts from
 being created. Linux editor branding requires the rebuilt editor package;
 existing bundles preserve their signed, original Microsoft metadata.
+
+Offline Maven artifact indexes are regenerated after package changes and recovery,
+with a standalone CLI refresh for externally installed artifacts. Native fixture
+acceptance covers lifecycle updates, and SDK acceptance checks dynamic versions,
+ranges and timestamped snapshots with fresh offline Gradle homes. Generated indexes
+have retryable ownership receipts; foreign metadata needs explicit backed-up
+replacement. This does not generate publisher snapshot/plugin maps or supply
+missing dependencies. Final-code platform validation remains a release gate.

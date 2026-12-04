@@ -11,7 +11,7 @@ def demo_config():
     return json.loads((Path(__file__).parent / "assets" / "demo.json").read_text())
 
 
-def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0", *, mac_metadata=False):
+def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0", *, mac_metadata=False, maven_fixture=False):
     directory = Path(directory).resolve()
     packages = []
     for definition in demo_config()["publishers"][publisher]:
@@ -21,6 +21,14 @@ def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"
         marker = payload / "prototype" / short / "version.txt"
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(f"TEST PAYLOAD ONLY\n{short} {revision}.0.0 for {target}\n")
+        if maven_fixture and short in ('elastic', 'advantagescope'):
+            # Two package owners contribute versions to one derived Maven index.
+            version = ('1.' if short == 'elastic' else '2.') + str(revision)
+            module = payload / 'maven/org/wpilib/fixture/metadata-demo' / version
+            module.mkdir(parents=True)
+            (module / ('metadata-demo-' + version + '.pom')).write_text(
+                '<project><modelVersion>4.0.0</modelVersion><groupId>org.wpilib.fixture</groupId>'
+                '<artifactId>metadata-demo</artifactId><version>' + version + '</version></project>')
         deps = dict(definition["dependencies"])
         if "org.wpilib.runtime" in deps:
             deps["org.wpilib.runtime"] = minimum_runtime
@@ -51,7 +59,7 @@ def write_spec(directory, publisher, target, revision=1, minimum_runtime="1.0.0"
     return spec
 
 
-def create(output, target, ifw, base_url=None, *, enable_tuf=False, mac_metadata=False):
+def create(output, target, ifw, base_url=None, *, enable_tuf=False, mac_metadata=False, maven_fixture=False):
     output = Path(output).resolve()
     if target not in TARGETS:
         raise ValueError("Unsupported target")
@@ -77,7 +85,7 @@ def create(output, target, ifw, base_url=None, *, enable_tuf=False, mac_metadata
                                      f"demo-{target}-{publisher}", repo["url"] + "/tuf")
     atomic_json(output / "registry.json", registry)
     for publisher in registry["repositories"]:
-        spec = write_spec(output / "specs", publisher, target, mac_metadata=mac_metadata)
+        spec = write_spec(output / "specs", publisher, target, mac_metadata=mac_metadata, maven_fixture=maven_fixture)
         publish(spec, store, output / "keys" / f"{publisher}.pem", registry, ifw)
     source = {"kind": "registry-source", "schema": 1, "registry_id": f"wpilib-2027-prototype-{target}",
               "target": target, "season": "2027", "channel": "prototype", "minimum_revision": 1,

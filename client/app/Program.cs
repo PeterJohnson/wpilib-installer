@@ -1815,6 +1815,10 @@ internal sealed class ManagerWindow : Window
                 }
                 RefreshSelection();
             }
+            if (result["maven_metadata"]?["status"]?.GetValue<string>() == "error")
+                status.Text = T(
+                    "Packages are committed, but Maven metadata needs attention. Open details for repair instructions."
+                );
         }
         catch (OperationCanceledException) when (control.CancellationRequested)
         {

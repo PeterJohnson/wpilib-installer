@@ -19,11 +19,13 @@ import sys
 from contextlib import nullcontext
 
 if __package__:
+    from .check_maven_resolution import check as check_maven_resolution
     from .native_process import run_bounded
     from .sdk_cpp_acceptance import build_cpp, check_debugger
     from .windows_resources import snapshot as resource_snapshot
     from .windows_offline import run as windows_offline
 else:
+    from check_maven_resolution import check as check_maven_resolution
     from native_process import run_bounded
     from sdk_cpp_acceptance import build_cpp, check_debugger
     from windows_resources import snapshot as resource_snapshot
@@ -597,6 +599,9 @@ def worker(args):
     cli('offline-install', 'install', '--bundle', media / 'baseline.zip', '--profile', profile, '--accept-licenses')
     installed(0)
     compile_project('baseline-build', releases[0])
+    check_maven_resolution(application, None, root, state / 'maven-resolution',
+                           state / 'maven-resolution.json', runner=run)
+    checks.append({'name': 'offline-dynamic-maven-resolution', 'passed': True})
     # The unselected Java package still requires the previous SDK/GradleRIO pair.
     # Reject a partial shared-SDK upgrade before Qt can mutate any installed file.
     blocked = cli('incompatible-partial-upgrade', 'update', '--bundle', media / 'candidate.zip',

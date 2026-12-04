@@ -21,6 +21,7 @@ public sealed class Request
     public bool AcceptLicenses { get; set; }
     public bool ConfirmCacheCleanup { get; set; }
     public bool ConfirmRecovery { get; set; }
+    public bool ReplaceMavenMetadata { get; set; }
     public bool ConfirmLinuxSandboxSetup { get; set; }
     public bool ConfirmManagerUpdate { get; set; }
     public List<string> CloseApplications { get; set; } = [];
@@ -67,6 +68,9 @@ public sealed class Request
                     break;
                 case "--close-application":
                     r.CloseApplications.Add(Value());
+                    break;
+                case "--replace-maven-metadata":
+                    r.ReplaceMavenMetadata = true;
                     break;
                 case "--command":
                     r.Command = Value();
@@ -133,6 +137,10 @@ public sealed class Request
                     throw new IOException("Unknown argument: " + args[i]);
             }
         }
+        Archive.Require(
+            !r.ReplaceMavenMetadata || r.Command == "refresh-maven-metadata",
+            "--replace-maven-metadata requires --command refresh-maven-metadata"
+        );
         Archive.Require(
             r.UiCancelOn is null || r.UiReport is not null,
             "UI cancellation test requires a report"
@@ -317,6 +325,10 @@ public static class Installation
                     && command is "install" or "update" or "remove" or "uninstall" or "recover",
             "Application shutdown approval requires a package change or rollback"
         );
+        Archive.Require(
+            !request.ReplaceMavenMetadata || command == "refresh-maven-metadata",
+            "--replace-maven-metadata requires --command refresh-maven-metadata"
+        );
         var source = Source();
         Archive.Require(
             !request.ConfirmManagerUpdate
@@ -395,6 +407,13 @@ public static class Installation
                     log
                 );
             }
+            recovered["maven_metadata"] = MavenMetadata.TryRefresh(
+                root,
+                File.Exists(recoveredState)
+                    ? InstallationState.Read(recoveredState)["packages"]!.AsObject()
+                    : new JsonObject(),
+                log
+            );
             return recovered;
         }
         OperationJournal.Guard(root);
@@ -407,7 +426,7 @@ public static class Installation
                 "Installation belongs to a different bootstrap trust/scope"
             );
         }
-        else
+        else if (command != "refresh-maven-metadata")
         {
             InstallationDestination.RequireFresh(root);
         }
@@ -418,6 +437,26 @@ public static class Installation
             installed.Count == 0 || state is not null,
             "Remove the unmanaged Qt installation from this folder before installing"
         );
+        if (command == "refresh-maven-metadata")
+        {
+            Archive.Require(Directory.Exists(root), "Installation root does not exist");
+            Archive.Require(
+                request.Bundle is null
+                    && request.Packages.Count == 0
+                    && request.Assets.Count == 0
+                    && request.Profile is null
+                    && !request.Online
+                    && !request.Cached
+                    && request.DownloadAssets is null,
+                "Maven metadata refresh uses only the local maven directory"
+            );
+            return MavenMetadata.Refresh(
+                root,
+                state is null ? new JsonObject() : InstalledRecords(state, installed),
+                request.ReplaceMavenMetadata,
+                cancellationToken
+            );
+        }
         if (command is "check-manager-update" or "prepare-manager-update" or "update-manager")
         {
             Archive.Require(
@@ -704,6 +743,7 @@ public static class Installation
                     ["changed"] = false,
                     ["manager"] = AppPath(root),
                     ["message"] = "No packages are installed; no changes were needed.",
+                    ["maven_metadata"] = MavenMetadata.TryRefresh(root, before, log),
                 };
             }
             removalPlan["storage"] = SpaceForOperation(
@@ -764,6 +804,7 @@ public static class Installation
                 log,
                 control
             );
+            removed["maven_metadata"] = MavenMetadata.TryRefresh(root, remaining, log);
             removed["shortcuts"] = ShortcutIntegration.TryRefresh(root, remaining, log);
             return removed;
         }
@@ -946,6 +987,7 @@ public static class Installation
                     PlanPreview.RequireApproval(noChangePlan, request.ExpectedPlan);
                     catalog["message"] = "No newer packages; installed versions preserved";
                     catalog["changed"] = false;
+                    catalog["maven_metadata"] = MavenMetadata.TryRefresh(root, before, log);
                     return catalog;
                 }
             }
@@ -1219,6 +1261,11 @@ public static class Installation
             var completed = CatalogResult(root, bundle, after, hash);
             completed["changed"] = true;
             completed["manager"] = AppPath(root);
+            completed["maven_metadata"] = MavenMetadata.TryRefresh(
+                root,
+                next["packages"]!.AsObject(),
+                log
+            );
             completed["shortcuts"] = ShortcutIntegration.TryRefresh(
                 root,
                 next["packages"]!.AsObject(),

@@ -25,7 +25,7 @@ New installed states retain profile definitions; older states can read authentic
 metadata from the retained bundle. If neither is available, use individual packages
 or check a matching source to load workload choices.
 
-Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`, `recovery-status`, `recover`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `remove` and `uninstall` use installed records without contacting repositories. Selected removal enforces installed dependencies and keeps unselected packages; `uninstall` removes every package, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
+Commands: `verify`, `check-updates`, `list`, `install`, `update`, `remove`, `uninstall`, `clean-cache`, `recovery-status`, `recover`, `refresh-maven-metadata`; package source selection: `--bundle ZIP`, `--online`, `--cached`, or the last installed source. Use repeated `--package ID` or an install `--profile NAME`. Package mutations require `--accept-licenses`; cache cleanup uses its separate confirmation below. `remove` and `uninstall` use installed records without contacting repositories. Selected removal enforces installed dependencies and keeps unselected packages; `uninstall` removes every package, preserving user files, the manager and caches; this supports later reinstall. A complete manager removal command remains future work.
 
 CLI results go to stdout and diagnostics to stderr. If a destination fails (for
 example a full redirected log file), the launcher keeps draining the child so the
@@ -220,3 +220,38 @@ server-authentication usage or other certificate-policy failures. They affect on
 this application, not the operating system trust store. There is no disable-TLS
 option. A TLS verification failure does not permit fallback to cached metadata;
 explicit cache verification remains a separate action under normal TUF checks.
+
+## Offline Maven version indexes
+
+The manager regenerates artifact-level `maven-metadata.xml` files and their
+checksums after package installation, updates, removal, uninstall and recovery.
+Gradle can discover locally available versions for dynamic selectors such as
+`1.+`, `[1.0,2.0)`, `latest.release` and `latest.integration` without contacting
+an online repository. All required artifacts, POMs and transitive dependencies
+must still be present locally.
+
+After copying or deleting Maven artifacts outside the manager, finish those writes
+and run:
+
+```sh
+wpilib-manager --command refresh-maven-metadata --root /path/to/installation
+```
+
+This scans `/path/to/installation/maven`, including artifacts installed manually.
+It also works on a standalone directory containing a `maven` subdirectory. The
+command uses no network, bundle, Java or external metadata-fixer application.
+On Windows use `WPILibManager.exe`; on macOS use the executable inside the manager
+app's `Contents/MacOS` directory.
+
+Existing or user-edited metadata is preserved by default. To explicitly back up
+and replace conflicting artifact-level indexes, add `--replace-maven-metadata`.
+The JSON result reports the backup location under
+`.wpilib-manager/maven-metadata-backups/`. Package-owned metadata, plugin-prefix
+maps and timestamped-snapshot maps are never replaced. Keep publisher-provided
+snapshot maps when copying timestamped snapshots into the repository.
+
+A refresh failure after package commit is reported separately as
+`maven_metadata.status: "error"`, with repair instructions in the log and GUI.
+Fix the reported problem and rerun the command; package changes remain committed.
+See the [metadata contract](../docs/client.md#offline-maven-metadata) for ownership
+and interruption behavior.

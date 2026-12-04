@@ -382,3 +382,39 @@ Linux editor packages now carry verified, reversible Electron desktop metadata
 changes. The desktop ID matches the installed WPILib launcher and its icon on
 X11 and Wayland. This requires rebuilding the editor package and offline bundle;
 a manager update alone preserves the old bundle's original signed metadata.
+
+## Offline Maven metadata
+
+After a successful install, update, remove, uninstall or recovery, the manager
+rescans `ROOT/maven` and regenerates artifact-level version indexes and SHA-1,
+SHA-256, SHA-512 and MD5 sidecars. A no-change update/removal also retries this
+integration. The standalone `refresh-maven-metadata` command handles artifacts
+copied or deleted outside the manager; see the [CLI examples](../client/README.md#offline-maven-version-indexes).
+The scan uses standard Maven repository paths, checks POM coordinates (including
+parent inheritance and unresolved published properties), and includes classifier
+artifacts and timestamped snapshots. Checksums, signatures and incomplete-download
+markers alone do not advertise a version. XML DTDs and repository links are rejected.
+
+Each index contains the complete locally available version list. Ordering is
+deterministic; Gradle applies its own version comparison and status rules when
+resolving ranges and dynamic selectors. The generator does not guess `latest` or
+`release` fields. Version-level timestamped-snapshot mappings and group-level
+plugin-prefix mappings remain publisher inputs. All dependencies must be present
+for a fully offline build; an index does not supply missing artifacts or POMs.
+
+Generated files are derived integration files, outside signed package payloads.
+Their ownership hashes live in `.wpilib-manager/maven-metadata.json`. Refresh holds
+the installation lock, validates the input before publication and atomically
+replaces individual files. A receipt records both possible hashes across each
+write so retry can complete an interrupted refresh. Removing the final version
+removes the owned index and checksums. This is retryable derived-state repair,
+not an atomic transaction across every artifact's index.
+
+Foreign or edited indexes cause a preflight conflict. Explicit
+`--replace-maven-metadata` saves conflicting files in a new backup directory before
+regeneration and removes any now-invalid detached signature. It never overrides
+signed package ownership or snapshot/plugin mapping protection. Finish external
+repository writes before invoking the command; the manager's lock cannot coordinate
+unrelated artifact-copying tools. If regeneration fails after a package operation,
+packages remain committed and the GUI/log reports repair instructions rather than
+claiming the package operation rolled back.
