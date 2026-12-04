@@ -425,3 +425,17 @@ Focused packaged recovery passed install completion and partial-Qt-update rollba
 including matching version indexes after a POM mutation was interrupted. Populated
 managed wizard screenshots were checked at normal and minimum sizes. This checkpoint
 has not been pushed or run through Windows/macOS CI.
+
+The shared-Maven follow-up uses signed package inventories as artifact claims across
+publishers. Matching files coexist without ownership errors; upgrades/removals retain
+other consumers' files, and conflicting bytes remain blocked. Transaction completion
+reconciles Qt extraction undo against those claims using verified recovery snapshots.
+On 2026-12-04, local validation passed the focused claim contracts, recovery contracts,
+30 Python tests (one optional test skipped), Linux NativeAOT build, and all 60
+network-disabled native lifecycle checks. Three packaged recovery scenarios passed:
+install completion, rollback after shared-file reconciliation, and rollback after a
+partial Qt update that changed the shared dependency. The network-disabled Gradle
+probe also compiled/executed a vendor library with WPILib and loaded a vendor plugin
+beside GradleRIO, verifying marker/transitive resolution and a single shared Gson
+artifact on the plugin classpath. These local commits have not been pushed; the
+Windows/macOS final-code matrix remains pending.

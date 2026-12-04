@@ -50,6 +50,8 @@ internal static class MavenArtifactsTests
         var before = new JsonObject { ["sdk"] = Package("sdk"), ["vendor"] = Package("vendor") };
         Bundle.ValidatePlan(before);
         InstallationPaths.Check(root, before, before, new[] { "vendor" });
+        Reject(() => InstallationPaths.Check(root, new JsonObject(), before, new[] { "sdk" }));
+
         var after = PackageRemoval.Remaining(before, new HashSet<string> { "sdk" }, false);
         var affected = RecoveryFiles.Affected(before, after, new[] { "sdk" }).ToArray();
         string hash = RecoverySnapshot.Create(
