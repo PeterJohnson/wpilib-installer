@@ -164,7 +164,10 @@ def exercise(args):
         assert entry.is_symlink() and entry.resolve() == manager(root).parents[2]
     elif os.name == 'nt':
         entries = list(shortcut_directory.glob('*.lnk'))
-        assert len(entries) == 9
+        expected = {'WPILib Manager', 'WPILib VS Code', 'WPILib Documentation',
+                    'Glass', 'OutlineViewer', 'SysId', 'Data Log Tool', 'WPIcal',
+                    'Elastic (WPILib)', 'AdvantageScope (WPILib)'}
+        assert {p.stem for p in entries} == expected, [p.name for p in entries]
         script = work / 'inspect-shortcut.ps1'
         script.write_text('param([string]$Path)\n$s=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)\n'
                           '@{target=$s.TargetPath; arguments=$s.Arguments}|ConvertTo-Json -Compress\n')
@@ -174,7 +177,13 @@ def exercise(args):
         assert Path(link['target']) == manager(root) and '"launch-glass"' in link['arguments'] and str(root) in link['arguments']
     else:
         entries = list(shortcut_directory.glob('org.wpilib.manager-' + shortcut_identity + '-*.desktop'))
-        assert len(entries) == 9
+        expected = {'manager', 'documentation', 'glass', 'outlineviewer', 'sysid',
+                    'datalogtool', 'wpical', 'elastic', 'advantagescope'}
+        assert {p.name for p in entries} == {
+            'org.wpilib.manager-' + shortcut_identity + '-' + name + '.desktop' for name in expected
+        }, [p.name for p in entries]
+        editor_id = state['packages']['org.wpilib.vscode']['upstream']['linux_desktop_id']
+        entries.append(shortcut_directory / (editor_id + '.desktop'))
         for entry in entries:
             text = entry.read_text()
             assert str(manager(root)) in text and 'Icon=' in text and '--bundle' not in text
