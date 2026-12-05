@@ -112,7 +112,8 @@ def check(a):
         intent_path = root.parent / ('.' + root.name + '.operation') / 'intent.json'
         if intent_path.is_file():
             intent = json.loads(intent_path.read_text())['body']
-            assert intent['proof_version'] == 9 and Path(intent['root']) == root
+            assert intent['proof_version'] == 10, intent['proof_version']
+            assert Path(intent['root']) == root, intent['root']
             record = intent['before_registration']
             assert record['hive'] == 'HKCU' and record['view'] == 64
         else:
