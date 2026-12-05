@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +10,21 @@ from tools.windows_resources import snapshot
 
 
 class SdkDiagnosticTests(unittest.TestCase):
+    def test_upgrade_pair_is_independent_of_extra_recipes_and_lock_order(self):
+        lock = {'releases': {'unrelated-producer': {}, 'v2027.0.0-alpha-8': {},
+                             'v2027.0.0-alpha-7': {}}}
+        self.assertEqual(sdk.acceptance_releases(lock),
+                         ('v2027.0.0-alpha-7', 'v2027.0.0-alpha-8'))
+        del lock['releases']['v2027.0.0-alpha-7']
+        with self.assertRaisesRegex(ValueError, 'Missing SDK acceptance releases.*alpha-7'):
+            sdk.acceptance_releases(lock)
+
+    def test_checked_in_locks_support_the_historical_upgrade_pair(self):
+        for family in ('sdk', 'tools', 'docs', 'cpp', 'training'):
+            with self.subTest(family=family):
+                lock = json.loads((sdk.REPO / f'packaging/wpilib-{family}-lock.json').read_text())
+                self.assertEqual(sdk.acceptance_releases(lock), sdk.ACCEPTANCE_RELEASES)
+
     def test_diagnostic_worker_rejects_non_windows_and_non_ci_hosts_before_setup(self):
         for platform in (SimpleNamespace(name='posix', environ={'GITHUB_ACTIONS': 'true'}),
                          SimpleNamespace(name='nt', environ={})):

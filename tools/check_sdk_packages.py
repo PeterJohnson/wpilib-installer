@@ -49,6 +49,17 @@ from installer_tooling.tuf_repository import demo_trust
 
 REPO = Path(__file__).resolve().parents[1]
 
+# Keep this historical upgrade regression separate from the producer release
+# built by coordinated CI. Adding another pinned recipe must not change its pair.
+ACCEPTANCE_RELEASES = ('v2027.0.0-alpha-7', 'v2027.0.0-alpha-8')
+
+
+def acceptance_releases(lock):
+    missing = set(ACCEPTANCE_RELEASES) - lock['releases'].keys()
+    if missing:
+        raise ValueError('Missing SDK acceptance releases: ' + ', '.join(sorted(missing)))
+    return ACCEPTANCE_RELEASES
+
 MACOS_OFFLINE_POLICY = ('(version 1) (allow default) (deny network*) '
                         '(allow network-bind (local ip "localhost:*")) '
                         '(allow network-inbound (local ip "localhost:*")) '
@@ -64,9 +75,7 @@ def prepare(args):
     if work.exists():
         raise ValueError('SDK acceptance workspace must be new')
     lock = json.loads(args.lock.read_text())
-    releases = list(lock['releases'])
-    if len(releases) != 2:
-        raise ValueError('Acceptance requires a locked older/newer pair')
+    releases = acceptance_releases(lock)
     _, definition = release_definition(args.lock, releases[0], target)
     tool_definition = native_tool_packages.release_definition(args.tools_lock, releases[0], target)[1] if args.tools_lock else None
     docs_definition = documentation_packages.release_definition(args.docs_lock, releases[0]) if args.docs_lock else None
@@ -387,7 +396,7 @@ def worker(args):
         return value
 
     lock = json.loads(args.lock.read_text())
-    releases = list(lock['releases'])
+    releases = acceptance_releases(lock)
     definitions = [release_definition(args.lock, tag, target)[1] for tag in releases]
     tool_lock = work / 'tools-lock.json'
     tool_definitions = [native_tool_packages.release_definition(tool_lock, tag, target)[1] for tag in releases] if tool_lock.exists() else []
