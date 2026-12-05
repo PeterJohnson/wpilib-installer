@@ -1,6 +1,12 @@
 using System.Text.Json.Nodes;
 using Wpilib.Installer;
 
+if (args.FirstOrDefault() == "--post-quantum-tests")
+{
+    await PostQuantumTests.Run(args[1]);
+    return;
+}
+
 if (args.FirstOrDefault() == "--online-catalog-tests")
 {
     await OnlineCatalogTests.Run();

@@ -97,7 +97,7 @@ class TUFTests(unittest.TestCase):
         self.publish({"revision": 1}, initialize=True)
         self.fetch()
         new_key = self.root / "new-root.pem"
-        keygen(new_key)
+        keygen(new_key, root=True)
         keys = {**self.keys, "root": [new_key], "old_root": [self.root / "keys/root.pem"]}
         rotated = create_root(keys, version=2, previous=self.trust["root"])
         self.store.publish_immutable({"tuf/metadata/2.root.json": encoded(Metadata.from_bytes(canonical(rotated)))})
@@ -127,7 +127,7 @@ class TUFTests(unittest.TestCase):
 
     def test_root_requires_two_distinct_signers_when_threshold_is_two(self):
         keys = {**self.keys, "root": [self.root / "keys/root.pem", self.root / "second-root.pem"]}
-        keygen(keys["root"][1])
+        keygen(keys["root"][1], root=True)
         root = create_root(keys, root_threshold=2)
         root["signatures"] = root["signatures"][:1]
         trust = {**self.trust, "root": root}

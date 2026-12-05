@@ -48,7 +48,7 @@ class ManagerUpdateClientTests(unittest.TestCase):
             'target': host_target(), 'season': '2027', 'channel': 'alpha',
             'public_key': keygen(self.root / 'archive.pem'), 'allow_loopback_http': True,
             'url': base + '/registry.json',
-            'archive_policy': {'name': 'wpilib-archive-v2', 'lifetime': 'indefinite'},
+            'archive_policy': {'name': 'wpilib-archive-v3', 'lifetime': 'indefinite'},
             'tuf': demo_trust(self.root / 'registry-keys', 'registry', base + '/registry/tuf'),
             'client_updates': demo_trust(self.root / 'manager-keys', 'manager', base + '/manager/tuf')}
         self.source_path = self.root / 'source.json'

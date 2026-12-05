@@ -1,5 +1,9 @@
 # TUF repositories and offline archival trust
 
+The [signing protocol](post-quantum-signing.md) uses SLH-DSA-SHA2-256s roots,
+ML-DSA-87 online and archival signatures, and archival policy v3. Earlier
+Ed25519 development media must be regenerated with matching trust and managers.
+
 Publishing and Python acceptance tooling use `python-tuf==7.0.1` and `securesystemslib[crypto]==1.6.0`; the native C# client verifies TUF without a Python runtime. The registry authority and every publisher have independent TUF roots, keys, metadata, and publication destinations. Core, Elastic, AdvantageScope, RobotPy, and future publishers do not share a snapshot or timestamp job. The existing registry controls publisher admission, component ownership, profiles, and compatibility policy.
 
 ## Repository layout
@@ -54,7 +58,7 @@ Embed the complete generated `trust.json` object as `tuf` in the publisher's app
 For offline verification and bundle publication, the authority bootstrap and approved registry must contain the same archival policy:
 
 ```json
-{"archive_policy": {"name": "wpilib-archive-v2", "lifetime": "indefinite"}}
+{"archive_policy": {"name": "wpilib-archive-v3", "lifetime": "indefinite"}}
 ```
 
 Set `online_trust` to `tuf` in the approved registry. Every listed publisher must then have valid TUF trust. Keep the bootstrap's existing authority `public_key`, each publisher's `public_key`, and `bundle_public_key`: these are **separate archival signing keys**, not substitutes for TUF keys. They authorize retained offline media. The existing scope fields and namespace allowlists remain required.
@@ -123,13 +127,13 @@ If more work remains after those batches, the operation raises `RootUpdatePendin
 
 The publisher-side origin verifier also traverses the complete sequential root history, without its former 256-version limit, and verifies every transition and final root expiry before publishing or renewing. It reads the authenticated publication origin and does not update a client cache. Retain every root transition on R2/Artifactory and keep the authority endpoint reachable for old installers.
 
-## Explicit offline policy: wpilib-archive-v2
+## Explicit offline policy: wpilib-archive-v3
 
 Offline mode has its own authorization path. It never asks python-tuf to accept an expired timestamp, changes the clock, or disables TUF expiry.
 
 1. Assembly must have freshly verified the authority and every selected publisher with TUF. The bundle signer attests the exact selected manifests and records stable TUF repository identities and catalog hashes as provenance; metadata-only renewal therefore does not force a new ZIP. Those records are not a self-contained replay of the online verification chain.
-2. The trusted bootstrap and authority-signed registry must explicitly agree on `{"name":"wpilib-archive-v2","lifetime":"indefinite"}`. The record authorizes publisher archival keys, the bundle key, and namespaces. Its `offline_expires_at` must be explicitly `null`; an absent field or a numeric expiry is rejected. Its positive `issued_at` records provenance, while the separate numeric `expires_at` still limits online registry use.
-3. A schema-3 bundle includes the exact authority record and a signed `archival` section with `policy: wpilib-archive-v2`, matching `issued_at`, explicit `expires_at: null`, and publisher TUF provenance. There is no offline validity window or wall-clock check. Repeated assembly from the same inputs is deterministic.
+2. The trusted bootstrap and authority-signed registry must explicitly agree on `{"name":"wpilib-archive-v3","lifetime":"indefinite"}`. The record authorizes publisher archival keys, the bundle key, and namespaces. Its `offline_expires_at` must be explicitly `null`; an absent field or a numeric expiry is rejected. Its positive `issued_at` records provenance, while the separate numeric `expires_at` still limits online registry use.
+3. A schema-3 bundle includes the exact authority record and a signed `archival` section with `policy: wpilib-archive-v3`, matching `issued_at`, explicit `expires_at: null`, and publisher TUF provenance. There is no offline validity window or wall-clock check. ML-DSA signatures are randomized. Reassembly in the same destination verifies and reuses its frozen bundle signature and requires the complete ZIP to match. A new destination creates a newly signed artifact; preserve the accepted artifact for publication and retries.
 4. Offline verification checks the bootstrap authority signature, explicit policy, bundle signature, pinned registry identity, publisher signatures, every payload hash/length, namespaces, ownership, and dependencies. No repository access, renewed signatures, accurate clock, or online activation is required. Missing files, tampering, unknown policies, and inconsistent authorization still fail closed even with a warm download cache.
 5. Offline access never writes TUF metadata or lowers online version history. An installation made offline can subsequently refresh TUF and update online normally. The manager retains its no-package-downgrade rule.
 
@@ -137,13 +141,23 @@ An old authorized bundle remains installable indefinitely, including after onlin
 
 A disconnected machine cannot learn later revocations or distinguish a genuinely old signature from a backdated forgery made after archival-key compromise. Non-expiring archival trust accepts that limitation; it makes no claim of current approval or current online freshness. Protect archival signing keys accordingly. TUF's current-clock expiry and rollback rules remain mandatory for every subsequent online check and upgrade. Archival authority-key replacement requires an explicitly trusted bootstrap for new offline media; existing clients continue updating online through TUF without adopting the replacement offline key.
 
-Native publication gates still apply to every exact ZIP and its last successful upgrade baseline. Missing or corrupt baseline media blocks publication; age alone does not invalidate a v2 baseline. Old offline downloads remain retained; renewal does not rewrite them.
+Native publication gates still apply to every exact ZIP and its last successful upgrade baseline. Missing or corrupt baseline media blocks publication; age alone does not invalidate a v3 baseline. Old offline downloads remain retained; renewal does not rewrite them.
 
 ### Earlier bounded bundles
 
-`wpilib-archive-v1` remains supported only with its matching bounded bootstrap policy (`max_days`, previously 365 by default). Those signed records and bundles still expire at their original deadline; existing installed software is unaffected. Removing expiry from a signed file would invalidate its signature, and this implementation does not reinterpret v1 as indefinite.
+The Python bounded-policy regression fixtures still exercise `wpilib-archive-v1`
+with matching `max_days`, but the signing primitives now require ML-DSA-87.
+Previously generated Ed25519 v1/v2 media require their original manager/tooling;
+this release does not reinterpret or accept their signatures. Removing expiry
+from an already signed file would invalidate its signature.
 
-For the one-time policy migration, create a v2 bootstrap and matching approved registry, omit `offline_days`, initialize a new authority/bundle publication scope, and regenerate the offline bundles with fresh signatures and native acceptance checks. Existing publisher payloads and repositories can be reused. Distribute the v2-capable installer/bootstrap together with the regenerated bundles. Use a new client cache for the new bootstrap scope. Old binaries cannot be made to understand the new policy without updating them. After this migration, retained v2 bundles require no periodic renewal or reconnection.
+For this pre-release algorithm transition, generate new SLH-DSA/ML-DSA trust and
+a v3 bootstrap/approved registry, omit `offline_days`, and use a new publication
+scope and client cache. Regenerate publisher signatures and offline bundles;
+payload bytes can be reused after verification with the original tooling.
+Distribute the new manager and matching bundle together, after native acceptance.
+An old manager cannot acquire the new verifier through a root rotation alone.
+See [pre-release compatibility](post-quantum-signing.md#pre-release-compatibility).
 
 ## Migration and validation
 

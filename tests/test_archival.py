@@ -91,8 +91,8 @@ class IndefiniteArchivalTests(unittest.TestCase):
         bounded = {**self.source, "archive_policy": {"name": "wpilib-archive-v1", "max_days": 365}}
         with self.assertRaises(ValueError):
             verified_record(self.record, bounded, mode="offline")
-        for policy in ({"name": "wpilib-archive-v2"}, {**INDEFINITE_POLICY, "max_days": 365},
-                       {"name": "wpilib-archive-v2", "lifetime": "forever"}):
+        for policy in ({"name": "wpilib-archive-v3"}, {**INDEFINITE_POLICY, "max_days": 365},
+                       {"name": "wpilib-archive-v3", "lifetime": "forever"}):
             with self.subTest(policy=policy), self.assertRaisesRegex(ValueError, "explicit archival"):
                 verified_record(self.record, {**self.source, "archive_policy": policy}, mode="offline")
 

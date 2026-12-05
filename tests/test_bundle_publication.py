@@ -39,15 +39,22 @@ class BundlePublicationTests(unittest.TestCase):
             "url": (self.root / "feed/registry.json").as_uri()}
         publish_registry(self.registry, self.source, self.authority, 1, self.root / "feed")
         self.revision, self.corrupt = 1, False
+        self.signatures = {}
         self.store = MemoryStore()
         self.assembler = patch("installer_tooling.bundle_publication.assemble", side_effect=self.archive)
         self.assembler.start()
         self.addCleanup(self.assembler.stop)
 
-    def archive(self, registry, destination, key, cache, *, registry_record):
+    def archive(self, registry, destination, key, cache, *, registry_record, previous_archive=None):
+        def frozen(value, signing_key):
+            # Published releases and repeated assemblies retain their signatures.
+            identity = (str(signing_key), canonical(value))
+            if identity not in self.signatures:
+                self.signatures[identity] = sign(value, signing_key)
+            return copy.deepcopy(self.signatures[identity])
         identity = "fixture-" + str(self.revision)
         files = {"Updates.xml": b"<Updates/>", "tool.7z": b"payload " + str(self.revision).encode()}
-        release = sign({"schema": 1, "publisher": "core", "target": "linux-x64", "season": "2027", "channel": "stable",
+        release = frozen({"schema": 1, "publisher": "core", "target": "linux-x64", "season": "2027", "channel": "stable",
             "revision": self.revision, "packages": [{"id": "org.example.tool", "version": f"{self.revision}.0.0", "owned_files": ["tool"]}],
             "files": {n: {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)} for n, data in files.items()}}, self.publisher)
         external = getattr(self, 'external', False)
@@ -66,7 +73,7 @@ class BundlePublicationTests(unittest.TestCase):
                 'url': 'https://upstream.example.org/editor.zip', 'download_name': 'editor.zip'}})
             data['files'] = {n: {'sha256': hashlib.sha256(value).hexdigest(), 'size': len(value)}
                              for n, value in {**files, name: payload}.items()}
-            release = sign(data, self.publisher)
+            release = frozen(data, self.publisher)
         manifest = {"schema": 2, "id": identity, "target": "linux-x64", "season": "2027", "channel": "stable",
             "registry": registry_identity(registry_record), "repositories": {"core": {"revision": self.revision,
                 "sha256": hashlib.sha256(canonical(release)).hexdigest()}}, "held_back": [], "payload_kind": "prototype-fixtures"}
@@ -74,7 +81,7 @@ class BundlePublicationTests(unittest.TestCase):
             manifest.update(schema=4, external_downloads=[{
                 'publisher': 'core', 'package': 'org.example.tool', 'file': name,
                 **release['signed']['external_files'][name], **release['signed']['files'][name]}])
-        contents = {"registry.json": canonical(registry_record), "bundle-manifest.json": canonical(sign(manifest, key)),
+        contents = {"registry.json": canonical(registry_record), "bundle-manifest.json": canonical(frozen(manifest, key)),
                     "repos/core/release.json": canonical(release), **{"repos/core/" + n: data for n, data in files.items()}}
         if self.corrupt:
             contents["repos/core/tool.7z"] = b"corrupt"
@@ -97,10 +104,18 @@ class BundlePublicationTests(unittest.TestCase):
 
     def run_publication(self, **kwargs):
         directory, plan = self.prepare(**kwargs)
+        self.last_candidate = directory, plan
         return self.commit(directory, self.passing_report(directory, plan))
 
-    def prepare(self, **kwargs):
+    def retry_publication(self):
+        # Production recovery resumes the exact accepted artifact and signatures.
+        directory, plan = self.last_candidate
+        return self.commit(directory, self.passing_report(directory, plan))
+
+    def prepare(self, *, relative=False, **kwargs):
         directory = self.root / ("candidate-" + str(len(list(self.root.glob("candidate-*")))))
+        if relative:
+            directory = Path(os.path.relpath(directory))
 
         def fetch(base, name, record, cache):
             data = (self.store.objects[name].data if isinstance(self.store, MemoryStore)
@@ -220,6 +235,11 @@ class BundlePublicationTests(unittest.TestCase):
         self.assertEqual(self.store.writes, writes)
         self.assertEqual(self.store.objects["index.html"], page)
 
+    def test_unchanged_candidate_accepts_relative_output_directory(self):
+        self.run_publication(initialize=True)
+        directory, plan = self.prepare(relative=True)
+        self.assertEqual(self.commit(directory, self.passing_report(directory, plan))['status'], 'unchanged')
+
     def test_assembly_or_archive_validation_failure_preserves_every_published_file(self):
         self.run_publication(initialize=True)
         original = dict(self.store.objects)
@@ -265,7 +285,7 @@ class BundlePublicationTests(unittest.TestCase):
         for name, value in original.items():
             self.assertEqual(self.store.objects[name], value)
         self.store.before_put = None
-        self.assertEqual(self.run_publication()["status"], "published")
+        self.assertEqual(self.retry_publication()["status"], "published")
 
     def test_verification_or_public_routing_failure_preserves_live_page(self):
         self.run_publication(initialize=True)
@@ -277,7 +297,7 @@ class BundlePublicationTests(unittest.TestCase):
         self.assertEqual(self.store.objects["index.html"], page)
         with patch.object(self, "public_check", side_effect=ValueError("public URL invalid")):
             with self.assertRaisesRegex(ValueError, "public URL invalid"):
-                self.run_publication()
+                self.retry_publication()
         self.assertEqual(self.store.objects["index.html"], page)
 
     def test_failed_final_write_leaves_previous_page_and_lost_ack_is_recovered(self):
@@ -302,7 +322,7 @@ class BundlePublicationTests(unittest.TestCase):
                 raise OSError("lost response after commit")
 
         with patch.object(self.store, "put", side_effect=lost_ack):
-            self.assertEqual(self.run_publication()["status"], "published")
+            self.assertEqual(self.retry_publication()["status"], "published")
         self.assertNotEqual(self.store.objects["index.html"], page)
 
     def test_competing_writer_is_not_overwritten_or_rolled_back(self):
@@ -348,7 +368,7 @@ class BundlePublicationTests(unittest.TestCase):
             for name, value in original.items():
                 self.assertEqual(self.server.files[name], value)
             self.server.copy_mode = "normal"
-            self.assertEqual(self.run_publication()["status"], "published")
+            self.assertEqual(self.retry_publication()["status"], "published")
             self.assertIn("previous", read_page(self.server.files["release-local/downloads/index.html"], self.source))
 
     @unittest.skipUnless(os.environ.get("IFW_PATH"), "Set IFW_PATH to Qt IFW 4.11")
@@ -363,6 +383,10 @@ class BundlePublicationTests(unittest.TestCase):
         self.key = demo / "keys/bundle.pem"
         self.run_publication(initialize=True)
         before = read_page(self.store.objects["index.html"].data, self.source)
+        # A clean preparation job must retain the previously accepted randomized
+        # signatures, not collide with its immutable download metadata.
+        self.assertEqual(self.run_publication()['status'], 'unchanged')
+        self.assertEqual(read_page(self.store.objects['index.html'].data, self.source), before)
         spec = write_spec(demo / "specs", "elastic", "linux-x64", 2)
         publish(spec, demo / "store", demo / "keys/elastic.pem", registry, Path(os.environ["IFW_PATH"]))
         self.run_publication()

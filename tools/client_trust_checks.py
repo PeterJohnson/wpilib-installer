@@ -23,9 +23,12 @@ def generate(root, count):
     for group in ('old', 'new'):
         k = {role: [root / group / (role + '.pem')] for role in ROLES}
         k['root'] = [root / group / f'root-{n}.pem' for n in range(3)]
-        for paths in k.values():
+        for role, paths in k.items():
             for path in paths:
-                keygen(path)
+                # Short/native protocol cases use production algorithms. The
+                # 1,030-root stress history uses ML-DSA roots to isolate replay
+                # budgets without hours of deliberately slow SLH signing.
+                keygen(path, root=role == 'root' and count <= 3)
         keys.append(k)
     previous = None
     files = {}

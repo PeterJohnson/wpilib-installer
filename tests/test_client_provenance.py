@@ -25,6 +25,11 @@ class ClientProvenanceTests(unittest.TestCase):
                      'client/vendor/nuget-notices/sources.json'):
             path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('{}')
         (self.assets / 'bootstrap.json').write_text('{"target":"linux-x64"}')
+        tuf = self.root / 'client/vendor/tuf'
+        tuf.mkdir(parents=True)
+        (tuf / 'source-lock.json').write_text(json.dumps({'version': '1.1.1',
+            'repository': 'https://github.com/mitchdenny/sigstore-dotnet', 'commit': 'c' * 40}))
+        (tuf / 'slh-dsa.patch').write_text('fixture patch')
         (self.assets / 'manager-source.tar').write_bytes(b'verified source archive fixture')
         self.inputs = []
         for name in ('App', 'Launcher'):
@@ -46,7 +51,10 @@ class ClientProvenanceTests(unittest.TestCase):
     def test_exact_output_digests_and_explicit_incomplete_inventory(self):
         bom, provenance = self.generate()
         self.assertEqual(bom['compositions'][0]['aggregate'], 'incomplete')
-        self.assertEqual(len(bom['components']), 4)
+        self.assertEqual(len(bom['components']), 5)
+        tuf = next(component for component in bom['components'] if component['bom-ref'] == 'source:wpilib-tuf')
+        self.assertEqual(tuf['version'], '1.1.1-wpilib.1')
+        self.assertEqual(tuf['licenses'], [{'license': {'id': 'MIT'}}])
         self.assertEqual(provenance['subject'][0]['digest']['sha256'], digest(self.archive))
         self.assertEqual(provenance['subject'][1]['digest']['sha256'], digest(self.assets / 'manager-sbom.cdx.json'))
         self.assertEqual(provenance['subject'][2]['digest']['sha256'], digest(self.assets / 'manager-source.tar'))

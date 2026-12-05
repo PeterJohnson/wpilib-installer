@@ -21,7 +21,7 @@ class ManagerPublicationTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.source = {'kind': 'registry-source', 'schema': 1, 'registry_id': 'test', 'season': '2027',
-                       'channel': 'alpha', 'target': 'linux-x64', 'archive_policy': {'name': 'wpilib-archive-v2', 'lifetime': 'indefinite'}, 'wpilib_year_folder': '2027_alpha7',
+                       'channel': 'alpha', 'target': 'linux-x64', 'archive_policy': {'name': 'wpilib-archive-v3', 'lifetime': 'indefinite'}, 'wpilib_year_folder': '2027_alpha7',
                        'url': 'https://example.org/registry/registry.json',
                        'public_key': keygen(self.root / 'archive.pem'),
                        'tuf': demo_trust(self.root / 'registry', 'registry', 'https://example.org/registry/tuf'),

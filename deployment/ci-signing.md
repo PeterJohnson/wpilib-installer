@@ -274,7 +274,7 @@ signature/notarization qualification; signing the manager does not sign packages
 
 First create independent TUF roots and role keys using [the TUF setup guide](tuf.md). Root private keys remain offline. The keys below are additional archival signing keys; all release/registry jobs now require the three online TUF role secrets as well.
 
-Generate a distinct Ed25519 key for each publisher, one for the registry authority, and one for the bundle assembler. On a trusted administrative machine, this command writes a mode-0600 PKCS#8 PEM file and prints only the public key:
+Generate a distinct ML-DSA-87 key for each publisher, one for the registry authority, and one for the bundle assembler. On a trusted administrative machine, this command writes a mode-0600 PKCS#8 PEM file and prints only the public key:
 
 ```sh
 python -c 'from installer_tooling.common import keygen; print(keygen("/secure/location/registry.pem"))'
@@ -293,16 +293,16 @@ packages. Manual dashboard publication must also select an installer repository 
 | Repository/environment | Secret | Value |
 | --- | --- | --- |
 | Each producer / `publisher-release` | `TUF_TARGETS_KEY`, `TUF_SNAPSHOT_KEY`, `TUF_TIMESTAMP_KEY` | Separate online TUF role PEMs; used for releases and daily renewal |
-| Each producer / `publisher-release` | `PUBLISHER_SIGNING_KEY` | That publisher's Ed25519 PEM |
+| Each producer / `publisher-release` | `PUBLISHER_SIGNING_KEY` | That publisher's ML-DSA-87 PEM |
 | Each producer / `publisher-release` | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credentials for only that publisher's storage |
 | Each producer / `publisher-release` | `S3_SESSION_TOKEN` | Optional temporary AWS session token |
 | Each producer / `publisher-release` | `ARTIFACTORY_ACCESS_TOKEN` | Publisher-scoped Artifactory access token, when using Artifactory |
 | Registry authority / `registry-authority` | `REGISTRY_TUF_TARGETS_KEY`, `REGISTRY_TUF_SNAPSHOT_KEY`, `REGISTRY_TUF_TIMESTAMP_KEY` | Authority online TUF role PEMs |
-| Registry authority / `registry-authority` | `REGISTRY_SIGNING_KEY` | Authority Ed25519 PEM |
+| Registry authority / `registry-authority` | `REGISTRY_SIGNING_KEY` | Authority ML-DSA-87 PEM |
 | Registry authority / `registry-authority` | `REGISTRY_S3_ACCESS_KEY_ID`, `REGISTRY_S3_SECRET_ACCESS_KEY` | Credentials for registry publication storage only |
 | Registry authority / `registry-authority` | `REGISTRY_S3_SESSION_TOKEN` | Optional temporary AWS session token |
 | Registry authority / `registry-authority` | `REGISTRY_ARTIFACTORY_ACCESS_TOKEN` | Authority-scoped Artifactory access token, when using Artifactory |
-| Offline assembly repository | `BUNDLE_SIGNING_KEY` | Bundle Ed25519 PEM, already used by the assembly workflow |
+| Offline assembly repository | `BUNDLE_SIGNING_KEY` | Bundle ML-DSA-87 PEM, already used by the assembly workflow |
 
 For example, `gh secret set REGISTRY_SIGNING_KEY --env registry-authority < /secure/location/registry.pem` installs the authority key without placing it in shell arguments. Configure environments before enabling jobs. Restrict deployment branches/tags to trusted release refs and protect workflow and configuration changes. The publisher workflow excludes PR, PR-target, and workflow-run events. These checks complement repository permissions; they do not make arbitrary trusted-branch code safe. Routine signing can run without environment reviewer prompts when branch protections provide the intended approval policy.
 
@@ -400,7 +400,7 @@ There is no shared publication job and no cross-repository dispatch credential r
 2. Configure the `registry-authority` secrets and set repository variable `REGISTRY_RENEWAL_ENABLED=true`.
 3. Run **Renew TUF registries and archival authorization** manually with `mode=apply`, the desired configuration filename, and `initialize=true` for first publication. This signs the approved JSON. An existing head is still verified and never reset.
 4. For a later reviewed publisher/profile/key/policy change, run `mode=apply`, normally with `initialize=false`. Keep the bootstrap unchanged when only the approved publisher list changes.
-5. Let the daily scheduled `renew` run maintain online authorization. It reads the current signed registry from the storage origin, verifies it against the bootstrap, and republishes the same configuration when at most three days remain. Defaults are seven days online and indefinite offline authorization under `wpilib-archive-v2`. Omit `offline_days` from publication configuration for this policy. When the registry record is not due, the job still renews all three online TUF roles without changing that record.
+5. Let the daily scheduled `renew` run maintain online authorization. It reads the current signed registry from the storage origin, verifies it against the bootstrap, and republishes the same configuration when at most three days remain. Defaults are seven days online and indefinite offline authorization under `wpilib-archive-v3`. Omit `offline_days` from publication configuration for this policy. When the registry record is not due, the job still renews all three online TUF roles without changing that record.
 
 Renewal derives the next revision from the verified head, rather than from GitHub's workflow counter or a checked-in number. It can recover after online expiry while retaining revision history. It skips already occupied immutable revision paths from interrupted publication, including Artifactory staging-only revisions; occupied revision numbers are skipped without adopting their contents. A manual `apply` is the only operation that reads `approved_registry`; the scheduled path cannot accidentally restore stale contents from that file.
 

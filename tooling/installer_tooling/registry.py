@@ -35,7 +35,7 @@ def validate_registry(registry):
                 raise ValueError("Publishers must have independent TUF repository identities")
             tuf_ids.add(identity)
         try:
-            if len(base64.b64decode(repo["public_key"], validate=True)) != 32:
+            if len(base64.b64decode(repo["public_key"], validate=True)) != 2592:
                 raise ValueError()
         except (ValueError, TypeError) as exc:
             raise ValueError(f"Invalid publisher public key: {publisher}") from exc

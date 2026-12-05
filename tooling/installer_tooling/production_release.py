@@ -12,6 +12,7 @@ from .external_assets import acquire
 from .production_setup import PRIMARY, BACKUP, MIRRORS
 from .registry import validate_registry
 from .registry_updates import validate_source
+from .root_signing import require_production_algorithms
 
 
 def validate_resume_run(run, repository, revision):
@@ -58,6 +59,8 @@ def plan(root, path, manifest):
     for target, selected in config['targets'].items():
         source = json.loads(contained(root, selected['source']).read_text())
         validate_source(source)
+        require_production_algorithms(source['tuf'])
+        require_production_algorithms(source['client_updates'])
         scope = '/'.join((composition['season'], release['channel'], target))
         if (
             any(
@@ -108,6 +111,8 @@ def plan(root, path, manifest):
                     contained(root, destination['approved_registry']).read_text()
                 )
                 validate_registry(registry)
+                for repo in registry['repositories'].values():
+                    require_production_algorithms(repo['tuf'])
                 if (
                     any(
                         registry[key] != source[key]

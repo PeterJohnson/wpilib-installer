@@ -17,6 +17,7 @@ from .publication_storage import https_origin
 from .registry import validate_registry
 from .registry_updates import validate_source
 from .tuf_repository import create_root
+from .root_signing import require_production_algorithms
 
 PRIMARY = 'https://packages.wpilib.org/installer/'
 BACKUP = 'https://frcmaven.wpi.edu/installer/'
@@ -36,7 +37,7 @@ def create_trust(root, manifest, output):
         directory = private / authority
         directory.mkdir(exist_ok=True, mode=0o700)
         path = directory / (name + '.pem')
-        value = keygen(path)
+        value = keygen(path, root=name == 'root')
         if secret:
             secrets.append(
                 {
@@ -177,6 +178,9 @@ def configure(
         registry = json.loads(registry_file.read_text())
         validate_source(source)
         validate_registry(registry)
+        for entry in (source['tuf'], source['client_updates'],
+                      *(repo['tuf'] for repo in registry['repositories'].values())):
+            require_production_algorithms(entry)
         scope = '/'.join((composition['season'], release['channel'], target))
         if (
             any(

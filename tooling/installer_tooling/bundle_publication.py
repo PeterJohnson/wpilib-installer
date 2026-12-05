@@ -220,7 +220,7 @@ def verify_public_files(base, files):
 def prepare_bundle(source, store, key, cache, destination, public_url, *, initialize=False,
                    destination_key="local"):
     """Freeze a signed candidate and its previous successful bundle; no remote writes."""
-    destination = Path(destination)
+    destination = Path(destination).resolve()
     if destination.exists():
         raise ValueError("Candidate directory must be new")
     head = store.get("index.html")
@@ -231,7 +231,20 @@ def prepare_bundle(source, store, key, cache, destination, public_url, *, initia
     if view.status != "verified-online":
         raise ValueError("Bundle publication requires a fresh authenticated registry")
     verified_record(view.record, source, mode="offline")
+    baseline = previous['current'] if previous else None
+    baseline_path = None
+    if baseline:
+        old = verify_record(baseline, source)
+        downloaded = cached_file(public_url, paths(old)['bundle'], old, cache)
+        baseline_path = destination / 'previous' / (old['id'] + '.zip')
+        baseline_path.parent.mkdir(parents=True)
+        shutil.copyfile(downloaded, baseline_path)
+        validate_archive(baseline_path, baseline, source)
     options = {"registry_evidence": view.tuf_evidence} if view.tuf_evidence else {}
+    if baseline_path is not None:
+        # Reuse its verified signature for unchanged selection without an extra
+        # full ZIP copy. Assembly still compares the complete rebuilt bytes.
+        options['previous_archive'] = baseline_path
     archive = assemble(view.registry, destination / "current", key, cache, registry_record=view.record, **options)
     manifest, components = archive_metadata(archive, view)
     publication = {"kind": "offline-download", "schema": 1,
@@ -239,19 +252,12 @@ def prepare_bundle(source, store, key, cache, destination, public_url, *, initia
         "sha256": digest(archive), "size": archive.stat().st_size, "components": components}
     if manifest.get("external_downloads"):
         publication.update(schema=2, external_downloads=manifest["external_downloads"])
-    record = {"registry_record": view.record, "publication": sign(publication, key)}
+    record = (baseline if baseline and baseline['registry_record'] == view.record
+              and baseline['publication']['signed'] == publication else
+              {"registry_record": view.record, "publication": sign(publication, key)})
     verify_record(record, source)
     if previous:
         prevent_rollback(previous["current"], record)
-        baseline = previous["current"]
-        old = verify_record(baseline, source)
-        downloaded = cached_file(public_url, paths(old)["bundle"], old, cache)
-        baseline_path = destination / "previous" / (old["id"] + ".zip")
-        baseline_path.parent.mkdir()
-        shutil.copyfile(downloaded, baseline_path)
-        validate_archive(baseline_path, baseline, source)
-    else:
-        baseline = None
     plan = {"kind": "offline-candidate", "schema": 1, "current": record, "previous": baseline,
             "destination_key": destination_key, "public_url": public_url,
             "origin_sha256": hashlib.sha256(head.data).hexdigest() if head else None}

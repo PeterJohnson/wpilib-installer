@@ -9,7 +9,7 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="../shared/ProcessHandles.cs" Link="ProcessHandles.cs" />
-        <PackageReference Include="Tuf" Version="1.1.1" />
+        <ProjectReference Include="../vendor/tuf/Tuf.csproj" />
         <EmbeddedResource Include="../branding/wpilib.png" LogicalName="shortcut-icon.png" />
         <InternalsVisibleTo Include="Tests" />
         <InternalsVisibleTo Include="RecoveryTests" />

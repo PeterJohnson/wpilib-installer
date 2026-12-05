@@ -28,7 +28,7 @@ def main():
             keys[role] = []
             for index in range(3 if role == "root" else 1):
                 path = args.output / "keys" / f"{role}-{index + 1}.pem"
-                keygen(path)
+                keygen(path, root=role == "root")
                 keys[role].append(path)
         root = create_root(keys, root_threshold=2)
         atomic_json(args.output / "1.root.json", root)

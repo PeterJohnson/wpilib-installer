@@ -1,0 +1,37 @@
+--- a/TufMetadataVerifier.cs
++++ b/TufMetadataVerifier.cs
+@@ -80,6 +80,8 @@
+ 
+             return scheme switch
+             {
++                "wpilib-slh-dsa-sha2-256s/1" when keyType == "slh-dsa" =>
++                    VerifySlhDsaRoot(signedBytes, sigBytes, publicKeyPem),
+                 "ml-dsa-44/1" when keyType == "ml-dsa" =>
+                     VerifyMlDsa(signedBytes, sigBytes, publicKeyPem, MLDsaParameters.ml_dsa_44),
+                 "ml-dsa-65/1" when keyType == "ml-dsa" =>
+@@ -104,6 +106,25 @@
+         }
+     }
+ 
++    private static bool VerifySlhDsaRoot(byte[] data, byte[] signature, string publicKeyPem)
++    {
++        if (signature.Length != 29792)
++            return false;
++        var der = ExtractDerFromPem(Encoding.ASCII.GetBytes(publicKeyPem));
++        if (PublicKeyFactory.CreateKey(der) is not SlhDsaPublicKeyParameters publicKey ||
++            publicKey.Parameters != SlhDsaParameters.slh_dsa_sha2_256s)
++        {
++            return false;
++        }
++        // WPILib scheme v1: pure FIPS 205, canonical TUF bytes, fixed context.
++        // ML-DSA below continues to use the upstream TAP 21 v1 framing.
++        var verifier = new SlhDsaSigner(SlhDsaParameters.slh_dsa_sha2_256s, deterministic: true);
++        verifier.Init(forSigning: false,
++            new ParametersWithContext(publicKey, Encoding.ASCII.GetBytes("wpilib-tuf-root-v1")));
++        verifier.BlockUpdate(data, 0, data.Length);
++        return verifier.VerifySignature(signature);
++    }
++
+     private static bool VerifyMlDsa(
+         byte[] data,
+         byte[] signature,

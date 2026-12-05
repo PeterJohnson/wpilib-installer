@@ -3,7 +3,7 @@ import time
 import re
 
 
-INDEFINITE_POLICY = {"name": "wpilib-archive-v2", "lifetime": "indefinite"}
+INDEFINITE_POLICY = {"name": "wpilib-archive-v3", "lifetime": "indefinite"}
 
 
 def validate_policy(policy):

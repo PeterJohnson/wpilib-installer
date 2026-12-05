@@ -14,6 +14,7 @@ import shutil
 from urllib.error import HTTPError, URLError
 
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from cryptography.exceptions import UnsupportedAlgorithm
 from securesystemslib.signer import CryptoSigner
 from tuf.api import exceptions
 from tuf.api.metadata import Metadata, Root, Targets, Snapshot, Timestamp, TargetFile, MetaFile
@@ -22,6 +23,7 @@ from tuf.ngclient import Updater, UpdaterConfig
 from tuf.ngclient.fetcher import FetcherInterface
 
 from .common import atomic_json, canonical, check_url, keygen, resource_url, safe_path, urlopen
+from .root_signing import RootSigner
 
 SERIALIZER = JSONSerializer(compact=True)
 ROLES = ("targets", "snapshot", "timestamp")
@@ -63,7 +65,11 @@ def encoded(metadata):
 
 
 def signer(path):
-    return CryptoSigner(load_pem_private_key(Path(path).read_bytes(), None))
+    try:
+        key = load_pem_private_key(Path(path).read_bytes(), None)
+    except UnsupportedAlgorithm:
+        return RootSigner(path)
+    return CryptoSigner(key)
 
 
 def authorized(root, role, metadata):
@@ -101,7 +107,7 @@ def demo_trust(directory, repository_id, base_url):
     keys = {}
     for role in ("root", *ROLES):
         path = directory / (role + ".pem")
-        keygen(path)
+        keygen(path, root=role == "root")
         keys[role] = [path]
     return {"repository_id": repository_id, "url": base_url.rstrip("/"), "root": create_root(keys)}
 

@@ -98,6 +98,14 @@ def generate(repo, assets, work, archive, source_record):
     pin = json.loads((assets / 'bootstrap.json').read_text(encoding='utf-8'))
     inputs = [work / 'artifacts/obj' / project / 'project.assets.json' for project in ('App', 'Launcher')]
     components = nuget_components(inputs)
+    tuf_lock = repo / 'client/vendor/tuf/source-lock.json'
+    tuf_source = json.loads(tuf_lock.read_text())
+    components.append({'type': 'library', 'bom-ref': 'source:wpilib-tuf', 'name': 'Tuf (WPILib)',
+                       'version': tuf_source['version'] + '-wpilib.1',
+                       'hashes': [{'alg': 'SHA-256', 'content': digest(tuf_lock)}],
+                       'licenses': [{'license': {'id': 'MIT'}}],
+                       'externalReferences': [{'type': 'vcs', 'url': tuf_source['repository'] + '/tree/' + tuf_source['commit']}],
+                       'properties': [{'name': 'wpilib:source:patch', 'value': 'client/vendor/tuf/slh-dsa.patch'}]})
     components += archive_files(work / 'application.zip', 'private:')
     components += archive_files(assets / 'engine.zip', 'worker:')
     if (assets / 'runtime.zip').is_file():
@@ -124,6 +132,8 @@ def generate(repo, assets, work, archive, source_record):
         ('client/vendor/ifw-notices/source-lock.json', repo / 'client/vendor/ifw-notices/source-lock.json'),
         ('client/vendor/qt-notices/inventory.json', repo / 'client/vendor/qt-notices/inventory.json'),
         ('client/vendor/nuget-notices/sources.json', repo / 'client/vendor/nuget-notices/sources.json'),
+        ('client/vendor/tuf/source-lock.json', tuf_lock),
+        ('client/vendor/tuf/slh-dsa.patch', repo / 'client/vendor/tuf/slh-dsa.patch'),
         ('bootstrap.json', assets / 'bootstrap.json'),
         *((f'nuget/{project}/project.assets.json', path) for project, path in zip(('App', 'Launcher'), inputs)),
     ]:

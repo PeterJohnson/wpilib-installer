@@ -27,6 +27,14 @@ trust uses the download domains, not the account-specific R2 API endpoint.
 
 ## Create persistent trust once
 
+Provisioning generates **SLH-DSA-SHA2-256s** offline root keys and **ML-DSA-87**
+online targets/snapshot/timestamp, archival and bundle keys. Root signatures use
+the WPILib SLH-DSA TUF extension; online metadata uses TAP 21 v1 ML-DSA framing.
+See [the signing protocol](post-quantum-signing.md) for encodings, compatibility
+and implementation dependencies. All private files are unencrypted PKCS#8 PEM,
+created with mode 0600 inside private directories. Keep root copies offline;
+storage and Apple credentials are unrelated to these signing keys.
+
 The old installer does not supply TUF, archival, or bundle signing keys. On a
 trusted administration machine, install this checkout's tooling and run:
 

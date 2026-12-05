@@ -17,6 +17,20 @@ python tools/bootstrap_ifw.py
 
 On Windows use `python` and activate `.venv\Scripts\Activate.ps1`. Bootstrap IFW once: it refuses to overwrite an existing `.tools/ifw`. Never commit generated private keys. Use a new build directory for each fixture preparation run.
 
+## Signing interoperability
+
+For signing changes, run `python -m unittest -v tests.test_post_quantum`.
+To check the native verifier without Qt, SDK packages or a GUI:
+
+```sh
+dotnet publish client/crypto-tests/CryptoTests.csproj -c Release -o build/crypto-probe
+python tools/check_post_quantum.py --app build/crypto-probe/CryptoTests --work build/crypto-interoperability
+```
+
+Use `CryptoTests.exe` on Windows and a fresh `--work` directory. The fixtures
+contain disposable private keys and must not be uploaded. Native client CI runs
+this probe on each selected platform. See the [algorithm and format contract](deployment/post-quantum-signing.md).
+
 ## Fast local UI development
 
 Use the managed Debug application while iterating on the UI. This compiles the same

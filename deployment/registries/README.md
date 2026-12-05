@@ -52,7 +52,7 @@ channel. Example placeholders must be replaced with actual values:
   "public_key": "BASE64_ENCODED_RAW_REGISTRY_AUTHORITY_KEY",
   "url": "https://packages.example.org/2027/stable/linux-x64/registry/registry.json",
   "minimum_revision": 1,
-  "archive_policy": {"name": "wpilib-archive-v2", "lifetime": "indefinite"},
+  "archive_policy": {"name": "wpilib-archive-v3", "lifetime": "indefinite"},
   "tuf": {"repository_id": "registry-2027-stable-linux-x64", "url": "https://packages.example.org/2027/stable/linux-x64/registry/tuf", "root": {}}
 }
 ```
@@ -72,7 +72,7 @@ publisher metadata. `refresh-registry` explicitly refreshes and reports the stat
 identity, revision, digest, publishers, and profiles as JSON. No bootstrap or binary
 edit is needed when the authority adds a publisher/profile in a signed revision.
 
-The authority TUF catalog contains an archival Ed25519 envelope with `signed` and `signature` fields.
+The authority TUF catalog contains an archival ML-DSA-87 envelope with `signed` and `signature` fields.
 Its signed object contains `kind: registry`, schema `1`, `registry_id`, a positive
 increasing `revision`, UTC epoch-second `issued_at` and online `expires_at`, explicit
 `offline_expires_at: null` for indefinite authorization, and
@@ -126,15 +126,15 @@ is required. The existing schema version remains `1`.
 | `schema`, `season`, `channel`, `target` | Schema `1` and the release/platform selection, checked against signed repository metadata. |
 | `repositories` | Map of publisher IDs to URL, public key, component allowlist, and optional revision floor. Every configured repository is required for a complete view. |
 | `repositories.<id>.url` | HTTPS repository base URL; local file and loopback HTTP URLs are supported for development. |
-| `repositories.<id>.public_key` | Base64-encoded raw 32-byte Ed25519 archival release key. |
+| `repositories.<id>.public_key` | Base64-encoded raw 2,592-byte ML-DSA-87 archival release key. |
 | `repositories.<id>.tuf` | Independent repository ID, TUF base URL, and complete signed bootstrap root. |
 | `online_trust` | `tuf` for production; requires TUF configuration for every publisher. |
-| `archive_policy` | Must match the source bootstrap: `wpilib-archive-v2` with `lifetime: indefinite`; bounded v1 remains supported explicitly for earlier media. |
+| `archive_policy` | Must match the source bootstrap: `wpilib-archive-v3` with `lifetime: indefinite`; bounded v1 remains supported explicitly for earlier media. |
 | `repositories.<id>.components` | Nonempty list of exact component IDs owned exclusively by this publisher. Duplicate ownership is rejected before fetching metadata. |
 | `repositories.<id>.minimum_revision` | Positive minimum accepted signed revision; defaults to `1`. |
 | `repository_order` | Optional list of every configured publisher exactly once, in compatibility-selection precedence order. If omitted, publisher IDs are sorted alphabetically; JSON object ordering never affects precedence. |
 | `profiles` | Optional map of profile names to component-ID lists. These IDs must have configured owners and must be present in the selected snapshots when the profile is installed. |
-| `bundle_public_key` | Trusted Ed25519 key authorizing offline bundle manifests. Required for bundle operations. |
+| `bundle_public_key` | Trusted ML-DSA-87 key authorizing offline bundle manifests. Required for bundle operations. |
 
 Publisher IDs are lowercase slugs of up to 64 characters, beginning with a letter
 and containing only letters, digits, `_`, or `-`. Reserved Windows device names
@@ -170,7 +170,7 @@ silently returning a partially checked combination.
 
 ## Offline registry snapshots and compatibility
 
-New TUF bundles use manifest schema `3` and the explicit [archival policy](../tuf.md#explicit-offline-policy-wpilib-archive-v2). They contain `registry.json`, the exact signed
+New TUF bundles use manifest schema `3` and the explicit [archival policy](../tuf.md#explicit-offline-policy-wpilib-archive-v3). They contain `registry.json`, the exact signed
 registry envelope used during assembly; the signed bundle manifest binds its
 identity, revision, and SHA-256. Download metadata and bundle identity include that
 binding too. A trusted bootstrap verifies the registry authority signature and its

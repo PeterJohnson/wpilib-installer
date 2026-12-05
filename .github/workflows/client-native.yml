@@ -47,7 +47,7 @@ jobs:
           WPILIB_CORE_TESTS: client/tests/bin/Release/net11.0/Tests.dll
         run: python -m unittest -v tests.test_manager_updates_client
       - if: runner.os == 'Linux'
-        run: bash .github/scripts/install-linux-dependencies.sh xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core orca speech-dispatcher x11-utils apparmor
+        run: bash .github/scripts/install-linux-dependencies.sh clang zlib1g-dev xvfb weston libgl1-mesa-dri dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core orca speech-dispatcher x11-utils apparmor
       - name: Compile generated Linux sandbox policy without loading it
         if: runner.os == 'Linux'
         run: |
@@ -55,6 +55,10 @@ jobs:
           apparmor_parser --skip-kernel-load --skip-cache --ofile build/linux-sandbox-policy/profile.bin build/linux-sandbox-policy/profile
       - if: runner.os == 'macOS'
         run: brew install sevenzip
+      - name: Build native post-quantum verifier probe
+        run: dotnet publish client/crypto-tests/CryptoTests.csproj -c Release -o build/crypto-probe
+      - name: Verify Python and native post-quantum interoperability
+        run: python tools/check_post_quantum.py --app build/crypto-probe/${{ runner.os == 'Windows' && 'CryptoTests.exe' || 'CryptoTests' }} --work build/crypto-interoperability
       - run: python tools/bootstrap_ifw.py
       - uses: ./.github/actions/build-client-images
         if: runner.os == 'Linux'

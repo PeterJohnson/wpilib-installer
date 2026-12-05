@@ -100,6 +100,10 @@ def publish(assets, work, mac_signing=None):
 
     project('app/App.csproj', work / 'private', f'-p:ManagerAssets={assets}')
     shutil.copy2(REPO / 'LICENSE.md', work / 'private/WPILib-LICENSE.txt')
+    tuf_notices = work / 'private/tuf-notices'
+    tuf_notices.mkdir(exist_ok=True)
+    for name in ('LICENSE.txt', 'source-lock.json', 'README.md', 'slh-dsa.patch'):
+        shutil.copy2(REPO / 'client/vendor/tuf' / name, tuf_notices / name)
     notices = work / 'private/avalonia-notices'
     notices.mkdir(exist_ok=True)
     shutil.copy2(source.parent / 'source.json', notices / 'build-source.json')

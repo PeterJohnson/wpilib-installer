@@ -51,7 +51,7 @@ class CoreTests(unittest.TestCase):
     def registry(self):
         return {"schema": 1, "season": "2027", "channel": "prototype", "target": "linux-x64",
                 "repositories": {name: {"url": "https://example.com/" + name,
-                    "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                    "public_key": "A" * 3456,
                     "components": ["org.example." + name]}
                     for name in ("zulu", "alpha")}}
 

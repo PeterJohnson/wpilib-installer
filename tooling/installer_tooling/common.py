@@ -13,7 +13,9 @@ from urllib.parse import urlparse, quote
 from urllib.request import HTTPRedirectHandler, build_opener
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PrivateKey, MLDSA87PublicKey
+
+ARCHIVE_CONTEXT = b"wpilib-archive-v3"
 
 TARGETS = tuple(f"{os}-{arch}" for os in ("windows", "macos", "linux") for arch in ("x64", "arm64"))
 
@@ -58,33 +60,46 @@ def version(value):
     return parts + (0,) * (4 - len(parts))
 
 
-def keygen(path):
+def keygen(path, *, root=False):
     path = Path(path)
     if path.exists():
         raise ValueError(f"Refusing to overwrite key {path}")
-    key = Ed25519PrivateKey.generate()
+    if root:
+        from .root_signing import generate_private_pem
+        pem, public = generate_private_pem()
+    else:
+        key = MLDSA87PrivateKey.generate()
+        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption())
+        public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("xb") as stream:
-        stream.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                      serialization.NoEncryption()))
+    # Set permissions at creation, including before any private bytes are written.
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
+        stream.write(pem)
     path.chmod(0o600)
-    return base64.b64encode(key.public_key().public_bytes_raw()).decode()
+    return public
 
 
 def sign(value, key_path):
     key = serialization.load_pem_private_key(Path(key_path).read_bytes(), password=None)
-    return {"signed": value, "signature": base64.b64encode(key.sign(canonical(value))).decode()}
+    if not isinstance(key, MLDSA87PrivateKey):
+        raise ValueError("Archival signing requires an ML-DSA-87 key")
+    return {"signed": value, "signature": base64.b64encode(key.sign(canonical(value), ARCHIVE_CONTEXT)).decode()}
 
 
 def public_key_from_private(key_path):
     key = serialization.load_pem_private_key(Path(key_path).read_bytes(), password=None)
+    if not isinstance(key, MLDSA87PrivateKey):
+        raise ValueError("Archival signing requires an ML-DSA-87 key")
     return base64.b64encode(key.public_key().public_bytes_raw()).decode()
 
 
 def verify(envelope, public_key):
     try:
-        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True))
-        key.verify(base64.b64decode(envelope["signature"], validate=True), canonical(envelope["signed"]))
+        if set(envelope) != {"signed", "signature"}:
+            raise ValueError("Invalid envelope")
+        key = MLDSA87PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True))
+        key.verify(base64.b64decode(envelope["signature"], validate=True), canonical(envelope["signed"]), ARCHIVE_CONTEXT)
     except Exception as exc:
         raise ValueError("Invalid manifest signature") from exc
     return envelope["signed"]

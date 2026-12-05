@@ -9,13 +9,14 @@ import shutil
 import tempfile
 import zipfile
 
-from .common import atomic_json, canonical, digest, safe_path, sign, verify
+from .common import atomic_json, canonical, digest, public_key_from_private, safe_path, sign, verify
 from .repository import (compatible, load_snapshot, publication_lock, select, validate_index)
 from .registry import validate_registry
 from .registry_updates import local_record, pinned_record, record_registry, registry_identity
 
 
-def assemble(registry, destination, key, cache, *, registry_record=None, registry_evidence=None):
+def assemble(registry, destination, key, cache, *, registry_record=None, registry_evidence=None,
+             previous_archive=None):
     registry_record = local_record(registry) if registry_record is None else registry_record
     if record_registry(registry_record) != registry:
         raise ValueError("Registry snapshot does not match the assembly registry")
@@ -35,6 +36,11 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
         bundle_id = f"{registry['season']}-{registry['channel']}-{registry['target']}-" + hashlib.sha256(canonical({"registry": registry_ref, "repositories": identity, "held_back": held, "archival": archival})).hexdigest()[:16]
         safe_path(bundle_id)
         path = destination / f"{bundle_id}.zip"
+        reusable = path if path.exists() else None
+        if reusable is None and previous_archive is not None:
+            previous_archive = Path(previous_archive)
+            if previous_archive.name == path.name:
+                reusable = previous_archive
         with tempfile.TemporaryDirectory(prefix="ifw-bundle-") as tmp:
             root = Path(tmp) / bundle_id
             for snapshot in snapshots:
@@ -56,7 +62,21 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
                 content.update(schema=3, archival=archival)
             if external:
                 content.update(schema=4, external_downloads=external)
-            envelope = sign(content, key)
+            if public_key_from_private(key) != registry['bundle_public_key']:
+                raise ValueError('Bundle signing key does not match registry')
+            if reusable is not None:
+                # ML-DSA signatures are randomized. Reuse only a verified signature
+                # for these exact inputs; the complete rebuilt ZIP is compared below.
+                with zipfile.ZipFile(reusable) as previous:
+                    with previous.open(bundle_id + '/bundle-manifest.json') as stream:
+                        raw = stream.read(8 * 1024 * 1024 + 1)
+                if len(raw) > 8 * 1024 * 1024:
+                    raise ValueError('Oversized existing bundle manifest')
+                envelope = json.loads(raw)
+                if verify(envelope, registry['bundle_public_key']) != content:
+                    raise ValueError('Bundle ID collision')
+            else:
+                envelope = sign(content, key)
             verify(envelope, registry["bundle_public_key"])
             atomic_json(root / "bundle-manifest.json", envelope)
             # Verify the entire copied set before making a download visible.
@@ -66,13 +86,13 @@ def assemble(registry, destination, key, cache, *, registry_record=None, registr
                 with zipfile.ZipFile(pending, "w", zipfile.ZIP_STORED, allowZip64=True) as archive:
                     for file in sorted(root.rglob("*")):
                         if file.is_file():
-                            # Fixed timestamps make assembly reproducible from exact snapshots.
+                            # Stable layout allows exact validation when reusing a frozen signature.
                             entry = zipfile.ZipInfo(file.relative_to(root.parent).as_posix(), (2026, 1, 1, 0, 0, 0))
                             with file.open("rb") as source, archive.open(entry, "w", force_zip64=True) as out:
                                 shutil.copyfileobj(source, out)
+                if reusable is not None and digest(reusable) != digest(pending):
+                    raise ValueError("Bundle ID collision or non-reproducible assembly")
                 if path.exists():
-                    if digest(path) != digest(pending):
-                        raise ValueError("Bundle ID collision or non-reproducible assembly")
                     pending.unlink()
                 else:
                     pending.replace(path)

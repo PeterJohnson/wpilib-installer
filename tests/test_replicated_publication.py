@@ -193,7 +193,7 @@ class ReplicatedPublicationTests(unittest.TestCase):
                 'season': '2027', 'channel': 'stable',
                 'url': 'https://packages.wpilib.org/installer/test/registry.json',
                 'public_key': keygen(self.root / 'archive.pem'),
-                'archive_policy': {'name': 'wpilib-archive-v2', 'lifetime': 'indefinite'},
+                'archive_policy': {'name': 'wpilib-archive-v3', 'lifetime': 'indefinite'},
                 'tuf': demo_trust(self.root / 'trust', 'test', 'https://packages.wpilib.org/installer/test/tuf'),
                 'transport_mirrors': [{'primary': 'https://packages.wpilib.org/installer/',
                                        'backup': 'https://frcmaven.wpi.edu/installer/'}]}

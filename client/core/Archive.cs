@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.Math.EC.Rfc8032;
+using Org.BouncyCastle.Crypto.Signers;
 
 namespace Wpilib.Installer;
 
@@ -145,16 +145,23 @@ public static class Archive
             "invalid envelope"
         );
         var data = Canonical(envelope["signed"]!);
-        var publicKey = new Ed25519PublicKeyParameters(Convert.FromBase64String(key));
+        var publicBytes = Convert.FromBase64String(key);
+        var signature = Convert.FromBase64String(envelope["signature"]!.GetValue<string>());
         Require(
-            publicKey.Verify(
-                Ed25519.Algorithm.Ed25519,
-                null,
-                data,
-                Convert.FromBase64String(envelope["signature"]!.GetValue<string>())
-            ),
-            "invalid archival signature"
+            publicBytes.Length == 2592 && signature.Length == 4627,
+            "invalid archival key/signature size"
         );
+        var publicKey = MLDsaPublicKeyParameters.FromEncoding(
+            MLDsaParameters.ml_dsa_87,
+            publicBytes
+        );
+        var verifier = new MLDsaSigner(MLDsaParameters.ml_dsa_87, deterministic: true);
+        verifier.Init(
+            false,
+            new ParametersWithContext(publicKey, Encoding.ASCII.GetBytes("wpilib-archive-v3"))
+        );
+        verifier.BlockUpdate(data, 0, data.Length);
+        Require(verifier.VerifySignature(signature), "invalid archival signature");
         return envelope["signed"]!.AsObject();
     }
 
@@ -165,7 +172,7 @@ public static class Archive
         var record = Storage.Object(Path.Combine(bundle, "registry.json"));
         var r = Signed(record, source["public_key"]!.GetValue<string>());
         var registry = r["registry"]!.AsObject();
-        var policy = JsonNode.Parse("{\"name\":\"wpilib-archive-v2\",\"lifetime\":\"indefinite\"}");
+        var policy = JsonNode.Parse("{\"name\":\"wpilib-archive-v3\",\"lifetime\":\"indefinite\"}");
         Require(
             JsonNode.DeepEquals(source["archive_policy"], policy)
                 && JsonNode.DeepEquals(registry["archive_policy"], policy)
@@ -210,7 +217,7 @@ public static class Archive
         );
         var auth = manifest["archival"]!.AsObject();
         Require(
-            auth["policy"]!.GetValue<string>() == "wpilib-archive-v2"
+            auth["policy"]!.GetValue<string>() == "wpilib-archive-v3"
                 && JsonNode.DeepEquals(auth["issued_at"], r["issued_at"])
                 && auth.ContainsKey("expires_at")
                 && auth["expires_at"] is null

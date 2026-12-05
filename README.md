@@ -86,6 +86,7 @@ Use the `wpilib-installer-tools` development CLI or `python -m installer_tooling
 - [Client operations and acceptance](docs/client.md)
 - [Architecture and repository contracts](docs/architecture.md)
 - [TUF repositories, signing, renewal, and archival trust](deployment/tuf.md)
+- [Post-quantum signing algorithms and development-media compatibility](deployment/post-quantum-signing.md)
 - [Publisher CI and signing secrets](deployment/ci-signing.md)
 - [Artifactory staging and promotion](deployment/artifactory.md)
 - [Offline bundle and browser-page publication](deployment/offline-bundles.md)

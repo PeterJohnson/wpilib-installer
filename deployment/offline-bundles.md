@@ -41,7 +41,7 @@ There is no independently mutable public `latest.json`: separate page and pointe
 
 | Secret | Purpose |
 | --- | --- |
-| `BUNDLE_SIGNING_KEY` | Complete multiline Ed25519 PEM authorized by the registry |
+| `BUNDLE_SIGNING_KEY` | Complete multiline ML-DSA-87 PEM authorized by the registry |
 | `BUNDLE_S3_ACCESS_KEY_ID`, `BUNDLE_S3_SECRET_ACCESS_KEY` | R2/S3 publication credentials |
 | `BUNDLE_S3_SESSION_TOKEN` | Optional temporary AWS session token |
 | `BUNDLE_ARTIFACTORY_ACCESS_TOKEN` | Artifactory publication credentials |
@@ -142,5 +142,5 @@ Configure Artifactory/proxy caching to revalidate the root page and preserve imm
 - A failed final write before commit leaves the old page. A lost acknowledgement after commit is recovered by reading the origin: the exact intended page is recognized as success. If read-back is unavailable, the outcome is indeterminate. Inspect it before retrying; the job never performs an unconditional rollback over a potentially newer publication. Any committed candidate points to a verified complete bundle and retains the previous bundle link.
 - Unchanged selections verify existing files/routing without reuploading the ZIP or replacing the page. Retries reuse identical immutable bytes; conflicting bytes fail.
 - Registry and common publisher revisions cannot decrease; changed contents at the same revision are rejected. An older candidate therefore preserves the last successful selection. Deliberate policy resets require a reviewed migration or new destination.
-- New schema-3 and schema-4 bundles use `wpilib-archive-v2` with explicit indefinite authorization. They remain installable without renewal or internet access, using the matching trusted installer/bootstrap; online TUF expiry and rollback checks remain strict when reconnecting. Existing v1 bundles retain their bounded expiry and need the [one-time migration](tuf.md#earlier-bounded-bundles). No automatic deletion is implemented; future retention must protect current/previous selections and permanent-link lifetime commitments.
+- New schema-3 and schema-4 bundles use `wpilib-archive-v3` with explicit indefinite authorization. They remain installable without renewal or internet access, using the matching trusted installer/bootstrap; online TUF expiry and rollback checks remain strict when reconnecting. Earlier Ed25519 v1/v2 development media require regeneration with [matching post-quantum trust](post-quantum-signing.md#pre-release-compatibility). No automatic deletion is implemented; future retention must protect current/previous selections and permanent-link lifetime commitments.
 - Tests cover assembly/transfer failures, corruption, public routing, final-write failures, lost acknowledgements, concurrency, retry, multipart completion/abort, missing or mismatched acceptance reports, modified candidates, and stale baselines. Linux native gates passed locally; Windows/macOS gates require GitHub-hosted execution. Live credentials and deployment-specific browser acceptance remain operational setup.
