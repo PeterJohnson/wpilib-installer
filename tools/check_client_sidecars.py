@@ -274,7 +274,9 @@ def main():
         args += ['--' + name, str(getattr(a, name))]
     context = nullcontext()
     if sys.platform == 'linux':
+        # sudo may replace HOME; setpriv restores the user ID but not its profile.
         prefix = ['sudo', '-n', 'unshare', '-n', '--', 'setpriv', '--reuid', str(os.getuid()), '--regid', str(os.getgid()), '--init-groups', 'env',
+                  f'HOME={Path.home()}',
                   *(f'{k}={os.environ[k]}' for k in ('DISPLAY', 'XAUTHORITY', 'LD_LIBRARY_PATH', 'PYTHONPATH') if k in os.environ)]
         args = [*prefix, *args, '--isolation', 'network-namespace']
     elif sys.platform == 'darwin':
