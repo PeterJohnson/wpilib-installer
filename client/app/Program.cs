@@ -1792,22 +1792,22 @@ internal sealed class ManagerWindow : Window
             {
                 // Removal uses local records. Keep the displayed source catalog
                 // but refresh installed status without fetching repositories.
-                if (workloadMode && !wizard)
+                if (installedCatalog)
                 {
-                    if (installedCatalog)
+                    foreach (
+                        string id in catalog
+                            .Select(p => p.Key)
+                            .Where(id => !inventory.ContainsKey(id))
+                            .ToArray()
+                    )
                     {
-                        foreach (
-                            string id in catalog
-                                .Select(p => p.Key)
-                                .Where(id => !inventory.ContainsKey(id))
-                                .ToArray()
-                        )
-                        {
-                            catalog.Remove(id);
-                            packageList.Children.Remove(packageChoices[id]);
-                            packageChoices.Remove(id);
-                        }
+                        catalog.Remove(id);
+                        packageList.Children.Remove(packageChoices[id]);
+                        packageChoices.Remove(id);
                     }
+                }
+                if (installedCatalog || (workloadMode && !wizard))
+                {
                     selection = new PackageSelection(
                         catalog,
                         (selection?.Roots ?? selected).Where(id =>
