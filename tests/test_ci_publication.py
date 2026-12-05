@@ -66,7 +66,7 @@ class PublicationTests(unittest.TestCase):
             root = Path(directory)
             spec = {'packages': [{'external_archive': {'url': 'https://example.com/editor.zip'}}]}
             atomic_json(root / 'spec.json', spec)
-            self.assertEqual(publisher_spec(root, 'spec.json'), root / 'spec.json')
+            self.assertEqual(publisher_spec(root, 'spec.json'), (root / 'spec.json').resolve())
             spec['packages'][0]['payload'] = 'vscode'
             atomic_json(root / 'spec.json', spec)
             with self.assertRaisesRegex(ValueError, 'metadata only'):

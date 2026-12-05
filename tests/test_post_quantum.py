@@ -93,9 +93,12 @@ class PostQuantumTests(unittest.TestCase):
         if not openssl:
             self.skipTest('OpenSSL 3.5+ is an optional independent oracle')
         algorithms = subprocess.run(
-            [openssl, 'list', '-signature-algorithms'], capture_output=True, check=True
-        ).stdout
-        if b'SLH-DSA-SHA2-256s' not in algorithms:
+            [openssl, 'list', '-signature-algorithms'], capture_output=True
+        )
+        if algorithms.returncode:
+            self.skipTest('Optional OpenSSL algorithm listing unavailable: '
+                          + algorithms.stderr.decode(errors='replace').strip())
+        if b'SLH-DSA-SHA2-256s' not in algorithms.stdout:
             self.skipTest('OpenSSL lacks SLH-DSA')
         key = self.work / 'keys/root-0.pem'
         signer = RootSigner(key)
