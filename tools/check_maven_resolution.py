@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import zipfile
 
 
@@ -63,6 +64,10 @@ tasks.register('resolveOffline') {
             archive.writestr('fixture.txt', 'Synthetic dependency ' + version)
 
     def run(command, values, *, manager=False, timeout):
+        if sys.platform == 'darwin' and not manager:
+            # Gradle forks a single-use daemon even with --no-daemon. Carry the
+            # loopback setting into that JVM, as the other sandboxed SDK probes do.
+            values = {**values, 'JAVA_TOOL_OPTIONS': '-Djava.net.preferIPv4Stack=true'}
         if runner:
             return runner(command, values, manager=manager, timeout=timeout)
         return subprocess.run(command, text=True, capture_output=True, timeout=timeout, env=env | values)

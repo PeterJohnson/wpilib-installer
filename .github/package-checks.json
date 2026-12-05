@@ -65,6 +65,8 @@
     "tooling/installer_tooling/common.py",
     "tooling/installer_tooling/release_archive.py",
     "tools/check_sdk_packages.py",
+    "tools/check_maven_resolution.py",
+    "tools/check_maven_plugins.py",
     "tools/check_tool_windows.py",
     "tools/containers/native-tools.Dockerfile",
     "tests/test_sdk_packages.py",
