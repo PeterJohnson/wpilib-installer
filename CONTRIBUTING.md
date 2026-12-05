@@ -704,3 +704,40 @@ includes `--scenario remove-maven-reconciled`, which terminates the operation af
 shared files are reconciled but before completion is recorded. The SDK Maven probe
 also compiles a vendor library/plugin against the installed SDK and tests the plugin
 marker and shared transitive dependency from a fresh offline Gradle home.
+
+## ARM-hosted macOS experiment
+
+To compare native ARM with an Intel manager built and exercised on Apple Silicon,
+use the opt-in client dispatch on a feature branch:
+
+```sh
+gh workflow run client.yml --ref BRANCH -f macos_crossbuild=true
+```
+
+This selects only two `macos-15` jobs and suppresses every other client job,
+regardless of the other dispatch inputs. A feature-branch push alone does not run
+the main matrices; opening a PR still enables the usual PR workflows. This
+experiment does not publish packages or use production signing secrets. It builds
+separate ARM and Intel managers with ad-hoc macOS signing and disposable real
+SLH-DSA/ML-DSA trust, then runs crypto interoperability, offline installation and
+retained maintenance, online/cache upgrades, and the trust/archival suite. It
+omits SDK, editor, dashboard and Desktop VM acceptance.
+
+`build_client.py --target macos-x64` selects the Intel NativeAOT application and
+launcher while Python and the .NET SDK remain native ARM. The signed bootstrap
+must match that explicit target. Without `--target`, builds remain native to the
+host; cross-compilation is supported only between the two macOS architectures.
+The fixture preparation tools accept the same explicit target. An architecture
+audit requires thin target-specific manager entrypoints and checks every private
+Mach-O dependency. Running the thin Intel binaries on ARM exercises Rosetta;
+the universal Qt worker may execute natively. This evidence does not replace
+native Intel, Developer ID/notarization or full-release acceptance.
+
+Each job uploads its manager ZIP and an evidence artifact with architecture,
+lifecycle and timing reports. `tools/profile_acceptance.py --report FILE SCRIPT
+[ARGS...]` records phase wall time and aggregate root key generation, SLH signing,
+SLH verification and subprocess timing without saving arguments or key material.
+Operation counters cover the instrumented Python process only; child Python
+work appears in subprocess wall time. These counters are not a decomposition of
+all CPU time. Fixture directories and private keys are never uploaded. Existing
+native release gates remain unchanged while the experiment is evaluated.

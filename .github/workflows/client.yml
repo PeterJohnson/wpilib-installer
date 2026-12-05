@@ -2,6 +2,10 @@ name: Installer client
 on:
   workflow_dispatch:
     inputs:
+      macos_crossbuild:
+        description: Run only the ARM-hosted macOS cross-build and Rosetta experiment
+        type: boolean
+        default: false
       suite:
         description: Native acceptance scope
         type: choice
@@ -77,20 +81,24 @@ permissions:
   contents: read
   actions: read
 jobs:
+  macos-crossbuild:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_crossbuild }}
+    uses: ./.github/workflows/macos-crossbuild.yml
+
   launcher-output:
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && inputs.launcher_output }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && inputs.launcher_output) }}
     uses: ./.github/workflows/launcher-output.yml
     with:
       platform: ${{ inputs.platform || 'all' }}
 
   recovery-copy:
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && inputs.recovery_copy && !inputs.launcher_output }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && inputs.recovery_copy && !inputs.launcher_output) }}
     uses: ./.github/workflows/recovery-copy.yml
     with:
       platform: ${{ inputs.platform || 'all' }}
 
   formatting:
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -105,14 +113,14 @@ jobs:
 
   native-linux:
     needs: formatting
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04') }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (!inputs.platform || inputs.platform == 'all' || inputs.platform == 'ubuntu-24.04')) }}
     uses: ./.github/workflows/client-native.yml
     with:
       runner: ubuntu-24.04
 
   native:
     needs: formatting
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && inputs.platform != 'ubuntu-24.04' }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && inputs.platform != 'ubuntu-24.04') }}
     strategy:
       fail-fast: false
       matrix:
@@ -123,14 +131,14 @@ jobs:
 
   desktop:
     needs: native-linux
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (github.event_name != 'workflow_dispatch' || inputs.desktop) }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && !inputs.accessibility_run && !inputs.launcher_output && !inputs.recovery_copy && (github.event_name != 'workflow_dispatch' || inputs.desktop)) }}
     uses: ./.github/workflows/desktop-acceptance.yml
     with:
       application_run: ${{ format('{0}', github.run_id) }}
       release: all
 
   accessibility:
-    if: ${{ (!inputs.suite || inputs.suite == 'standard') && github.event_name == 'workflow_dispatch' && !inputs.launcher_output && !inputs.recovery_copy && inputs.accessibility_run != '' }}
+    if: ${{ !inputs.macos_crossbuild && ((!inputs.suite || inputs.suite == 'standard') && github.event_name == 'workflow_dispatch' && !inputs.launcher_output && !inputs.recovery_copy && inputs.accessibility_run != '') }}
     strategy:
       fail-fast: false
       matrix:
@@ -201,7 +209,7 @@ jobs:
           if-no-files-found: warn
 
   extended-offline:
-    if: ${{ inputs.suite == 'offline' || inputs.suite == 'extended' }}
+    if: ${{ !inputs.macos_crossbuild && (inputs.suite == 'offline' || inputs.suite == 'extended') }}
     strategy:
       fail-fast: false
       matrix:
@@ -299,7 +307,7 @@ jobs:
           if-no-files-found: warn
 
   extended-online:
-    if: ${{ inputs.suite == 'online' || inputs.suite == 'extended' }}
+    if: ${{ !inputs.macos_crossbuild && (inputs.suite == 'online' || inputs.suite == 'extended') }}
     strategy:
       fail-fast: false
       matrix:

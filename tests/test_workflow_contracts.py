@@ -85,3 +85,27 @@ class WorkflowContracts(unittest.TestCase):
             'client-macos-release.yml',
         ):
             self.assertNotIn(deleted, self.workflows)
+
+    def test_mac_experiment_cannot_start_other_client_jobs(self):
+        workflow = self.workflows['client.yml']
+        self.assertEqual(workflow['on']['push']['branches'], ['main'])
+        jobs = workflow['jobs']
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                if name == 'macos-crossbuild':
+                    self.assertIn("github.event_name == 'workflow_dispatch'", job['if'])
+                    self.assertIn('&& inputs.macos_crossbuild', job['if'])
+                else:
+                    self.assertTrue(job['if'].startswith('${{ !inputs.macos_crossbuild && ('))
+        experiment = self.workflows['macos-crossbuild.yml']
+        self.assertEqual(set(experiment['on']), {'workflow_call'})
+        self.assertEqual(set(experiment['jobs']), {'experiment'})
+        job = experiment['jobs']['experiment']
+        self.assertEqual(job['runs-on'], 'macos-15')
+        self.assertEqual({r['target'] for r in job['strategy']['matrix']['include']}, {'macos-arm64', 'macos-x64'})
+        self.assertNotIn('secrets', str(experiment))
+        for step in job['steps']:
+            if step.get('uses', '').startswith('actions/upload-artifact@'):
+                paths = step['with']['path']
+                self.assertNotIn('**', paths)
+                self.assertNotIn('/keys', paths)

@@ -11,14 +11,16 @@ from prepare_client_fixture import prepare
 from client_trust_checks import generate
 
 
-def online(work, ifw, real=False, port=18765, roots=1030, https=False, mirrors=False):
+def online(work, ifw, real=False, port=18765, roots=1030, https=False, mirrors=False, *, target=None):
     if mirrors and not https:
         raise ValueError('Transport mirror acceptance requires HTTPS')
     work = Path(work).resolve()
     if not real:
-        prepare(ifw, work)
+        prepare(ifw, work, target=target)
     home = work if real else work / 'demo'
     source = json.loads((home / 'registry-source.json').read_text())
+    if target is not None and source['target'] != target:
+        raise ValueError('Fixture source must match selected target')
     # Network/accessibility fixtures retain the full maintenance controls. The
     # dedicated offline fixture covers the release wizard without changing these
     # existing OS-bridge and contrast probes' entry points.
@@ -88,8 +90,9 @@ if __name__ == '__main__':
     p.add_argument('--work', type=Path, required=True)
     p.add_argument('--ifw', type=Path, required=True)
     p.add_argument('--real', action='store_true')
+    p.add_argument('--target', help='Fixture target; defaults to the host')
     p.add_argument('--https', action='store_true', help='Use disposable TLS trust and authenticated proxy acceptance')
     p.add_argument('--roots', type=int, default=1030)
     p.add_argument('--mirrors', action='store_true', help='Authorize a second HTTPS replica for mirror acceptance')
     a = p.parse_args()
-    online(a.work, a.ifw, a.real, roots=a.roots, https=a.https, mirrors=a.mirrors)
+    online(a.work, a.ifw, a.real, roots=a.roots, https=a.https, mirrors=a.mirrors, target=a.target)

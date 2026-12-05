@@ -57,13 +57,25 @@ def build_image(dockerfile, tag):
         )
 
 
-def publish(assets, work, mac_signing=None):
-    if os.name == 'nt':
-        runtime_id = 'win-x64'
-    elif sys.platform == 'darwin':
-        runtime_id = 'osx-arm64' if platform.machine() == 'arm64' else 'osx-x64'
-    else:
-        runtime_id = 'linux-x64'
+def build_target(target=None):
+    """Native by default; NativeAOT cross-compilation is enabled only on macOS."""
+    # This helper also runs in the minimal Linux compiler container, which has
+    # only Python's standard library (no publisher tooling dependencies).
+    system = {'Linux': 'linux', 'Windows': 'windows', 'Darwin': 'macos'}[platform.system()]
+    machine = platform.machine().lower()
+    if machine not in ('arm64', 'aarch64', 'x86_64', 'amd64'):
+        raise ValueError('Unsupported native host architecture')
+    host = system + ('-arm64' if machine in ('arm64', 'aarch64') else '-x64')
+    target = target or host
+    supported = {'linux-x64', 'windows-x64', 'macos-x64', 'macos-arm64'}
+    macos = {'macos-x64', 'macos-arm64'}
+    if target not in supported or (target != host and not {host, target} <= macos):
+        raise ValueError(f'Unsupported build target {target} on {host}')
+    return target
+
+
+def publish(assets, work, mac_signing=None, *, target=None):
+    runtime_id = build_target(target).replace('macos-', 'osx-').replace('windows-', 'win-')
     env = {
         **os.environ,
         'MACOSX_DEPLOYMENT_TARGET': '14.0',
@@ -192,7 +204,8 @@ def publish(assets, work, mac_signing=None):
 
 
 def build(
-    source, ifw, output, assets, *, mac_signing=None, require_release_evidence=False
+    source, ifw, output, assets, *, mac_signing=None, require_release_evidence=False,
+    target=None,
 ):
     if __package__:
         from .client_provenance import generate, source_identity
@@ -202,14 +215,14 @@ def build(
     if require_release_evidence and source_record['modified']:
         raise ValueError('Release builds require a clean committed source checkout')
     from installer_tooling.qt_engine import build_installer
-    from installer_tooling.offline_acceptance import host_target
     from installer_tooling.registry_updates import validate_source
 
     source, output, assets = (Path(p).resolve() for p in (source, output, assets))
     bootstrap = json.loads(source.read_text())
     validate_source(bootstrap)
-    if bootstrap['target'] != host_target():
-        raise ValueError('Bootstrap must match build host')
+    target = build_target(target)
+    if bootstrap['target'] != target:
+        raise ValueError('Bootstrap must match selected build target')
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, assets / 'bootstrap.json')
     # A failed rebuild must not leave evidence describing an older application.
@@ -301,7 +314,7 @@ def build(
             check=True,
         )
     else:
-        publish(assets, work, mac_signing)
+        publish(assets, work, mac_signing, target=target)
     if sys.platform == 'darwin':
         app = output / 'WPILib Manager.app'
         executable = app / 'Contents/MacOS/wpilib-manager'
@@ -410,6 +423,7 @@ def build(
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--require-release-evidence', action='store_true')
+    parser.add_argument('--target', help='Defaults to the host; macOS also supports the other Mac architecture')
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--ifw', type=Path, required=True)
     parser.add_argument('--output', type=Path, default=Path('build/client/download'))
@@ -441,4 +455,5 @@ if __name__ == '__main__':
         args.assets,
         mac_signing=signing,
         require_release_evidence=args.require_release_evidence,
+        target=args.target,
     )
