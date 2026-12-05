@@ -1,4 +1,4 @@
-"""Prepare initial public deployment files and private keys without publishing.
+"""Generate persistent trust separately from publication storage configuration.
 
 Run once on a trusted administration machine. Root keys stay offline. The output
 is deliberately separate from the checkout; only public/ is suitable for Git.
@@ -8,10 +8,11 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 
 from .archival import INDEFINITE_POLICY
 from .common import atomic_json, keygen
-from .coordinated_release import definition, RUNNERS
+from .coordinated_release import contained, definition, RUNNERS
 from .publication_storage import https_origin
 from .registry import validate_registry
 from .registry_updates import validate_source
@@ -22,29 +23,9 @@ BACKUP = 'https://frcmaven.wpi.edu/installer/'
 MIRRORS = [{'primary': PRIMARY, 'backup': BACKUP}]
 
 
-def provision(
-    root,
-    manifest,
-    output,
-    *,
-    r2_endpoint,
-    staging_repository,
-    bundle_version,
-    version=None,
-    bucket='wpilib1-enam',
-):
+def create_trust(root, manifest, output):
+    """Create authorities and public bootstraps without any storage credentials."""
     release, composition = definition(root, manifest)
-    endpoint = https_origin(r2_endpoint)
-    if (
-        not re.fullmatch(r'[A-Za-z][A-Za-z0-9._-]*', staging_repository)
-        or staging_repository == 'installer'
-    ):
-        raise ValueError('Supply a distinct existing Artifactory staging repository')
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', bundle_version):
-        raise ValueError('Supply a numeric three-part macOS bundle version')
-    version = version or composition['release'].removeprefix('v')
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', version):
-        raise ValueError('Invalid manager release version')
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
     private, public = output / 'private', output / 'public'
@@ -89,37 +70,6 @@ def provision(
     def trust(environment, identity, url):
         return {'repository_id': identity, 'url': url, 'root': roots[environment]}
 
-    def destination(scope):
-        return {
-            'storage': {
-                'type': 's3',
-                'bucket': bucket,
-                'prefix': 'installer/' + scope,
-                'public_url': PRIMARY + scope,
-                'endpoint_url': endpoint,
-                'region': 'auto',
-            },
-            'replica_storage': {
-                'type': 'artifactory',
-                'api_url': 'https://frcmaven.wpi.edu/artifactory',
-                'staging_repository': staging_repository,
-                'release_repository': 'installer',
-                'prefix': scope,
-                'public_url': BACKUP + scope,
-                'writer_repository': 'wpilibsuite/wpilib-installer',
-            },
-        }
-
-    production = {
-        'schema': 1,
-        'kind': 'wpilib-production-release',
-        'manifest': manifest,
-        'version': version,
-        'sequence': 1,
-        'bundle_version': bundle_version,
-        'initialize': True,
-        'targets': {},
-    }
     for target in RUNNERS:
         scope = '/'.join((composition['season'], release['channel'], target))
         identity = 'wpilib-' + scope.replace('/', '-')
@@ -173,18 +123,6 @@ def provision(
                     PRIMARY + location + '/tuf',
                 ),
             }
-            config = {
-                'source': source_path,
-                'publisher': publisher,
-                **destination(location),
-            }
-            atomic_json(
-                public
-                / release['targets'][target]['publishers'][publisher][
-                    'publication_config'
-                ],
-                config,
-            )
         editor_lock = (
             Path(root) / release['targets'][target]['recipes']['editor']['lock']
         )
@@ -195,6 +133,143 @@ def provision(
         validate_source(source)
         atomic_json(public / source_path, source)
         atomic_json(public / registry_path, registry)
+    atomic_json(private / 'secrets.json', secrets)
+    (private / 'secrets.json').chmod(0o600)
+    return public
+
+
+def configure(
+    root,
+    manifest,
+    trust,
+    output,
+    *,
+    r2_endpoint,
+    staging_repository,
+    bundle_version,
+    version=None,
+    bucket='wpilib1-enam',
+):
+    """Render deployment files from public trust only; never create or read keys."""
+    release, composition = definition(root, manifest)
+    endpoint = https_origin(r2_endpoint)
+    if (
+        not re.fullmatch(r'[A-Za-z][A-Za-z0-9._-]*', staging_repository)
+        or staging_repository == 'installer'
+    ):
+        raise ValueError('Supply a distinct existing Artifactory staging repository')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', bundle_version):
+        raise ValueError('Supply a numeric three-part macOS bundle version')
+    version = version or composition['release'].removeprefix('v')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', version):
+        raise ValueError('Invalid manager release version')
+
+    # Validate the existing public documents before creating any output. Copy only
+    # these explicit files, never an input directory that might contain PEM keys.
+    public_files = {}
+    for target in RUNNERS:
+        source_path = f'deployment/registries/{target}.json'
+        registry_path = f'deployment/approved-registries/{target}.json'
+        source_file, registry_file = contained(trust, source_path), contained(
+            trust, registry_path
+        )
+        source = json.loads(source_file.read_text())
+        registry = json.loads(registry_file.read_text())
+        validate_source(source)
+        validate_registry(registry)
+        scope = '/'.join((composition['season'], release['channel'], target))
+        if (
+            any(
+                document[key] != expected
+                for document in (source, registry)
+                for key, expected in [
+                    ('target', target),
+                    ('season', composition['season']),
+                    ('channel', release['channel']),
+                ]
+            )
+            or source.get('wpilib_year_folder') != composition['wpilib_year_folder']
+            or source.get('allow_loopback_http')
+            or source.get('transport_mirrors') != MIRRORS
+            or source['url'] != PRIMARY + scope + '/registry/registry.json'
+            or source['tuf']['url'] != PRIMARY + scope + '/registry/tuf'
+            or source['client_updates']['url'] != PRIMARY + scope + '/manager/tuf'
+            or registry['profiles'] != composition['profiles']
+            or {
+                name: repo['components']
+                for name, repo in registry['repositories'].items()
+            }
+            != composition['publishers']
+        ):
+            raise ValueError('Public trust differs from the requested release scope')
+        for publisher, repository in registry['repositories'].items():
+            if (
+                repository['url'] != PRIMARY + scope + '/' + publisher
+                or repository['tuf']['url'] != repository['url'] + '/tuf'
+            ):
+                raise ValueError(
+                    'Public publisher trust differs from the release destination'
+                )
+        public_files[source_path], public_files[registry_path] = (
+            source_file,
+            registry_file,
+        )
+
+    output = Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    for relative, source in public_files.items():
+        destination = output / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+
+    def destination(scope):
+        return {
+            'storage': {
+                'type': 's3',
+                'bucket': bucket,
+                'prefix': 'installer/' + scope,
+                'public_url': PRIMARY + scope,
+                'endpoint_url': endpoint,
+                'region': 'auto',
+            },
+            'replica_storage': {
+                'type': 'artifactory',
+                'api_url': 'https://frcmaven.wpi.edu/artifactory',
+                'staging_repository': staging_repository,
+                'release_repository': 'installer',
+                'prefix': scope,
+                'public_url': BACKUP + scope,
+                'writer_repository': 'wpilibsuite/wpilib-installer',
+            },
+        }
+
+    production = {
+        'schema': 1,
+        'kind': 'wpilib-production-release',
+        'manifest': manifest,
+        'version': version,
+        'sequence': 1,
+        'bundle_version': bundle_version,
+        'initialize': True,
+        'targets': {},
+    }
+    for target in RUNNERS:
+        scope = '/'.join((composition['season'], release['channel'], target))
+        source_path = f'deployment/registries/{target}.json'
+        registry_path = f'deployment/approved-registries/{target}.json'
+        for publisher in composition['publishers']:
+            config = {
+                'source': source_path,
+                'publisher': publisher,
+                **destination(scope + '/' + publisher),
+            }
+            atomic_json(
+                output
+                / release['targets'][target]['publishers'][publisher][
+                    'publication_config'
+                ],
+                config,
+            )
         configs = {}
         for kind, suffix in [
             ('registry', '/registry'),
@@ -209,36 +284,52 @@ def provision(
                 )
             if kind == 'manager':
                 config['release'] = {'sequence': 1, 'version': version}
-            atomic_json(public / config_path, config)
+            atomic_json(output / config_path, config)
             configs[kind + '_config'] = config_path
         production['targets'][target] = {'source': source_path, **configs}
-    atomic_json(public / 'deployment/production-release.json', production)
-    atomic_json(private / 'secrets.json', secrets)
-    (private / 'secrets.json').chmod(0o600)
-    return public
+    atomic_json(output / 'deployment/production-release.json', production)
+    return output
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, default=Path('.'))
-    parser.add_argument('--manifest', default='packaging/release.json')
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--r2-endpoint', required=True)
-    parser.add_argument('--staging-repository', required=True)
-    parser.add_argument('--bundle-version', required=True)
-    parser.add_argument('--version')
-    args = parser.parse_args()
-    print(
-        provision(
-            args.root,
-            args.manifest,
-            args.output,
-            r2_endpoint=args.r2_endpoint,
-            staging_repository=args.staging_repository,
-            bundle_version=args.bundle_version,
-            version=args.version,
-        )
+    commands = parser.add_subparsers(dest='command', required=True)
+    trust = commands.add_parser(
+        'trust', help='Generate keys and public trust without storage configuration'
     )
+    storage = commands.add_parser(
+        'configure', help='Create publication configuration using public trust files'
+    )
+    for command in (trust, storage):
+        command.add_argument('--root', type=Path, default=Path('.'))
+        command.add_argument('--manifest', default='packaging/release.json')
+        command.add_argument('--output', type=Path, required=True)
+    storage.add_argument(
+        '--trust',
+        type=Path,
+        required=True,
+        help='Public trust tree; private keys are not needed',
+    )
+    storage.add_argument('--r2-endpoint', required=True)
+    storage.add_argument('--staging-repository', required=True)
+    storage.add_argument('--bundle-version', required=True)
+    storage.add_argument('--version')
+    args = parser.parse_args()
+    if args.command == 'trust':
+        print(create_trust(args.root, args.manifest, args.output))
+    else:
+        print(
+            configure(
+                args.root,
+                args.manifest,
+                args.trust,
+                args.output,
+                r2_endpoint=args.r2_endpoint,
+                staging_repository=args.staging_repository,
+                bundle_version=args.bundle_version,
+                version=args.version,
+            )
+        )
 
 
 if __name__ == '__main__':

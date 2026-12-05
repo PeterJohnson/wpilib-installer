@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from installer_tooling.common import atomic_json
-from installer_tooling.production_setup import provision
+from installer_tooling.production_setup import create_trust, configure
 from installer_tooling.production_release import (
     plan,
     prepare_fixture,
@@ -25,10 +25,12 @@ class ProductionSetupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             output = work / 'provisioned'
-            public = provision(
+            trust = create_trust(REPO, 'packaging/release.json', output)
+            public = configure(
                 REPO,
                 'packaging/release.json',
-                output,
+                trust,
+                work / 'configured',
                 r2_endpoint='https://account.r2.cloudflarestorage.com',
                 staging_repository='installer-staging',
                 bundle_version='2027.0.8',
@@ -63,14 +65,7 @@ class ProductionSetupTests(unittest.TestCase):
                     & set(source['client_updates']['root']['signed']['keys'])
                 )
             with self.assertRaises(FileExistsError):
-                provision(
-                    REPO,
-                    'packaging/release.json',
-                    output,
-                    r2_endpoint='https://account.r2.cloudflarestorage.com',
-                    staging_repository='installer-staging',
-                    bundle_version='2027.0.8',
-                )
+                create_trust(REPO, 'packaging/release.json', output)
             row = approved['matrix']['include'][0]
             path = public / row['manager_config']
             config = json.loads(path.read_text())
@@ -85,19 +80,94 @@ class ProductionSetupTests(unittest.TestCase):
                     'packaging/release.json',
                 )
 
-    def test_invalid_setup_does_not_create_keys(self):
+    def test_invalid_storage_does_not_create_output(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / 'invalid'
             with self.assertRaisesRegex(ValueError, 'distinct'):
-                provision(
+                configure(
                     REPO,
                     'packaging/release.json',
+                    Path(temporary) / 'unused-public-trust',
                     output,
                     r2_endpoint='https://account.r2.cloudflarestorage.com',
                     staging_repository='installer',
                     bundle_version='2027.0.8',
                 )
             self.assertFalse(output.exists())
+
+    def test_storage_changes_need_only_public_files_and_preserve_trust_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            trust = create_trust(REPO, 'packaging/release.json', work / 'trust')
+            original = {
+                p.relative_to(trust): p.read_bytes() for p in trust.rglob('*.json')
+            }
+            self.assertEqual(len(original), 8)
+            self.assertFalse(
+                any('endpoint_url' in json.loads(value) for value in original.values())
+            )
+            shutil.rmtree(work / 'trust/private')
+            (trust / 'unrelated.pem').write_text('This must never be copied')
+            with patch(
+                'installer_tooling.production_setup.keygen',
+                side_effect=AssertionError('No new keys'),
+            ):
+                for account in ('first', 'second'):
+                    output = configure(
+                        REPO,
+                        'packaging/release.json',
+                        trust,
+                        work / account,
+                        r2_endpoint=f'https://{account}.r2.cloudflarestorage.com',
+                        staging_repository='installer-staging',
+                        bundle_version='2027.0.8',
+                    )
+                    for relative, value in original.items():
+                        self.assertEqual((output / relative).read_bytes(), value)
+                    self.assertFalse(list(output.rglob('*.pem')))
+                    config = json.loads(
+                        (
+                            output / 'deployment/manager-publications/linux-x64.json'
+                        ).read_text()
+                    )
+                    self.assertEqual(
+                        config['storage']['endpoint_url'],
+                        f'https://{account}.r2.cloudflarestorage.com',
+                    )
+                with self.assertRaises(FileExistsError):
+                    configure(
+                        REPO,
+                        'packaging/release.json',
+                        trust,
+                        work / 'first',
+                        r2_endpoint='https://first.r2.cloudflarestorage.com',
+                        staging_repository='installer-staging',
+                        bundle_version='2027.0.8',
+                    )
+            self.assertEqual(
+                {p.relative_to(trust): p.read_bytes() for p in trust.rglob('*.json')},
+                original,
+            )
+
+    def test_mismatched_public_scope_is_rejected_without_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            trust = create_trust(REPO, 'packaging/release.json', work / 'trust')
+            path = trust / 'deployment/registries/linux-x64.json'
+            source = json.loads(path.read_text())
+            source['channel'] = 'stable'
+            atomic_json(path, source)
+            with self.assertRaisesRegex(ValueError, 'Public trust differs'):
+                configure(
+                    REPO,
+                    'packaging/release.json',
+                    trust,
+                    work / 'configuration',
+                    r2_endpoint='https://account.r2.cloudflarestorage.com',
+                    staging_repository='installer-staging',
+                    bundle_version='2027.0.8',
+                )
+            self.assertFalse((work / 'configuration').exists())
 
 
 class PackageSelectionTests(unittest.TestCase):

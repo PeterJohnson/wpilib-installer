@@ -19,7 +19,11 @@ Registry/bundle jobs accept their existing `REGISTRY_*` / `BUNDLE_*` scoped stor
 secrets, falling back to the shared Cloudflare/JFrog names. Configure one credential
 mechanism per storage service: scoped AWS keys or Cloudflare keys, and a direct
 Artifactory token or the JFrog export. Credentials never select publication URLs;
-the reviewed endpoint must match the credential handoff.
+the reviewed endpoint must match the credential handoff. This is a consistency
+check for the separately configured account endpoint and credential bundle, not a
+cryptographic trust requirement. The uploader takes its API endpoint from the
+reviewed storage config; the endpoint secret does not override it. Public client
+trust uses the download domains, not the account-specific R2 API endpoint.
 
 ## Create persistent trust once
 
@@ -28,28 +32,21 @@ trusted administration machine, install this checkout's tooling and run:
 
 ```sh
 python -m pip install -e '.[ci]'
-python -m installer_tooling.production_setup \
-  --output /secure/location/wpilib-installer-initial-trust \
-  --r2-endpoint https://YOUR_ACCOUNT.r2.cloudflarestorage.com \
-  --staging-repository YOUR_EXISTING_INSTALLER_STAGING_REPOSITORY \
-  --bundle-version 2027.0.8
+python -m installer_tooling.production_setup trust \
+  --output /secure/location/wpilib-installer-initial-trust
 ```
 
-Use a new output directory outside the checkout and back it up securely. The
-command performs no uploads, changes no repository settings, and refuses to
-replace an existing output. It uses the current release manifest/composition,
-R2 bucket `wpilib1-enam` and Artifactory release repository `installer`, matching
-the old installer's destinations. Supply the actual Cloudflare endpoint and a
-**distinct existing Artifactory staging repository** with upload and promotion
-permissions. The old installer's direct-upload credentials may need that additional
-permission. The public download roots remain `https://packages.wpilib.org/installer/`
-and `https://frcmaven.wpi.edu/installer/`.
+Use a new output directory outside the checkout and back it up securely. This
+step needs no storage endpoint, credentials, staging repository or manager build
+version. It binds public trust to the current release manifest's season, channel,
+platforms, approved publishers and public download roots. It performs no uploads,
+changes no repository settings, and refuses to replace an existing output.
 
 The output has two trees:
 
-- `public/`: reviewed bootstrap roots, approved registries, 36 publisher configs,
-  four registry/bundle/manager configs each, and `deployment/production-release.json`.
-  Copy this tree's contents into the checkout and commit after review.
+- `public/`: four bootstrap documents and four approved registries, containing
+  public keys and signed TUF roots. These files can be reviewed and committed
+  independently of publication storage setup.
 - `private/`: 11 offline root keys plus 44 online/archive/bundle keys, with a
   `secrets.json` inventory mapping each online key to its environment and secret
   name. Keep this entire directory out of Git, caches and Actions artifacts.
@@ -59,6 +56,37 @@ and manager authority are independent; one publisher cannot authorize a manager.
 An authority's keys are shared across its four target feeds, whose repository IDs
 and scope validation remain distinct. Root keys expire after two years; retain them
 offline for reviewed root rotation. Never upload root keys to Actions.
+
+## Configure publication storage separately
+
+This step uses only the `public/` tree from trust generation. It can run on another
+machine without access to any private keys. It copies the eight trust documents
+unchanged and creates the publication configuration around them:
+
+```sh
+python -m installer_tooling.production_setup configure \
+  --trust /path/to/wpilib-installer-initial-trust/public \
+  --output build/production-config \
+  --r2-endpoint https://YOUR_ACCOUNT.r2.cloudflarestorage.com \
+  --staging-repository YOUR_EXISTING_INSTALLER_STAGING_REPOSITORY \
+  --bundle-version 2027.0.8
+```
+
+Supply the actual Cloudflare endpoint and a **distinct existing Artifactory staging
+repository** with upload and promotion permissions. The old installer's credentials
+may need that additional permission. The generated config uses R2 bucket
+`wpilib1-enam` and Artifactory release repository `installer`, matching the old
+installer. Public download roots remain `https://packages.wpilib.org/installer/`
+and `https://frcmaven.wpi.edu/installer/`.
+
+The output contains public trust plus 36 publisher configs, four
+registry/bundle/manager configs each, and `deployment/production-release.json`.
+Review and copy the contents of `build/production-config/` into the checkout.
+The command refuses an existing output directory and rejects trust from a different
+release scope. It neither generates keys nor changes the input trust files.
+Storage configuration can therefore be prepared again in a new directory without
+regenerating trust. This command creates initial release settings; later releases
+still need the revision/sequence review described below.
 
 ## Install keys and review configuration
 
