@@ -147,7 +147,7 @@ class ProducerInputsTests(unittest.TestCase):
         (expected_tree / 'gradle/distributions/gradle.zip').write_bytes((raw / 'installUtils/gradle.zip').read_bytes())
         (expected_tree / 'maven').mkdir()
         (expected_tree / 'maven/test.pom').write_text('<project/>')
-        (expected_tree / 'NOTICE').write_text('notice\n')
+        (expected_tree / 'NOTICE').write_bytes(b'notice\n')
         definition = {'legacy_files': inventory(raw), 'gradle': {'legacy_archive':'installUtils/gradle.zip','directory':'gradle-1'},
                       'texts':{'NOTICE':'notice\n'}, 'packages':[{'files':inventory(expected_tree)}]}
         with patch.object(sdk_packages, 'release_definition', return_value=({},definition)), patch.object(sdk_packages, 'import_legacy', side_effect=AssertionError('legacy import')):

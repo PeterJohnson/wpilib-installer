@@ -161,7 +161,7 @@ class TufSourceTests(unittest.TestCase):
             source = Path(temporary) / 'source'
             shutil.copytree(vendor / 'src', source)
             subprocess.run(
-                ['git', 'apply', '--reverse', str(vendor / 'slh-dsa.patch')],
+                ['git', '-c', 'core.autocrlf=false', 'apply', '--reverse', str(vendor / 'slh-dsa.patch')],
                 cwd=source,
                 check=True,
                 capture_output=True,

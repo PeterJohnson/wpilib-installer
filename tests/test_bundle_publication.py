@@ -1,5 +1,6 @@
 import hashlib
 import copy
+from contextlib import chdir
 import base64
 import importlib.util
 import io
@@ -237,8 +238,10 @@ class BundlePublicationTests(unittest.TestCase):
 
     def test_unchanged_candidate_accepts_relative_output_directory(self):
         self.run_publication(initialize=True)
-        directory, plan = self.prepare(relative=True)
-        self.assertEqual(self.commit(directory, self.passing_report(directory, plan))['status'], 'unchanged')
+        # Windows runner workspaces and temporary directories use different drives.
+        with chdir(self.root):
+            directory, plan = self.prepare(relative=True)
+            self.assertEqual(self.commit(directory, self.passing_report(directory, plan))['status'], 'unchanged')
 
     def test_assembly_or_archive_validation_failure_preserves_every_published_file(self):
         self.run_publication(initialize=True)
