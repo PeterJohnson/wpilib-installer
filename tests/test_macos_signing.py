@@ -88,6 +88,9 @@ class MacSigningTests(unittest.TestCase):
         (inputs / 'libAvaloniaNative.dylib').write_bytes(executable.read_bytes())
         (inputs / 'avalonia-notices').mkdir()
         (inputs / 'avalonia-notices/LICENSE').write_text('test notice')
+        (inputs / 'tuf-notices').mkdir()
+        (inputs / 'tuf-notices/LICENSE.txt').write_text('TUF MIT license')
+        (inputs / 'tuf-notices/source-lock.json').write_text('{}')
         (inputs / 'nuget-notices').mkdir()
         (inputs / 'nuget-notices/inventory.json').write_text('{}')
         (inputs / 'ifw-notices').mkdir()
@@ -104,6 +107,8 @@ class MacSigningTests(unittest.TestCase):
             signing.private(inputs, stage)
         app = stage / 'WPILib Client.app'
         self.assertEqual((app / 'Contents/Resources/avalonia-notices/LICENSE').read_text(), 'test notice')
+        self.assertEqual((app / 'Contents/Resources/tuf-notices/LICENSE.txt').read_text(), 'TUF MIT license')
+        self.assertEqual((app / 'Contents/Resources/tuf-notices/source-lock.json').read_text(), '{}')
         self.assertEqual((app / 'Contents/Resources/nuget-notices/inventory.json').read_text(), '{}')
         self.assertEqual((app / 'Contents/Resources/ifw-notices/inventory.json').read_text(), '{"complete":false}')
         self.assertEqual((app / 'Contents/Resources/qt-notices/qtbase/LICENSE').read_text(), 'original Qt notice')
@@ -115,6 +120,7 @@ class MacSigningTests(unittest.TestCase):
         archive = self.root / 'application.zip'
         zip_tree(stage, archive)
         def verify(path):
+            self.assertEqual((path / 'Contents/Resources/tuf-notices/LICENSE.txt').read_text(), 'TUF MIT license')
             binary = path / 'Contents/MacOS/wpilib-client'
             if os.name != 'nt':
                 self.assertEqual(binary.stat().st_mode & 0o777, 0o755)
