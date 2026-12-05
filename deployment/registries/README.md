@@ -148,7 +148,7 @@ the actual key and target-specific URL:
 {
   "robotpy": {
     "url": "https://packages.example.org/2027/stable/linux-x64/robotpy",
-    "public_key": "BASE64_ENCODED_RAW_ED25519_PUBLIC_KEY",
+    "public_key": "BASE64_ENCODED_RAW_ML_DSA_87_PUBLIC_KEY",
     "components": ["org.robotpy.python", "org.robotpy.sdk", "org.robotpy.deploy"],
     "minimum_revision": 1,
     "tuf": {"repository_id": "robotpy-2027-stable-linux-x64", "url": "https://packages.example.org/2027/stable/linux-x64/robotpy/tuf", "root": {}}

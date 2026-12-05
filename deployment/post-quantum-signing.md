@@ -10,8 +10,8 @@ framing follows [TAP 21 v1](https://github.com/theupdateframework/taps/blob/mast
 | Online TUF targets, snapshot, timestamp | ML-DSA-87 (FIPS 204) | `keytype: ml-dsa`, `scheme: ml-dsa-87/1`, SPKI public PEM, hex signature; TAP 21 v1 framing |
 | Archival publisher and registry records, bundle manifests and publication plans | ML-DSA-87 | Base64 raw 2,592-byte public key, base64 4,627-byte signature; archival policy `wpilib-archive-v3` |
 
-Each authority and role retains an independent key. Provisioning selects these
-algorithms without a fallback to Ed25519. Production configuration validation
+Each authority and role retains an independent key. Provisioning selects the
+algorithms listed above. Production configuration validation
 rejects other root/online role algorithms. The generic TUF engine retains its
 existing algorithms for authenticated trust transitions and synthetic stress
 tests; that does not change the generated production policy.
@@ -38,7 +38,7 @@ from HashML-DSA. TAP 21 integration remains an evolving TUF ecosystem interface.
 
 Archival envelopes retain the two fields `signed` and `signature`. Pure ML-DSA-87
 signs this project's canonical ASCII JSON with context `wpilib-archive-v3`.
-Unknown contexts, wrong parameter sets, Ed25519-sized keys, altered metadata and
+Unknown contexts, wrong parameter sets, invalid key lengths, altered metadata and
 insufficient root thresholds fail verification. Private keys use unencrypted
 PKCS#8 PEM. Online keys are seed-form ML-DSA PKCS#8, kept in the existing Actions
 secret names; the root files never go to release CI.
@@ -74,13 +74,9 @@ Long-history stress fixtures use ML-DSA roots to test thousands of transitions
 without thousands of slow SLH signatures; dedicated tests use SLH roots,
 including both old and new threshold verification during rotation.
 
-## Pre-release compatibility
+## Key provisioning
 
-Persistent production trust has not yet been provisioned. Generate it with the
-updated [provisioning tooling](production-setup.md). Existing Ed25519 development
-managers, keys, caches and bundles are not compatible with archival v3: rebuild
-matching managers/bundles with fresh disposable keys and separate caches. An old
-manager cannot learn this verifier through root rotation alone. This change does
-not automatically migrate installed development media or authorize previously
-signed Ed25519 archives. The earlier bounded-policy migration documentation
-describes its original protocol version, not an Ed25519-to-ML-DSA migration.
+Generate persistent production trust with the [provisioning tooling](production-setup.md).
+Keep root keys offline and configure the online signing keys in the documented
+GitHub Actions secrets. Build managers and offline bundles from matching reviewed
+public trust.

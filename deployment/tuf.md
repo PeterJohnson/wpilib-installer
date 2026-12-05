@@ -1,8 +1,7 @@
 # TUF repositories and offline archival trust
 
 The [signing protocol](post-quantum-signing.md) uses SLH-DSA-SHA2-256s roots,
-ML-DSA-87 online and archival signatures, and archival policy v3. Earlier
-Ed25519 development media must be regenerated with matching trust and managers.
+ML-DSA-87 online and archival signatures, and archival policy v3.
 
 Publishing and Python acceptance tooling use `python-tuf==7.0.1` and `securesystemslib[crypto]==1.6.0`; the native C# client verifies TUF without a Python runtime. The registry authority and every publisher have independent TUF roots, keys, metadata, and publication destinations. Core, Elastic, AdvantageScope, RobotPy, and future publishers do not share a snapshot or timestamp job. The existing registry controls publisher admission, component ownership, profiles, and compatibility policy.
 
@@ -142,22 +141,6 @@ An old authorized bundle remains installable indefinitely, including after onlin
 A disconnected machine cannot learn later revocations or distinguish a genuinely old signature from a backdated forgery made after archival-key compromise. Non-expiring archival trust accepts that limitation; it makes no claim of current approval or current online freshness. Protect archival signing keys accordingly. TUF's current-clock expiry and rollback rules remain mandatory for every subsequent online check and upgrade. Archival authority-key replacement requires an explicitly trusted bootstrap for new offline media; existing clients continue updating online through TUF without adopting the replacement offline key.
 
 Native publication gates still apply to every exact ZIP and its last successful upgrade baseline. Missing or corrupt baseline media blocks publication; age alone does not invalidate a v3 baseline. Old offline downloads remain retained; renewal does not rewrite them.
-
-### Earlier bounded bundles
-
-The Python bounded-policy regression fixtures still exercise `wpilib-archive-v1`
-with matching `max_days`, but the signing primitives now require ML-DSA-87.
-Previously generated Ed25519 v1/v2 media require their original manager/tooling;
-this release does not reinterpret or accept their signatures. Removing expiry
-from an already signed file would invalidate its signature.
-
-For this pre-release algorithm transition, generate new SLH-DSA/ML-DSA trust and
-a v3 bootstrap/approved registry, omit `offline_days`, and use a new publication
-scope and client cache. Regenerate publisher signatures and offline bundles;
-payload bytes can be reused after verification with the original tooling.
-Distribute the new manager and matching bundle together, after native acceptance.
-An old manager cannot acquire the new verifier through a root rotation alone.
-See [pre-release compatibility](post-quantum-signing.md#pre-release-compatibility).
 
 ## Migration and validation
 
