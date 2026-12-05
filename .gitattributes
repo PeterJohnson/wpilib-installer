@@ -4,6 +4,10 @@ packaging/wpilib-editor-lock.json text eol=lf
 packaging/editor/*.json text eol=lf
 packaging/editor/*.txt text eol=lf
 
+# Coordinated releases verify the source-built debugger recipe on every host.
+packaging/toolchains/linux-gdb/** text eol=lf
+LICENSE.md text eol=lf
+
 # The Avalonia patch is authenticated by its byte hash before application.
 client/vendor/avalonia/*.patch text eol=lf
 
